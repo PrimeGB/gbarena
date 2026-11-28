@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import InfoPage from "../../components/InfoPage";
+import { DISCORD_URL } from "../../../lib/social";
 
 // Fill in the official channel URLs; a network with a URL redirects straight to it.
 const SOCIALS: Record<string, { name: string; url: string }> = {
-  discord: { name: "Discord", url: "https://discord.gg/nKZdS2BDS6" },
+  discord: { name: "Discord", url: DISCORD_URL },
   x: { name: "X / Twitter", url: "" },
   youtube: { name: "YouTube", url: "" },
   facebook: { name: "Facebook", url: "" },

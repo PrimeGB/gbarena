@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import MobileHome from "../components/MobileHome";
 import PlatformGameLinks from "../components/PlatformGameLinks";
+import { DISCORD_URL } from "../../lib/social";
 
 export default function Home() {
   return (
@@ -891,7 +892,7 @@ export default function Home() {
 
               <div className="section-title">Social Links</div>
 
-              <a className="side-link" href="https://discord.gg/nKZdS2BDS6">
+              <a className="side-link" href={DISCORD_URL}>
                 <span className="social"><span className="social-icon discord-icon">☯</span>Discord</span>
                 <span className="arrow">›</span>
               </a>

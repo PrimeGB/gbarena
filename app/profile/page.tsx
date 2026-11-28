@@ -9,6 +9,7 @@ import FollowButton from "../components/FollowButton";
 import ProfileFollowingFeed from "../components/ProfileFollowingFeed";
 import AwardDetailsDialog, { AwardHoverDetails, useAwardCatalog, type EarnedAwardDetails } from "../components/AwardDetailsDialog";
 import { useUser } from "../../lib/useUser";
+import { DISCORD_URL } from "../../lib/social";
 import { getRankTier } from "./RankEmblem";
 import { RankBadgeArt } from "../components/RankBadge";
 import { rankFromXp } from "../../lib/playerRank";
@@ -2154,7 +2155,7 @@ function ProfilePageContent() {
                   <span className="promo-action">RANKS &#8594;</span>
                 </Link>
               ) : (
-                <a className="promo-banner promo-discord" href="https://discord.gg/nKZdS2BDS6" target="_blank" rel="noopener noreferrer">
+                <a className="promo-banner promo-discord" href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
                   <span className="promo-icon">
                     <svg viewBox="0 0 64 64" aria-hidden="true">
                       <path d="M50.6 14.7a48 48 0 0 0-11.8-3.6l-1.5 3.1a44 44 0 0 0-10.6 0l-1.5-3.1a48 48 0 0 0-11.8 3.6C6 25.8 4 36.6 5 47.2a48 48 0 0 0 14.5 7.3l3.1-5.1a31 31 0 0 1-4.9-2.4l1.2-.9c9.4 4.4 19.7 4.4 29 0l1.2.9a31 31 0 0 1-4.9 2.4l3.1 5.1A48 48 0 0 0 57 47.2c1.2-12.3-2-23-6.4-32.5ZM23.8 39.4c-2.8 0-5.1-2.5-5.1-5.5s2.3-5.5 5.1-5.5 5.1 2.5 5.1 5.5-2.3 5.5-5.1 5.5Zm16.4 0c-2.8 0-5.1-2.5-5.1-5.5s2.3-5.5 5.1-5.5 5.1 2.5 5.1 5.5-2.3 5.5-5.1 5.5Z" />

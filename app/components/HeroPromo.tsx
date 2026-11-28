@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import type { HeroPromoKind } from "../../lib/heroSlides";
+import { DISCORD_URL } from "../../lib/social";
 import styles from "./HeroPromo.module.css";
 
 const DISCORD_SVG = (
@@ -36,7 +37,7 @@ const PROMOS: Record<HeroPromoKind, PromoConfig> = {
     heading: <>Find your<br /><em>people.</em></>,
     body: "Meet players, find your squad, and stay in the loop with the GameBattles community.",
     ctaLabel: "Join our Discord",
-    href: "https://discord.gg/nKZdS2BDS6",
+    href: DISCORD_URL,
     external: true,
     bottom: "Find players. Get in the game.",
     signalOne: "Find players",
