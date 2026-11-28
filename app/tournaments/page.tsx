@@ -45,7 +45,7 @@ export default async function TournamentsPage({
     const { data } = await admin
       .from("tournaments")
       .select("*")
-      .in("status", ["upcoming", "live"])
+      .in("status", ["upcoming", "live", "completed"])
       .order("starts_at", { ascending: true });
     tournaments = (data as Tournament[]) || [];
   } catch {

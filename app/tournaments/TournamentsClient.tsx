@@ -227,7 +227,7 @@ function TournamentListing({
       const { data, error: tournamentError } = await supabase
         .from("tournaments")
         .select("*")
-        .in("status", ["upcoming", "live"])
+        .in("status", ["upcoming", "live", "completed"])
         .order("starts_at", { ascending: true });
       if (!active) return;
       settled = true;
@@ -237,7 +237,14 @@ function TournamentListing({
         setLoading(false);
         return;
       }
-      const availableTournaments = (data as Tournament[]) || [];
+      const rank = (status: string) => (status === "live" ? 0 : status === "upcoming" ? 1 : 2);
+      const availableTournaments = ((data as Tournament[]) || []).sort((a, b) => {
+        const byStatus = rank(a.status) - rank(b.status);
+        if (byStatus !== 0) return byStatus;
+        const at = a.starts_at ? new Date(a.starts_at).getTime() : Number.MAX_SAFE_INTEGER;
+        const bt = b.starts_at ? new Date(b.starts_at).getTime() : Number.MAX_SAFE_INTEGER;
+        return a.status === "completed" ? bt - at : at - bt;
+      });
       setTournaments(
         currentScope
           ? availableTournaments.filter(
@@ -258,6 +265,10 @@ function TournamentListing({
   const featuredTournamentId =
     tournaments.find((tournament) => tournament.status === "live")?.id ||
     tournaments[0]?.id;
+
+  const cups = tournaments.filter((tournament) => tournament.competition_type === "weekly_cup");
+  const nextCup = cups.find((cup) => cup.status === "upcoming" || cup.status === "live");
+  const lastCup = cups.find((cup) => cup.status === "completed");
 
   return (
     <>
@@ -349,6 +360,10 @@ function TournamentListing({
         .t-badge.free{background:#0d3a1f;border-color:#2fbf62;color:#7dffae;}
         .t-badge.paid{background:#3a2a05;border-color:#f2c14e;color:#ffd978;}
         .t-badge.live{background:#6a0000;border-color:#c40000;color:#fff;margin-right:6px;}
+        .t-badge.status-upcoming{background:#0d3a1f;border-color:#2fbf62;color:#7dffae;}
+        .t-badge.status-live{background:#6a0000;border-color:#c40000;color:#fff;}
+        .t-badge.status-completed{background:#1b2330;border-color:#4a5a6b;color:#c3d0dc;}
+        .t-badge.status-scheduled{background:#3a2a05;border-color:#f2c14e;color:#ffd978;}
         .t-badge.crossplay{background:#103425;border-color:#2e8054;color:#a9efc3;}
         .t-badge.system-only{background:#3a171b;border-color:#8f3037;color:#ffd2d4;}
         .t-meta{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px 4px;}
@@ -434,7 +449,7 @@ function TournamentListing({
 
         <div className="t-panel t-events">
           <div className="t-title">
-            {scope ? `${scope.platform} · ${gameLabel} Events` : "Live & Upcoming Tournaments"}
+            {scope ? `${scope.platform} · ${gameLabel} Events` : "Live, Upcoming & Completed Tournaments"}
           </div>
           {(!scope || (scope.category === "battlefield" && scope.game === "battlefield-6")) && (
             <div className="t-empty">
@@ -452,7 +467,7 @@ function TournamentListing({
                 {scope ? `No ${gameLabel} tournaments scheduled` : "No tournaments scheduled"}
               </strong>
               {scope
-                ? `There are no upcoming or live ${gameLabel} tournaments for ${scope.platform} right now. This is the ${gameLabel} tournament hub; check back for future events.`
+                ? `There are no upcoming, live or completed ${gameLabel} tournaments for ${scope.platform} right now. This is the ${gameLabel} tournament hub; check back for future events.`
                 : "Nothing is scheduled right now. Check back soon - dates, times, rules and prizes will be posted here as soon as a tournament is announced."}
               {scope && (
                 <Link className="t-all-link" href="/tournaments">
@@ -485,6 +500,14 @@ function TournamentListing({
                 const myPlayerReg = playerRegs.some((r) => r.player_id === user?.id);
                 const full = t.max_teams != null && entryCount >= t.max_teams;
                 const picked = pickedTeam[t.id] || eligible[0]?.id || "";
+                const statusLabel =
+                  t.status === "completed"
+                    ? "Completed"
+                    : t.status === "live"
+                      ? "Live"
+                      : t.status === "upcoming"
+                        ? t.starts_at ? "Upcoming" : "Registration open"
+                        : "Scheduled";
                 return (
                   <div
                     key={t.id}
@@ -501,9 +524,7 @@ function TournamentListing({
                         {featured && t.status !== "live" && (
                           <span className="t-badge featured">Featured</span>
                         )}
-                        {t.status === "live" && (
-                          <span className="t-badge live">Live</span>
-                        )}
+                        <span className={`t-badge status-${t.status}`}>{statusLabel}</span>
                         <span className={`t-badge ${free ? "free" : "paid"}`}>
                           {credits > 0
                             ? `Entry ${credits.toLocaleString()} credits`
@@ -653,22 +674,26 @@ function TournamentListing({
           )}
         </div>
 
-        <section className="t-coming" aria-label="Coming later">
+        <section className="t-coming" aria-label="Community Cups">
           <div className="t-coming-head">
-            <div className="t-coming-title">Coming later</div>
+            <div className="t-coming-title">Community Cups</div>
             <Link className="t-coming-link" href="/champions">
               Season Champions &amp; Hall of Fame
             </Link>
           </div>
           <p style={{ margin: "0 0 12px", color: "#8fa9c0", fontSize: 13 }}>
-            Nothing is scheduled right now. The formats below are planned and will appear above once they are announced.
+            {nextCup
+              ? `Next cup: ${nextCup.title} — ${nextCup.starts_at ? `${formatDate(nextCup.starts_at)} · ${formatTime(nextCup.starts_at)}` : "date & time TBA"} — ${nextCup.status === "live" ? "in progress" : nextCup.starts_at ? "upcoming" : "registration open"}.`
+              : lastCup
+                ? `Last cup: ${lastCup.title} — completed ${lastCup.starts_at ? formatDate(lastCup.starts_at) : "recently"}. A new cup is scheduled each Saturday.`
+                : "No cup is scheduled right now. Community Cups run every Saturday at 8 PM; the next cup will appear above once it is scheduled."}
           </p>
           <div className="t-coming-grid">
             <article className="t-coming-card">
-              <span className="t-coming-label">Planned</span>
-              <h2>Community Cups</h2>
+              <span className="t-coming-label">Saturdays · 8 PM</span>
+              <h2>Free Community Cups</h2>
               <p>
-                Weekly community cups are planned. Dates, format and entry will be posted here once a cup is scheduled.
+                Free entry. Each winning player earns 5 credits and a Weekly Cup Winner award. The monthly top team earns 25 credits and an award for each player. Cups appear above with their status once scheduled.
               </p>
             </article>
             {!tournaments.some((t) => t.entry_kind === "player") && <article className="t-coming-card solo">
