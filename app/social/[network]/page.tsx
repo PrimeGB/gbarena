@@ -4,7 +4,7 @@ import InfoPage from "../../components/InfoPage";
 
 // Fill in the official channel URLs; a network with a URL redirects straight to it.
 const SOCIALS: Record<string, { name: string; url: string }> = {
-  discord: { name: "Discord", url: "" },
+  discord: { name: "Discord", url: "https://discord.gg/nKZdS2BDS6" },
   x: { name: "X / Twitter", url: "" },
   youtube: { name: "YouTube", url: "" },
   facebook: { name: "Facebook", url: "" },
