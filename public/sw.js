@@ -1,4 +1,4 @@
-const CACHE = "gb-shell-v6";
+const CACHE = "gb-shell-v7";
 const OFFLINE_URLS = ["/manifest.webmanifest", "/logo.jpg"];
 
 self.addEventListener("install", (event) => {
@@ -27,6 +27,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
+  if ((url.hostname === "localhost" || url.hostname === "127.0.0.1") && url.pathname.startsWith("/_next/static/")) return;
 
   // Never cache Next.js RSC / client-navigation payloads — they must be fresh
   // so deploys are reflected immediately instead of serving stale pages.
