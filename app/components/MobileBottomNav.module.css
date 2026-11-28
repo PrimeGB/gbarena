@@ -40,6 +40,28 @@
     height: 21px;
   }
 
+  .iconWrap {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .badge {
+    position: absolute;
+    top: -4px;
+    right: -7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #e0564f;
+    color: #fff;
+    font: 800 9px/1 Arial, Helvetica, sans-serif;
+    box-shadow: 0 0 0 2px rgb(5 13 22 / 96%);
+  }
+
   .link:focus-visible {
     outline: 2px solid #f2c14e;
     outline-offset: -2px;

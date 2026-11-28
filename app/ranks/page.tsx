@@ -98,6 +98,7 @@ export default function RanksPage() {
         .rk-note{margin-top:18px;color:#7f9ab3;font-size:12px}
         .rk-note a{color:#67bdff}
         @media(max-width:820px){.rk-grid{grid-template-columns:repeat(2,1fr)}.rk-how{grid-template-columns:repeat(2,1fr)}}
+        @media(max-width:480px){.rk-page{padding:14px 10px 72px}.rk-hero{padding:16px}.rk-hero h1{font-size:24px}.rk-sample{width:100%}.rk-bar{width:100%}.rk-grid{gap:8px}.rk-card{padding:12px 6px 10px}.rk-art{height:92px}.rk-card h3{font-size:13px}}
       `}</style>
     </main>
   );
