@@ -41,7 +41,7 @@ export default function RulesPage() {
 
             <h2>1. General Conduct</h2>
             <ul>
-              <li>Respect all players, teams, admins, and community members.</li>
+              <li>Respect all players, teams, staff, and community members.</li>
               <li>No harassment, hate speech, threats, racism, sexism, or targeted abuse.</li>
               <li>No impersonating staff, players, teams, or official companies.</li>
               <li>Trash talk is allowed only if it stays within fair competitive banter.</li>
@@ -83,7 +83,7 @@ export default function RulesPage() {
             <ul>
               <li>Proof must clearly show scores, players, teams, and match results.</li>
               <li>Fake, edited, cropped, or misleading proof may result in penalties.</li>
-              <li>Admins may make final decisions when rules do not cover a situation directly.</li>
+              <li>Staff may make final decisions when rules do not cover a situation directly.</li>
             </ul>
 
             <h2>7. Teams & Rosters</h2>
@@ -91,7 +91,7 @@ export default function RulesPage() {
               <li>Only eligible rostered players may compete in official matches.</li>
               <li>Players must save the correct game-specific platform ID before being selected for a match.</li>
               <li>A player may compete for only one team on a given ladder at a time.</li>
-              <li>Players cannot leave a team with an active or pending match commitment, and no transfer cooldown applies after they are eligible to leave.</li>
+              <li>Players cannot leave a team while they have an active or pending match commitment. Once that commitment is cleared, they may leave.</li>
               <li>Team names, player names, logos, and bios must follow community standards.</li>
               <li>Teams may not use offensive names, stolen branding, impersonation, or misleading identity.</li>
             </ul>
@@ -103,10 +103,10 @@ export default function RulesPage() {
               <li>Prize-related events may have stricter identity, proof, and eligibility requirements.</li>
             </ul>
 
-            <h2>9. Admin Decisions</h2>
+            <h2>9. Staff Decisions</h2>
             <ul>
-              <li>Admins may review evidence, reverse match reports, issue forfeits, remove players, suspend accounts, or update rules as needed.</li>
-              <li>Attempts to lie to admins, hide evidence, pressure opponents, or abuse the dispute system may result in penalties.</li>
+              <li>Staff may review evidence, reverse match reports, issue forfeits, remove players, suspend accounts, or update rules as needed.</li>
+              <li>Attempts to lie to staff, hide evidence, pressure opponents, or abuse the dispute system may result in penalties.</li>
             </ul>
 
             <h2>10. Rule Updates</h2>
