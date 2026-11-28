@@ -12,6 +12,12 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - When asked to "edit code", only edit code logic — do not touch styling, layout, or branding.
 - The original logo files are `public/logo-emblem.png` (584,592 bytes) and `public/logo.jpg` (66,654 bytes). Do not replace these.
 
+## No major changes without approval
+- Do NOT make major visual, layout, or structural changes without showing the user what you plan to do first and getting explicit approval.
+- This includes: new homepage sections, layout changes, logo swaps, theme changes, new columns/panels, redesigns.
+- Show the plan, wait for approval, then implement.
+- Minor code logic fixes, bug fixes, and backend changes do not need pre-approval.
+
 ## Homepage is off-limits for visual changes
 - The homepage (`app/page.tsx`, `app/home/page.tsx`) uses a 2-column grid (`22.5% 1fr`). Do not add columns, sections, or components to it.
 - Do not add activity feeds, new panels, or layout changes to the homepage.
