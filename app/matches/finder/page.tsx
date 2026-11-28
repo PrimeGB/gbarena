@@ -162,7 +162,26 @@ function formatMatchTime(post: MatchPost) {
 
 export default function MatchFinderPage() {
   return (
-    <Suspense fallback={<div style={{ color: "white", padding: 40 }}>Loading Match Finder...</div>}>
+    <Suspense
+      fallback={
+        <div
+          style={{
+            minHeight: "100vh",
+            display: "grid",
+            placeItems: "center",
+            background: "#05090f",
+            color: "#cfe2f2",
+            fontFamily: "Tahoma, Verdana, Arial, sans-serif",
+            fontWeight: 900,
+            textTransform: "uppercase",
+            fontSize: 13,
+            letterSpacing: ".04em",
+          }}
+        >
+          Loading Match Finder...
+        </div>
+      }
+    >
       <MatchFinderContent />
     </Suspense>
   );
@@ -615,6 +634,8 @@ function MatchFinderContent() {
         .mini-btn:hover:not(.disabled){filter:brightness(1.13);}
 
         .empty-state,.error-state,.loading-state{padding:28px;text-align:center;color:#cfe2f2;font-size:13px;font-weight:900;text-transform:uppercase;}
+        .empty-sub{display:block;margin-top:8px;font-weight:400;text-transform:none;color:#9fb9cf;font-size:12px;line-height:1.5;}
+        .empty-actions{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap;}
         .error-state{color:#ff9c9c;}
 
         .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.76);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px;}
@@ -798,7 +819,16 @@ function MatchFinderContent() {
                     )}
 
                     {!pageError && hasLoaded && matches.length === 0 && (
-                      <div className="empty-state">No open matches posted for this ladder yet.</div>
+                      <div className="empty-state">
+                        No open matches posted for this ladder yet.
+                        <span className="empty-sub">
+                          Be the first to post an open challenge, or check back soon. New posts appear here as soon as a team posts one.
+                        </span>
+                        <span className="empty-actions">
+                          <Link className="btn" href={createUrl}>Create a match</Link>
+                          <Link className="btn" href={ladderUrl}>View ladder</Link>
+                        </span>
+                      </div>
                     )}
 
                     {!pageError && matches.map((match) => {
