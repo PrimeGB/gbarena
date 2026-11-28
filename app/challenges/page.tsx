@@ -40,6 +40,7 @@ const LABELS: Record<string, [string, string, string]> = {
   opponents: ["Play", "opponent", "different opponents"],
   rival_wins: ["Beat the same opponent", "time", "times"],
   bounce_backs: ["Win straight after a loss", "time", "times"],
+  team_matches: ["Play", "team ladder match", "team ladder matches"],
   friend_matches: ["Play", "match with a friend", "matches with a friend"],
   threads_replied: ["Reply to", "thread by another player", "different threads by other players"],
   forum_items: ["Make", "forum post or reply", "forum posts or replies"],
@@ -173,6 +174,16 @@ export default function ChallengesPage() {
             <h2 className="pc-title">Trophies you can earn</h2>
             <div className="pc-grid">
               {CHALLENGE_TROPHIES.map((trophy) => (
+                <TrophyCard trophy={trophy} earned={earned.has(trophy.name)} value={view.totals?.[trophy.stat]} key={trophy.name} />
+              ))}
+            </div>
+          </section>
+
+          <section className="pc-section">
+            <h2 className="pc-title">Recognition &amp; rivalries</h2>
+            <p className="pc-desc">Stand out through streaks, rivalries, comebacks, and team play — not just points.</p>
+            <div className="pc-grid">
+              {CHALLENGE_TROPHIES.filter((trophy) => trophy.group === "Recognition").map((trophy) => (
                 <TrophyCard trophy={trophy} earned={earned.has(trophy.name)} value={view.totals?.[trophy.stat]} key={trophy.name} />
               ))}
             </div>
