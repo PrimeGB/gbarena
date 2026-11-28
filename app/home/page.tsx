@@ -1,5 +1,6 @@
 import AuthNav from "../components/AuthNav";
 import HeroSlides from "../components/HeroSlides";
+import HomeActivityFeed from "../components/HomeActivityFeed";
 import Link from "next/link";
 import Image from "next/image";
 import MobileHome from "../components/MobileHome";
@@ -358,7 +359,7 @@ export default function Home() {
           height:63.35%;
           z-index:45;
           display:grid;
-          grid-template-columns:22.5% 1fr;
+          grid-template-columns:22.5% 1fr 26%;
           gap:0;
         }
 
@@ -910,6 +911,8 @@ export default function Home() {
               <HeroSlides />
 
             </section>
+
+            <HomeActivityFeed />
           </div>
 
           <MobileHome />
