@@ -1,1 +1,1 @@
-export const DISCORD_URL = "https://discord.gg/5cApqkM8Ax";
+export const DISCORD_URL = "https://discord.gg/JUBPApewNx";
