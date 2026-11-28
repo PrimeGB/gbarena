@@ -1,10 +1,10 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import InfoPage from "../../components/InfoPage";
 import { DISCORD_URL } from "../../../lib/social";
 
 // Fill in the official channel URLs. A network with a URL shows a Join button.
 const SOCIALS: Record<string, { name: string; url: string }> = {
-  discord: { name: "Discord", url: DISCORD_URL },
   x: { name: "X / Twitter", url: "" },
   youtube: { name: "YouTube", url: "" },
   facebook: { name: "Facebook", url: "" },
@@ -13,6 +13,7 @@ const SOCIALS: Record<string, { name: string; url: string }> = {
 
 export default async function SocialPage({ params }: { params: Promise<{ network: string }> }) {
   const { network } = await params;
+  if (network === "discord") redirect(DISCORD_URL);
   const social = SOCIALS[network];
 
   if (!social) {

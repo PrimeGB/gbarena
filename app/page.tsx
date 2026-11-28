@@ -5,6 +5,7 @@ import Image from "next/image";
 import MobileHome from "./components/MobileHome";
 import PlatformGameLinks from "./components/PlatformGameLinks";
 import logoEmblem from "../public/logo-emblem.png";
+import { DISCORD_URL } from "../lib/social";
 
 export default function Home() {
   return (
@@ -865,10 +866,10 @@ export default function Home() {
 
               <div className="section-title">Social Links</div>
 
-              <Link className="side-link" href="/social/discord">
+              <a className="side-link" href={DISCORD_URL}>
                 <span className="social"><span className="social-icon discord-icon">☯</span>Discord</span>
                 <span className="arrow">›</span>
-              </Link>
+              </a>
               <a className="side-link" href="https://www.tiktok.com/@gamebattlescommunity?lang=en" target="_blank" rel="noopener noreferrer">
                 <span className="social"><span className="social-icon tiktok-icon">♪</span>TikTok</span>
                 <span className="arrow">›</span>
