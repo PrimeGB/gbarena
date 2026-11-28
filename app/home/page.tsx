@@ -5,6 +5,7 @@ import Image from "next/image";
 import MobileHome from "../components/MobileHome";
 import PlatformGameLinks from "../components/PlatformGameLinks";
 import { DISCORD_URL } from "../../lib/social";
+import logoEmblem from "../../public/logo-emblem.png";
 
 export default function Home() {
   return (
@@ -39,7 +40,7 @@ export default function Home() {
           overflow:hidden;
           background:
             linear-gradient(to bottom,rgba(6,20,35,.08),rgba(5,18,32,.14)),
-            url("/homepage-clean.png");
+            url("/homepage.png");
           background-size:100% 100%;
           background-position:center;
           background-repeat:no-repeat;
@@ -76,9 +77,10 @@ export default function Home() {
 
         .logo-emblem{
           position:absolute;
-          left:7.5%;
+          left:8.55%;
           top:14.7%;
-          width:10.2%;
+          width:11.5%;
+          height:auto;
           aspect-ratio:1/1;
           transform:translate(-50%,-50%);
           z-index:34;
@@ -94,11 +96,11 @@ export default function Home() {
 
         .controller-spin-ring{
           position:absolute;
-          left:7.5%;
+          left:8.55%;
           top:14.7%;
-          width:8.8%;
+          width:9.9%;
           aspect-ratio:1/1;
-          margin-left:-4.4%;
+          margin-left:-4.95%;
           transform-origin:center;
           translate:0 -50%;
           border-radius:50%;
@@ -284,16 +286,16 @@ export default function Home() {
         }
 
         .search-box input{
-          width:100%;
+          width:85%;
           height:100%;
-          background:transparent;
+          background:#051327;
           border:none;
           outline:none;
           color:#e6eefc;
           font-size:clamp(9px,.85vw,13px);
           font-weight:400;
           padding-left:8%;
-          padding-right:16%;
+          padding-right:0;
           font-family:Tahoma,Verdana,Arial,sans-serif;
           text-shadow:none;
         }
@@ -797,9 +799,9 @@ export default function Home() {
         <div className="homepage">
           <div className="dark-blue-blend"></div>
 
-          <Image className="logo-emblem" src="/logo-emblem.png" width={200} height={200} alt="" aria-hidden="true" />
+          <Image className="logo-emblem" src={logoEmblem} width={200} height={200} alt="" aria-hidden="true" />
           <div className="controller-spin-ring"></div>
-          <Image className="logo-emblem logo-emblem-text" src="/logo-emblem.png" width={200} height={200} alt="" aria-hidden="true" />
+          <Image className="logo-emblem logo-emblem-text" src={logoEmblem} width={200} height={200} alt="" aria-hidden="true" />
 
           <div className="real-top-bar">
             <div className="auth-holder">
