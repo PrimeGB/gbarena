@@ -51,3 +51,12 @@ test("catalog searches key pages, news, games and valid Rapid Royal ladder links
   assert.ok(rankSiteResults("rapid royal rules xbox", siteSearchIndex).some((item) => item.href === "/ladders/xbox/battlefield/battlefield-6/rapid-royal-duos/rules"));
   assert.equal(rankSiteResults("no-such-thing-zzzz", siteSearchIndex).length, 0);
 });
+
+test("RedSec search results use the Battlefield 6 ladder on each supported platform", () => {
+  for (const platform of ["pc", "xbox", "playstation"]) {
+    const results = siteSearchIndex.filter((item) => item.title.includes("RedSec") && item.href.includes(`/ladders/${platform}/`));
+    assert.ok(results.some((item) => item.href === `/ladders/${platform}/battlefield/battlefield-6/redsec/rankings`));
+    assert.ok(results.some((item) => item.href === `/ladders/${platform}/battlefield/battlefield-6/redsec/rules`));
+    assert.ok(results.every((item) => !item.href.includes("/battlefield/redsec/")));
+  }
+});

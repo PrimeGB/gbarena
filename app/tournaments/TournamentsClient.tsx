@@ -457,7 +457,7 @@ function TournamentListing({
           </div>
           {(!scope || (scope.category === "battlefield" && scope.game === "battlefield-6")) && (
             <div className="t-empty">
-              <strong>Battlefield 6 team tournaments coming soon</strong>
+              <strong>More Battlefield 6 tournament formats are planned</strong>
               Small tournaments are planned for 5v5 Domination, 4v4 Squad Obliteration and 8v8, 12v12 and 32v32 Conquest. Dates, rules and registration will be announced when ready.
             </div>
           )}
@@ -689,12 +689,14 @@ function TournamentListing({
             {nextCup
               ? `Next cup: ${nextCup.title} — ${nextCup.starts_at ? `${formatDate(nextCup.starts_at)} · ${formatTime(nextCup.starts_at)}` : "date & time TBA"} — ${nextCup.status === "live" ? "in progress" : nextCup.starts_at ? "upcoming" : "registration open"}.`
               : lastCup
-                ? `Last cup: ${lastCup.title} — completed ${lastCup.starts_at ? formatDate(lastCup.starts_at) : "recently"}. A new cup is scheduled each Saturday.`
-                : "No cup is scheduled right now. Community Cups run every Saturday at 8 PM; the next cup will appear above once it is scheduled."}
+                ? `Last cup: ${lastCup.title} — completed ${lastCup.starts_at ? formatDate(lastCup.starts_at) : "recently"}. The next cup will appear above once scheduled.`
+                : scope
+                  ? "No Community Cup is listed for this selection. Browse all tournaments for other events."
+                  : "No Community Cup is scheduled right now. Staff will announce upcoming cup dates and times here."}
           </p>
           <div className="t-coming-grid">
             <article className="t-coming-card">
-              <span className="t-coming-label">Saturdays · 8 PM</span>
+              <span className="t-coming-label">Weekly · Schedule announced here</span>
               <h2>Free Community Cups</h2>
               <p>
                 Free entry. Each winning player earns 5 credits and a Weekly Cup Winner award. The monthly top team earns 25 credits and an award for each player. Cups appear above with their status once scheduled.

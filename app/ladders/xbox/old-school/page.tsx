@@ -412,7 +412,7 @@ export default function CallOfDutyLaddersPage() {
                       {game.ladders.map((ladder) => {
                         const currentLadderSlug = ladderSlug(ladder);
 
-                        const teamHubUrl = `/team-hub?platform=${platform}&                        category=old-school&game=${game.slug}&ladder=${currentLadderSlug}`;
+                        const teamHubUrl = `/team-hub?platform=${platform}&category=old-school&game=${game.slug}&ladder=${currentLadderSlug}`;
 
                                                 const rankingsUrl = `/ladders/${platform}/old-school/${game.slug}/${currentLadderSlug}/rankings`;
 

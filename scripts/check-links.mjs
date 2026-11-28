@@ -17,47 +17,46 @@ const queue = [START];
 const broken = [];
 let checked = 0;
 
-function sameOrigin(url) {
-  try {
-    return new URL(url).origin === origin;
-  } catch {
-    return false;
-  }
-}
-
-async function check(url) {
-  try {
-    const res = await fetch(url, { redirect: "manual", headers: { "user-agent": "gb-link-checker" } });
-    return res.status;
-  } catch (e) {
-    return 0;
-  }
-}
-
 while (queue.length && checked < MAX_PAGES) {
   const url = queue.shift();
   if (seen.has(url)) continue;
   seen.add(url);
   checked++;
 
-  const status = await check(url);
-  if (status === 0 || status >= 400) {
-    broken.push({ url, status: status || "ERR" });
+  let res;
+  try {
+    res = await fetch(url, { redirect: "manual", headers: { "user-agent": "gb-link-checker" } });
+  } catch {
+    broken.push({ url, status: "ERR" });
     continue;
   }
-  if (status >= 300 && status < 400) continue;
+  if (res.status >= 400) {
+    broken.push({ url, status: res.status });
+    await res.body?.cancel();
+    continue;
+  }
+  if (res.status >= 300) {
+    await res.body?.cancel();
+    continue;
+  }
 
   try {
-    const res = await fetch(url);
     const html = await res.text();
     const hrefs = [...html.matchAll(/href=["']([^"'#]+)["']/g)].map((m) => m[1]);
     for (const href of hrefs) {
-      if (!sameOrigin(href) || SKIP.test(href)) continue;
-      const abs = new URL(href, url).href.split("#")[0];
+      let target;
+      try {
+        target = new URL(href, url);
+      } catch {
+        continue;
+      }
+      if (target.origin !== origin || SKIP.test(target.pathname) || target.pathname.startsWith("/api/")) continue;
+      target.hash = "";
+      const abs = target.href;
       if (!seen.has(abs)) queue.push(abs);
     }
   } catch {
-    /* ignore parse errors */
+    broken.push({ url, status: "READ ERR" });
   }
 }
 
@@ -65,7 +64,7 @@ console.log(`Checked ${checked} page(s).`);
 if (broken.length) {
   console.error(`Found ${broken.length} broken link(s):`);
   for (const b of broken) console.error(`  [${b.status}] ${b.url}`);
-  process.exit(1);
+  process.exitCode = 1;
 } else {
   console.log("No broken links found.");
 }

@@ -22,7 +22,20 @@ const nextConfig = (phase: string): NextConfig => ({
         permanent: false,
       })),
     ]);
-    return [{ source: "/forum", destination: "/forums", permanent: true }, ...bf6Redirects];
+    return [
+      { source: "/forum", destination: "/forums", permanent: true },
+      {
+        source: "/ladders/:platform(pc|xbox|playstation)/battlefield/redsec",
+        destination: "/ladders/:platform/battlefield/battlefield-6/redsec/rankings",
+        permanent: false,
+      },
+      {
+        source: "/ladders/:platform(pc|xbox|playstation)/battlefield/redsec/:ladder(singles|duos|team)/:page(rankings|rules)",
+        destination: "/ladders/:platform/battlefield/battlefield-6/redsec/:page",
+        permanent: false,
+      },
+      ...bf6Redirects,
+    ];
   },
 });
 

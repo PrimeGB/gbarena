@@ -142,3 +142,14 @@ test("Battlefield platform options show one BF6 team ladder", () => {
     }
   }
 });
+
+test("Old School team links retain the selected category on all platforms", () => {
+  for (const platform of ["pc", "xbox", "playstation"]) {
+    const Page = load("app/ladders/xbox/old-school/page.tsx", {
+      "next/navigation": { usePathname: () => `/ladders/${platform}/old-school` },
+      "../../../../lib/ladderCatalog": catalog,
+    }).default;
+    const markup = renderToStaticMarkup(React.createElement(Page));
+    assert.ok(markup.includes(`platform=${platform}&amp;category=old-school&amp;game=cod4-2007&amp;ladder=singles`));
+  }
+});

@@ -182,6 +182,7 @@ export function gamesForCategory(category: string, platform?: string) {
   return gamingGames.filter(
     (game) =>
       game.category === category &&
+      !(category === "battlefield" && game.value === "redsec") &&
       (!platform || !game.platforms || game.platforms.includes(platform)),
   );
 }

@@ -794,7 +794,7 @@ export default function Home() {
             <Link className="drop-click" href="/ladders/playstation" aria-label="Browse PlayStation ladders"></Link>
             <span className="nav-label">PLAYSTATION</span>
             <div className="dropdown">
-              <PlatformGameLinks platform="playstation" />
+              <PlatformGameLinks platform="playstation" includeOldSchool />
             </div>
           </div>
 
@@ -802,7 +802,7 @@ export default function Home() {
             <Link className="drop-click" href="/ladders/xbox" aria-label="Browse Xbox ladders"></Link>
             <span className="nav-label">XBOX</span>
             <div className="dropdown">
-              <PlatformGameLinks platform="xbox" />
+              <PlatformGameLinks platform="xbox" includeOldSchool />
             </div>
           </div>
 
