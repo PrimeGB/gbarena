@@ -1,6 +1,5 @@
 import Link from "next/link";
 import Image from "next/image";
-import HomeActivityFeed from "./HomeActivityFeed";
 import styles from "./MobileHome.module.css";
 import { DISCORD_URL } from "../../lib/social";
 
@@ -51,8 +50,6 @@ export default function MobileHome() {
           ))}
         </div>
       </section>
-
-      <HomeActivityFeed variant="section" />
 
       <section className={styles.feature}>
         <div><p className={styles.eyebrow}>FRIENDS OR RIVALS</p><h2>Ready for a 1v1?</h2><p>Create a team for a solos ladder and challenge your friends.</p></div>

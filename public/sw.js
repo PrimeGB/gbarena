@@ -1,4 +1,4 @@
-const CACHE = "gb-shell-v3";
+const CACHE = "gb-shell-v4";
 const OFFLINE_URLS = ["/manifest.webmanifest", "/logo.jpg"];
 
 self.addEventListener("install", (event) => {
