@@ -7,8 +7,8 @@ import { CREDIT_PACKAGES } from "@/lib/creditPackages";
 import { useUser } from "@/lib/useUser";
 
 const TERMS = [
-  { key: "age", text: <>You are 18 or older, or have a parent or guardian&apos;s permission.</> },
-  { key: "paypal", text: <>Payment is by <b>PayPal Friends &amp; Family</b> only, to prevent chargebacks.</> },
+  { key: "age", text: <>You are <b>18 or older</b>.</> },
+  { key: "paypal", text: <>Payment is by <b>PayPal Goods and Services</b> so the purchase may be covered by PayPal Purchase Protection. Friends &amp; Family must not be used.</> },
   { key: "refund", text: <>Credits are <b>non-refundable</b>, but can be used toward paid tournaments, including events with cash prizes.</> },
   { key: "cad", text: <>Prices are in <b>Canadian dollars (CAD)</b>. Other currencies are converted to CAD by PayPal.</> },
 ] as const;

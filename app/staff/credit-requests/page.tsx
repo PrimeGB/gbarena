@@ -151,7 +151,7 @@ export default function CreditRequestsPage() {
         <header className="cr-head">
           <div>
             <h1>Pending Credit Purchases</h1>
-            <p className="cr-lead">Founder only · All prices in Canadian dollars · PayPal Friends &amp; Family</p>
+            <p className="cr-lead">Founder only · All prices in Canadian dollars · PayPal Goods &amp; Services</p>
           </div>
           <div className="cr-stats">
             <span><b>{newCount}</b>New</span>

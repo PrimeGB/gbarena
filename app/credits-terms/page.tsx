@@ -1,3 +1,4 @@
+import Link from "next/link";
 import InfoPage from "../components/InfoPage";
 
 export const metadata = { title: "Credit Terms - GameBattles" };
@@ -53,7 +54,7 @@ export default function CreditTermsPage() {
         <li>You are responsible for your account. We are not responsible for credits lost because someone else used your login.</li>
       </ul>
       <h2>Age</h2>
-      <p>You must be 18 or older, or have permission from a parent or legal guardian, to buy credits.</p>
+      <p>You must be 18 or older to buy credits. Purchases are for adults only.</p>
       <h2>Changes and liability</h2>
       <ul>
         <li>Credits are provided as is. We may change credit prices, packs and uses, and may end the credit system with notice.</li>
@@ -63,8 +64,8 @@ export default function CreditTermsPage() {
       </ul>
       <p>
         <small>
-          This page is a general template and is not legal advice. Have a lawyer review it before you take payments,
-          especially for your country or state.
+          These Credit Terms form part of the GameBattles <Link href="/terms">Terms of Service</Link>.
+          If there is any conflict, the Terms of Service prevail.
         </small>
       </p>
     </InfoPage>
