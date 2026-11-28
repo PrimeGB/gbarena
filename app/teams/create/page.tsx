@@ -117,6 +117,9 @@ function ChooseTeamLadder() {
   const availabilityError = availability?.key === availabilityKey ? availability.error : undefined;
   const canContinue = !!selectedLadder && !checking && !existingTeam && !availabilityError;
 
+  if (userLoading) return <div className="create-team-loading">Loading Create Team...</div>;
+  if (!user) return <div className="create-team-loading">You must be logged in to create a team.</div>;
+
   return (
     <main className="choose-team-page">
       <style>{`
