@@ -60,7 +60,7 @@ export default function MobileHome() {
         <nav className={styles.list} aria-label="Community">
           <Link href="/tournaments"><span><strong>Tournaments</strong><small>Explore events and free weekly cups</small></span><b aria-hidden="true">→</b></Link>
           <Link href="/tournaments/request"><span><strong>Host a friendly tournament</strong><small>Tell staff about your event idea</small></span><b aria-hidden="true">→</b></Link>
-          <Link href="/ambassadors"><span><strong>GB Ambassadors / Affiliates</strong><small>Help grow the community and earn recognition</small></span><b aria-hidden="true">→</b></Link>
+          <Link href="/ambassadors"><span><strong>GameBattles Ambassadors / Affiliates</strong><small>Help grow the community and earn recognition</small></span><b aria-hidden="true">→</b></Link>
           <Link href="/forums"><span><strong>Forums</strong><small>Join the conversation</small></span><b aria-hidden="true">→</b></Link>
           <Link href="/latest-news"><span><strong>Latest news</strong><small>Catch up on GameBattles</small></span><b aria-hidden="true">→</b></Link>
         </nav>

@@ -49,7 +49,7 @@ export default function AmbassadorsPage() {
     <main className="ambp">
       <section className="hero">
         <span className="kicker">Creator Program</span>
-        <h1>GB <em>Ambassadors &amp; Affiliates</em></h1>
+          <h1>GameBattles <em>Ambassadors &amp; Affiliates</em></h1>
         <p>
           Help grow GameBattles with your friends and community. Share your link, earn credits for
           qualified recruits, and unlock exclusive recognition as an Affiliate or Ambassador.

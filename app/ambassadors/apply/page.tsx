@@ -65,7 +65,7 @@ export default function AmbassadorApplyPage() {
   return (
     <main className="apl">
       <div className="wrap">
-        <Link href="/ambassadors" className="back">← GB Ambassadors</Link>
+        <Link href="/ambassadors" className="back">← GameBattles Ambassadors</Link>
         <header className="hero">
           <span className="kicker">Creator Program</span>
           <h1>Apply to become an <em>Ambassador</em></h1>

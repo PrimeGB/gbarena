@@ -81,7 +81,7 @@ export const NEW_PROMOS: Record<NewPromoKind, {
   "affiliate-community": {
     category: "affiliate", tag: "Grow the community", title: "Bring your people.", highlight: "Make your mark.",
     body: "Creators and community builders can join our affiliate program and work toward ambassador perks.",
-    href: "/ambassadors", action: "Learn how", bannerTitle: "MAKE YOUR MARK", bannerText: "Become a GB affiliate.",
+    href: "/ambassadors", action: "Learn how", bannerTitle: "MAKE YOUR MARK", bannerText: "Become a GameBattles affiliate.",
   },
   "affiliate-creator": {
     category: "affiliate", tag: "Creators welcome", title: "Your community.", highlight: "Your spotlight.",
