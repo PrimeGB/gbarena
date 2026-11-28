@@ -8,42 +8,71 @@ export const metadata: Metadata = {
     "Set up your GameBattles account, choose a ladder, find a team, and get ready to compete.",
 };
 
-const steps = [
+type Step = {
+  number: string;
+  title: string;
+  description: string;
+  details: string[];
+  action: string;
+  href: string;
+  secondary?: { action: string; href: string };
+};
+
+const steps: Step[] = [
   {
     number: "01",
-    title: "Create your player account",
+    title: "Choose a game",
     description:
-      "Join with an email address you can confirm, then add the profile details you want other players to see.",
-    details: ["Confirm your email when prompted.", "You can update your profile as you go."],
-    action: "Create an account",
-    href: "/join",
+      "Pick the game you want to compete in. Each game has its own ladders, rules, and rankings.",
+    details: ["Browse the full game list in the ladders catalog.", "You can compete in more than one game."],
+    action: "Browse games",
+    href: "/ladders",
   },
   {
     number: "02",
-    title: "Choose a game and ladder",
+    title: "Choose a platform",
     description:
-      "Browse the available platforms and games, then open a ladder that fits what you want to play.",
-    details: ["Check the ladder rules before competing.", "Review match settings before each game."],
-    action: "Explore ladders",
+      "Select the platform you play on — Xbox, PlayStation, PC, or Nintendo. Ladders are grouped by platform.",
+    details: ["Your platform decides which ladders you can join.", "You can add more platforms later."],
+    action: "See platforms",
     href: "/ladders",
   },
   {
     number: "03",
-    title: "Find your team",
+    title: "Find or create a team",
     description:
-      "Create a team or join one by invitation. Make sure your roster is ready before entering a match.",
-    details: ["Playing solo? You can start by creating a team.", "Coordinate with your teammates before match time."],
-    action: "Create a team",
-    href: "/teams/create",
+      "Join an existing team or create your own roster. You can start solo and add teammates as you go.",
+    details: ["Open a team to request to join.", "Creating a team makes you its captain."],
+    action: "Find a team",
+    href: "/teams/top",
+    secondary: { action: "Create a team", href: "/teams/create" },
   },
   {
     number: "04",
-    title: "Play fair and climb",
+    title: "Join a ladder",
     description:
-      "Follow the listed match settings, report the result honestly, and keep proof in case a result needs review.",
-    details: ["Save a screenshot of the final score.", "Video proof can help resolve a dispute."],
+      "Open the ladder for your game and platform, read the rules, and register to compete.",
+    details: ["Check the ladder rules before you join.", "Review match settings before each game."],
+    action: "Open a ladder",
+    href: "/ladders",
+  },
+  {
+    number: "05",
+    title: "Challenge someone",
+    description:
+      "Find an opponent and send a challenge from the match finder, or accept an open match that fits your team.",
+    details: ["Post an open challenge if you can't find one.", "Keep proof of the result in case of a dispute."],
     action: "Find a match",
     href: "/matches/finder",
+  },
+  {
+    number: "06",
+    title: "Climb the rankings",
+    description:
+      "Win matches to earn points and rise on the leaderboards. Keep competing to move up your ladder.",
+    details: ["Rankings update as results are confirmed.", "Save a screenshot of each final score."],
+    action: "View rankings",
+    href: "/ranks",
   },
 ];
 
@@ -166,6 +195,8 @@ export default function GettingStartedPage() {
         .gs-step li::before { position: absolute; top: .55em; left: 0; width: 4px; height: 4px; border-radius: 50%; background: var(--gs-gold); content: ""; }
         .gs-step-action { display: inline-flex; margin-top: 10px; color: #8bc9f2 !important; font-size: 11px; font-weight: 800; }
         .gs-step-action:hover { color: #c5e8ff !important; }
+        .gs-step-actions { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; }
+        .gs-step-actions .gs-step-action { margin-top: 0; }
         .gs-aside { margin-top: 2px; padding: 21px 20px; border-left: 3px solid var(--gs-gold); background: linear-gradient(145deg, rgba(16, 36, 53, .9), rgba(8, 17, 26, .75)); }
         .gs-aside h2 { margin: 0; color: var(--gs-white); font-size: 18px; line-height: 1.25; }
         .gs-aside-copy { margin: 7px 0 0; color: var(--gs-muted); font-size: 12px; line-height: 1.6; }
@@ -233,8 +264,8 @@ export default function GettingStartedPage() {
               <p className="gs-eyebrow">New to GameBattles?</p>
               <h1 id="gs-title">Your first match starts here.</h1>
               <p className="gs-hero-copy">
-                Set up your player account, choose a ladder, and find your team. Follow these four
-                steps to get ready to compete.
+                From your first game to the top of the rankings — follow these six steps to get
+                set up and start competing.
               </p>
               <div className="gs-hero-actions">
                 <Link className="gs-button" href="/join">Create an account</Link>
@@ -247,7 +278,7 @@ export default function GettingStartedPage() {
             <section aria-labelledby="gs-steps-title">
               <div className="gs-section-heading">
                 <p className="gs-eyebrow">The quick start</p>
-                <h2 id="gs-steps-title">Four steps to get in the game</h2>
+                <h2 id="gs-steps-title">Six steps to get in the game</h2>
                 <p className="gs-section-intro">
                   Availability of individual features may vary as the platform is refined and
                   new capabilities are rolled out.
@@ -264,9 +295,16 @@ export default function GettingStartedPage() {
                       <ul>
                         {step.details.map((detail) => <li key={detail}>{detail}</li>)}
                       </ul>
-                      <Link className="gs-step-action" href={step.href}>
-                        {step.action} <span aria-hidden="true">&nbsp;→</span>
-                      </Link>
+                      <span className="gs-step-actions">
+                        <Link className="gs-step-action" href={step.href}>
+                          {step.action} <span aria-hidden="true">&nbsp;→</span>
+                        </Link>
+                        {step.secondary && (
+                          <Link className="gs-step-action" href={step.secondary.href}>
+                            {step.secondary.action} <span aria-hidden="true">&nbsp;→</span>
+                          </Link>
+                        )}
+                      </span>
                     </div>
                   </article>
                 ))}

@@ -827,6 +827,7 @@ function MatchFinderContent() {
                         <span className="empty-actions">
                           <Link className="btn" href={createUrl}>Create a match</Link>
                           <Link className="btn" href={ladderUrl}>View ladder</Link>
+                          <Link className="btn" href="/getting-started">New? Start here</Link>
                         </span>
                       </div>
                     )}
