@@ -45,6 +45,16 @@ export default function DisclaimerPage() {
         outages, or actions. GameBattles is not affiliated with, endorsed by, or sponsored by any game
         publisher, console maker, or payment provider.
       </p>
+      <h2>Assumption of Risk</h2>
+      <p>
+        Competing and taking part in community activity is voluntary and at your own risk. You may lose matches,
+        credits, rankings or awards, and prizes are not guaranteed. Staff rulings on disputes and reports are final.
+      </p>
+      <h2>Governing Law</h2>
+      <p>
+        This disclaimer is governed by the laws of Canada and the applicable province or territory. Nothing here limits
+        any non-waivable rights under Canadian consumer or privacy law.
+      </p>
       <h2>Contact</h2>
       <p>
         Questions? Visit <Link href="/support">Support / Contact</Link>.

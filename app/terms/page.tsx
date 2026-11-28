@@ -74,6 +74,41 @@ export default function TermsPage() {
         for losses from downtime, data loss, other players&apos; actions, or third-party services.
       </p>
 
+      <h2>Assumption of Risk</h2>
+      <p>
+        Taking part in matches, ladders, tournaments and community activity is voluntary and at your own risk. You may
+        lose matches, credits, entry fees, rankings or awards, and prizes are not guaranteed. By joining you accept that
+        outcomes depend on your performance, other players, and staff rulings, which are final.
+      </p>
+
+      <h2>Your Content</h2>
+      <p>
+        You keep ownership of what you post (messages, images, evidence, profiles). By posting it you give GameBattles a
+        worldwide, royalty-free licence to host, store, display and distribute it only as needed to run and improve the
+        platform. You are responsible for having the right to share anything you post.
+      </p>
+
+      <h2>Indemnification</h2>
+      <p>
+        You agree to hold GameBattles and its staff harmless from claims, damages and costs (including reasonable legal
+        fees) arising from your content, your conduct, your breach of these terms, or your use of the site, to the extent
+        allowed by law.
+      </p>
+
+      <h2>Disputes and Governing Law</h2>
+      <p>
+        Please raise any concern through <Link href="/support">Support</Link> first so we can try to resolve it. These
+        terms are governed by the laws of Canada and the applicable province or territory. Nothing here limits any
+        non-waivable rights you have under Canadian consumer or privacy law.
+      </p>
+
+      <h2>General</h2>
+      <p>
+        If any part of these terms is found unenforceable, the rest stays in effect. Our failure to enforce a right is not
+        a waiver of it. These terms, together with the <Link href="/rules">Rules</Link>, <Link href="/privacy">Privacy Policy</Link>
+        and <Link href="/credits-terms">Credit Terms</Link>, are the whole agreement between you and GameBattles.
+      </p>
+
       <h2>Changes</h2>
       <p>
         We may update these terms as the site grows. Major changes will be posted in the Site Updates thread on the

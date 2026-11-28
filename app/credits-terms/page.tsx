@@ -12,6 +12,7 @@ export default function CreditTermsPage() {
       <h2>What credits are</h2>
       <ul>
         <li>Credits are a virtual item used only on GameBattles for tournament entry and similar features.</li>
+        <li>Credits are a limited licence to use a feature, not property, money, a deposit or a security, and they earn no interest.</li>
         <li>Credits have no cash value, are not money, are not a deposit, and cannot be cashed out, sold or exchanged for money.</li>
         <li>Credits cannot be transferred between accounts or sold to other people.</li>
         <li>Tournament prizes paid in credits are a promotional reward, not winnings of money.</li>
@@ -57,6 +58,7 @@ export default function CreditTermsPage() {
       <ul>
         <li>Credits are provided as is. We may change credit prices, packs and uses, and may end the credit system with notice.</li>
         <li>To the fullest extent allowed by law, GameBattles is not liable for indirect or lost-profit damages, and our total liability for any purchase is limited to the amount you paid for it.</li>
+        <li>These terms are governed by the laws of Canada and the applicable province or territory, and do not limit any non-waivable rights under Canadian consumer law.</li>
         <li>GameBattles is not affiliated with PayPal, EA, Microsoft, Sony, Nintendo or any game publisher.</li>
       </ul>
       <p>

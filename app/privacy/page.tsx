@@ -77,6 +77,14 @@ export default function PrivacyPage() {
         for your password or PayPal login.
       </p>
 
+      <h2>Canadian Privacy Law</h2>
+      <p>
+        We handle personal information in line with the Personal Information Protection and Electronic Documents Act
+        (PIPEDA) and any applicable provincial privacy laws. You may ask to access, correct or delete your personal
+        information, or withdraw consent for optional uses, by contacting <Link href="/support">Support</Link>. We only
+        keep information for as long as needed for the purposes above or as required by law.
+      </p>
+
       <h2>Your Choices</h2>
       <p>
         You can view and edit most of your information from your profile. To ask for a copy of your data, a correction
