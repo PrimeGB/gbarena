@@ -41,8 +41,8 @@ export default function AmbassadorsPage() {
 
   const featured = rows.find((r) => r.featured && r.tier === "ambassador");
   const groups = [
-    { tier: "ambassador" as const, label: "Ambassadors", credits: 3 },
-    { tier: "affiliate" as const, label: "Affiliates", credits: 2 },
+    { tier: "ambassador" as const, label: "Ambassadors" },
+    { tier: "affiliate" as const, label: "Affiliates" },
   ];
 
   return (
@@ -70,13 +70,13 @@ export default function AmbassadorsPage() {
               <div className="strip">
                 <Link className="stat-link" href={`/ambassadors/members/${group.tier}`}><b>{loading ? "..." : error ? "—" : members.length}</b><span>Active {group.label} →</span></Link>
                 <div><b>{loading ? "..." : error ? "—" : members.reduce((n, r) => n + r.recruits, 0)}</b><span>Players recruited</span></div>
-                <div><b>+{group.credits}</b><span>Credits per qualified recruit</span></div>
+                <div><b>+1</b><span>Credit for you per qualified recruit</span></div>
                 <div><b>★</b><span>Exclusive awards</span></div>
               </div>
             </section>
           );
         })}
-        <p className="qualification">Recruits earn their welcome credits after verifying their email and linking a qualifying gaming account. Their Affiliate or Ambassador earns 1 credit per qualified recruit.</p>
+        <p className="qualification">Recruits get 2 credits through an Affiliate link or 3 through an Ambassador link once they verify their email and link a qualifying gaming account. You earn 1 credit for each qualified recruit.</p>
 
         {featured && (
           <>
