@@ -5,7 +5,7 @@ import { bf6TeamLadders } from "./lib/bf6TeamLadders";
 const nextConfig = (phase: string): NextConfig => ({
   distDir: phase === PHASE_DEVELOPMENT_SERVER || process.env.VERCEL === "1" ? ".next" : ".next-build",
   async redirects() {
-    return Object.keys(bf6TeamLadders).flatMap((slug) => [
+    const bf6Redirects = Object.keys(bf6TeamLadders).flatMap((slug) => [
       {
         source: `/ladders/:platform/battlefield/battlefield-6/${slug}/:page(rankings|rules)`,
         destination: "/ladders/:platform/battlefield/battlefield-6/team/:page",
@@ -22,6 +22,7 @@ const nextConfig = (phase: string): NextConfig => ({
         permanent: false,
       })),
     ]);
+    return [{ source: "/forum", destination: "/forums", permanent: true }, ...bf6Redirects];
   },
 });
 
