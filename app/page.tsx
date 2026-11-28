@@ -1,8 +1,10 @@
 import AuthNav from "./components/AuthNav";
 import HeroSlides from "./components/HeroSlides";
 import Link from "next/link";
+import Image from "next/image";
 import MobileHome from "./components/MobileHome";
 import PlatformGameLinks from "./components/PlatformGameLinks";
+import logoEmblem from "../public/logo-emblem.png";
 
 export default function Home() {
   return (
@@ -37,7 +39,7 @@ export default function Home() {
           overflow:hidden;
           background:
             linear-gradient(to bottom,rgba(6,20,35,.08),rgba(5,18,32,.14)),
-            url("/homepage.png");
+            url("/homepage-clean.png");
           background-size:100% 100%;
           background-position:center;
           background-repeat:no-repeat;
@@ -54,34 +56,40 @@ export default function Home() {
           mix-blend-mode:multiply;
         }
 
-        .controller-overlay{
+        .logo-emblem{
           position:absolute;
-          left:3.15%;
-          top:7.95%;
-          width:9.9%;
-          height:13.9%;
-          z-index:35;
+          left:7.5%;
+          top:14.7%;
+          width:10.2%;
+          height:auto;
+          aspect-ratio:1/1;
+          transform:translate(-50%,-50%);
+          z-index:34;
           pointer-events:none;
-          display:flex;
-          align-items:center;
-          justify-content:center;
-          filter:
-            drop-shadow(2px 3px 3px rgba(0,0,0,.75))
-            drop-shadow(0 0 5px rgba(255,255,255,.25))
-            drop-shadow(0 0 8px rgba(0,130,220,.35));
+          border-radius:50%;
+          filter:drop-shadow(0 0 5px rgba(30,120,255,.5));
+        }
+
+        .logo-emblem-text{
+          z-index:36;
+          clip-path:inset(69% 13% 18% 13%);
         }
 
         .controller-spin-ring{
           position:absolute;
-          left:8%;
-          top:8%;
-          width:84%;
-          height:84%;
+          left:7.5%;
+          top:14.7%;
+          width:8.8%;
+          aspect-ratio:1/1;
+          margin-left:-4.4%;
+          transform-origin:center;
+          translate:0 -50%;
           border-radius:50%;
-          border:3px solid rgba(90,170,230,.22);
-          border-top-color:rgba(255,255,255,.78);
-          border-right-color:rgba(95,190,255,.58);
-          z-index:1;
+          border:2px solid transparent;
+          border-top-color:rgba(255,255,255,.9);
+          border-right-color:rgba(150,210,255,.5);
+          pointer-events:none;
+          z-index:35;
           animation:controllerRingSpin 10s linear infinite;
           box-shadow:
             inset 0 0 10px rgba(0,0,0,.65),
@@ -91,14 +99,6 @@ export default function Home() {
         @keyframes controllerRingSpin{
           0%{transform:rotate(0deg);}
           100%{transform:rotate(360deg);}
-        }
-
-        .controller-overlay svg{
-          position:relative;
-          z-index:2;
-          width:100%;
-          height:100%;
-          transform:rotate(-2deg);
         }
 
         .real-top-bar{
@@ -624,7 +624,8 @@ export default function Home() {
           border:1px solid #176095;
         }
         .dark-blue-blend,
-        .controller-overlay,
+        .logo-emblem,
+        .controller-spin-ring,
         .hotspot,
         .drop-wrap,
         .main-nav-cover,
@@ -768,73 +769,9 @@ export default function Home() {
         <div className="homepage">
           <div className="dark-blue-blend"></div>
 
-          <div className="controller-overlay">
-            <div className="controller-spin-ring"></div>
-
-            <svg viewBox="0 0 260 180" aria-hidden="true">
-              <defs>
-                <linearGradient id="controllerBody" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#ffffff" />
-                  <stop offset="38%" stopColor="#d8dce0" />
-                  <stop offset="72%" stopColor="#a7afb7" />
-                  <stop offset="100%" stopColor="#6e7882" />
-                </linearGradient>
-                <linearGradient id="controllerEdge" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#ffffff" />
-                  <stop offset="100%" stopColor="#3f4a55" />
-                </linearGradient>
-                <filter id="controllerShadow" x="-40%" y="-40%" width="180%" height="180%">
-                  <feDropShadow dx="3" dy="5" stdDeviation="4" floodColor="#000000" floodOpacity=".8" />
-                </filter>
-              </defs>
-
-              <path
-                d="M55 69
-                   C67 38 96 45 112 59
-                   C119 65 125 67 130 67
-                   C135 67 141 65 148 59
-                   C164 45 193 38 205 69
-                   C218 101 237 145 215 159
-                   C194 173 171 135 158 120
-                   C150 111 141 108 130 108
-                   C119 108 110 111 102 120
-                   C89 135 66 173 45 159
-                   C23 145 42 101 55 69Z"
-                fill="url(#controllerBody)"
-                stroke="url(#controllerEdge)"
-                strokeWidth="4"
-                filter="url(#controllerShadow)"
-              />
-
-              <path d="M73 88 H102 V101 H73Z" fill="#003e68" />
-              <path d="M81 80 H94 V109 H81Z" fill="#003e68" />
-
-              <circle cx="177" cy="83" r="8" fill="#003e68" />
-              <circle cx="198" cy="94" r="8" fill="#003e68" />
-              <circle cx="177" cy="105" r="8" fill="#003e68" />
-              <circle cx="156" cy="94" r="8" fill="#003e68" />
-
-              <circle cx="118" cy="85" r="5" fill="#4f5f6c" />
-              <circle cx="143" cy="85" r="5" fill="#4f5f6c" />
-
-              <path
-                d="M82 54
-                   C88 20 125 16 143 48"
-                fill="none"
-                stroke="#e5edf4"
-                strokeWidth="10"
-                strokeLinecap="round"
-              />
-              <path
-                d="M86 54
-                   C92 28 122 25 137 49"
-                fill="none"
-                stroke="#6d7a86"
-                strokeWidth="4"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
+          <Image className="logo-emblem" src={logoEmblem} width={200} height={200} alt="" aria-hidden="true" />
+          <div className="controller-spin-ring"></div>
+          <Image className="logo-emblem logo-emblem-text" src={logoEmblem} width={200} height={200} alt="" aria-hidden="true" />
 
           <div className="real-top-bar">
             <div className="auth-holder">
