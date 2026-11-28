@@ -12,6 +12,7 @@ const pages: [string, string, string, string][] = [
   ["/forums", "Forums", "Community discussions and updates", "posts threads questions suggestions clips"],
   ["/recruit", "Recruit Players", "Find teammates and recruit players", "looking for team lft recruitment"],
   ["/champions", "Hall of Fame", "Season champions, exclusive badges and Top 10 recognition", "winners champions past seasons archives rare achievements"],
+  ["/seasons", "Season Hub", "Current season countdown, live standings, champions and seasonal awards", "season countdown leaderboard champions awards standings"],
   ["/activity", "Community Activity", "See activity from players and teams", "feed following followers"],
   ["/tournaments", "Tournaments", "Browse events and weekly cups", "competition prizes credits"],
   ["/matches/finder", "Find a Match", "Find matches and opponents", "match finder challenge play"],

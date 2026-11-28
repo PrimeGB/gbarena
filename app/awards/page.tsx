@@ -70,7 +70,8 @@ export default function AwardsPage() {
             <p style={styles.text}>Exclusive monthly editions recognise eligible global Top 10 players and teams,
               champions across games and ladders, and rare competitive achievements. These badges are earned
               from finalized results after the season ends, not granted manually.</p>
-            <p style={styles.text}><Link href="/champions">Explore the Hall of Fame</Link>{" · "}
+            <p style={styles.text}><Link href="/seasons">Season Hub</Link>{" · "}
+              <Link href="/champions">Explore the Hall of Fame</Link>{" · "}
               <Link href="/players/top?board=season">Current &amp; past season leaderboards</Link></p>
             <div style={styles.catalog}>
               <SeasonBadge honour="champion" season="Season edition preview" />

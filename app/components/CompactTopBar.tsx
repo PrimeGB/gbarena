@@ -11,6 +11,8 @@ export default function CompactTopBar() {
         {/* Full navigation preserves beforeunload warnings on unsaved forms. */}
         <a href="/home">Home</a>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a href="/seasons">Seasons</a>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/getting-started">Start Here</a>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/profile">Profile</a>

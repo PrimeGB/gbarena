@@ -62,6 +62,7 @@ export default function MobileHome() {
       <section className={styles.section} aria-labelledby="mobile-discover">
         <div className={styles.sectionHead}><div><p className={styles.eyebrow}>MORE TO EXPLORE</p><h2 id="mobile-discover">The community</h2></div></div>
         <nav className={styles.list} aria-label="Community">
+          <Link href="/seasons"><span><strong>Season Hub</strong><small>Countdown, standings, and champions</small></span><b aria-hidden="true">→</b></Link>
           <Link href="/tournaments"><span><strong>Tournaments</strong><small>Explore events and free weekly cups</small></span><b aria-hidden="true">→</b></Link>
           <Link href="/tournaments/request"><span><strong>Host a friendly tournament</strong><small>Tell staff about your event idea</small></span><b aria-hidden="true">→</b></Link>
           <Link href="/ambassadors"><span><strong>GameBattles Ambassadors / Affiliates</strong><small>Help grow the community and earn recognition</small></span><b aria-hidden="true">→</b></Link>

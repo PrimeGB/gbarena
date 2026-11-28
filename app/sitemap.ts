@@ -12,6 +12,7 @@ const PAGES = [
   "/forums",
   "/recruit",
   "/champions",
+  "/seasons",
   "/activity",
   "/tournaments",
   "/matches/finder",

@@ -115,6 +115,7 @@ function HallOfFame() {
           <p>Earn your place. Leave a legacy.</p>
         </div>
         <nav aria-label="Hall of Fame links"><Link href="/home">Dashboard</Link>
+          <Link href="/seasons">Season Hub</Link>
           <Link href={selected ? seasonBoardHref(selected.id, boardKind, boardScope) : "/players/top?board=season"}>Full standings <span aria-hidden="true">↗</span></Link>
           <Link href="/awards">All awards</Link></nav>
       </header>
