@@ -188,7 +188,8 @@ export default function SeasonsPage() {
                 )}
                 <div className="sh-hero-actions">
                   {current && <Link className="sh-btn" href={seasonBoardHref(current.id, "players", "global")}>Season leaderboard</Link>}
-                  <Link className="sh-btn sh-btn-ghost" href="/rules">How seasons work</Link>
+                  <Link className="sh-btn" href="/matches/finder">Find a match</Link>
+                  <Link className="sh-btn sh-btn-ghost" href="/tournaments">Tournaments</Link>
                 </div>
               </div>
               <div className="sh-hero-side">
@@ -306,6 +307,8 @@ export default function SeasonsPage() {
             <Link href="/awards">Season awards</Link>
             <Link href="/players/top?board=season">Season leaderboards</Link>
             <Link href="/tournaments">Tournaments</Link>
+            <Link href="/activity">Community activity</Link>
+            <Link href="/forums">Forums</Link>
           </div>
         </footer>
       </div>

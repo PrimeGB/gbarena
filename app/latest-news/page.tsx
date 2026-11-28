@@ -211,6 +211,22 @@ export default function LatestNewsPage() {
               <article className="news-post">
                 <div className="news-head">
                   <div className="news-title">
+                    <span className="tag">Just Updated</span>
+                    Season Hub, Recognition Challenges &amp; Mobile Upgrades
+                  </div>
+                  <div className="news-date">November 28, 2026</div>
+                </div>
+                <div className="news-body">
+                  <p><b>Season Hub.</b> A single page for the current season: live countdown, current leaders, previous champions, seasonal awards, and final season statistics. <Link href="/seasons">Open the Season Hub →</Link></p>
+                  <p><b>Recognition challenges.</b> Earn trophies for win streaks, rivalries, comebacks, team participation, and monthly milestones — not just grinding points. <Link href="/challenges">See the challenges →</Link></p>
+                  <p><b>Homepage activity.</b> Match results, rank climbs, new teams, tournament wins, and awards now appear in a Recent Activity feed on the homepage.</p>
+                  <p><b>Mobile.</b> The bottom nav now includes Ranks and a notification badge on Profile. Match details, score reporting, and team management are fully usable on a phone.</p>
+                  <p><b>Getting Started.</b> A six-step guide walks new players from choosing a game to climbing the rankings. <Link href="/getting-started">Start here →</Link></p>
+                </div>
+              </article>
+              <article className="news-post">
+                <div className="news-head">
+                  <div className="news-title">
                     <span className="tag">New Ladders</span>
                     More Games. More Ways to Compete.
                   </div>
@@ -226,7 +242,7 @@ export default function LatestNewsPage() {
                 </div>
               </article>
               <article className="news-post">
-                <div className="news-head"><div className="news-title"><span className="tag">In Progress</span> 1v1 Rivals &amp; Creator Profiles</div><div className="news-date">November 22, 2026</div></div>
+                <div className="news-head"><div className="news-title"><span className="tag">Available Now</span> 1v1 Rivals &amp; Creator Profiles</div><div className="news-date">November 22, 2026</div></div>
                 <div className="news-body news-feature">
                   <p><b>Take it to 1v1.</b> Challenge a friend, settle a rivalry, and keep track of the results. We&apos;re putting more focus on making those head-to-head moments a bigger part of GameBattles.</p>
                   <p><Link href="/teams/create">Create a team and get started →</Link></p>

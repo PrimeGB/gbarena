@@ -31,9 +31,9 @@ export const newsCategories: NewsCategory[] = [
     intro: "Recent launches and upcoming GameBattles improvements.",
     items: [
       {
-        label: "In Progress",
+        label: "Available Now",
         title: "More ways to settle it 1v1",
-        description: "We are putting more focus on 1v1 competition: challenge a friend or rival, build your record, and show who came out on top. More improvements are on the way.",
+        description: "Challenge a friend or rival, build your record, and show who came out on top. The Season Hub and recognition challenges add more ways to compete beyond just points.",
         link: "/teams/create",
         linkLabel: "Create a team and get started",
       },
@@ -68,7 +68,7 @@ export const newsCategories: NewsCategory[] = [
       {
         label: "Available Now",
         title: "Browse current competitions",
-        description: "Explore the live catalog while additional improvements are in progress.",
+        description: "Explore the live catalog of ladders, tournaments, and competitions across all platforms.",
         link: "/ladders",
         linkLabel: "Browse ladders",
       },

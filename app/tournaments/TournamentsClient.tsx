@@ -444,6 +444,10 @@ function TournamentListing({
               <div><h2>Want us to host a tournament?</h2><p>Send your game, player count and format. The Founder will review your idea and reply with a decision.</p></div>
               <Link className="t-request-link" href="/tournaments/request">Submit a request</Link>
             </section>
+            <section className="t-request-box">
+              <div><h2>Compete in the current season</h2><p>Every ladder match counts toward the monthly season. Check the countdown, standings, and champions.</p></div>
+              <Link className="t-request-link" href="/seasons">Season Hub</Link>
+            </section>
           </div>
         </div>
 

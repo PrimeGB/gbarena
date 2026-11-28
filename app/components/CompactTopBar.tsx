@@ -13,6 +13,8 @@ export default function CompactTopBar() {
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/seasons">Seasons</a>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a href="/tournaments">Tournaments</a>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/getting-started">Start Here</a>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/profile">Profile</a>
