@@ -10,6 +10,9 @@ export default function CompactTopBar() {
       <nav className="gb-compact-top-bar" aria-label="Quick links">
         {/* Full navigation preserves beforeunload warnings on unsaved forms. */}
         <a href="/home">Home</a>
+        <a href="/seasons">Seasons</a>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a href="/tournaments">Tournaments</a>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a href="/profile">Profile</a>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
