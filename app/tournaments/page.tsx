@@ -412,8 +412,8 @@ function TournamentListing() {
             <h1>{scope ? `${gameLabel} Tournaments` : "Tournaments"}</h1>
             <p>
               {scope
-                ? `Upcoming and live events for ${gameLabel}. Review details, rules and prizes, then register your eligible team. Tournaments are crossplay unless marked system-only.`
-                : "Browse upcoming player and team events, check rules and prizes, and register. All tournaments are crossplay unless marked system-only."}
+                ? `Scheduled and live events for ${gameLabel}. Review details, rules and prizes, then register when entry is open. Tournaments are crossplay unless marked system-only.`
+                : "Browse scheduled tournaments, check rules and prizes, and register when entry is open. All tournaments are crossplay unless marked system-only."}
             </p>
           </div>
           <div className="t-hero-side">
@@ -443,7 +443,7 @@ function TournamentListing() {
           ) : tournaments.length === 0 ? (
             <div className="t-empty">
               <strong>
-                {scope ? `No active ${gameLabel} tournaments` : "0 Upcoming Tournaments"}
+                {scope ? `No ${gameLabel} tournaments scheduled` : "No tournaments scheduled"}
               </strong>
               {scope
                 ? `There are no upcoming or live ${gameLabel} tournaments for ${scope.platform} right now. This is the ${gameLabel} tournament hub; check back for future events.`
@@ -647,26 +647,28 @@ function TournamentListing() {
           )}
         </div>
 
-        <section className="t-coming" aria-label="More ways to compete">
+        <section className="t-coming" aria-label="Coming later">
           <div className="t-coming-head">
-            <div className="t-coming-title">More ways to compete</div>
+            <div className="t-coming-title">Coming later</div>
             <Link className="t-coming-link" href="/champions">
               Season Champions &amp; Hall of Fame
             </Link>
           </div>
+          <p style={{ margin: "0 0 12px", color: "#8fa9c0", fontSize: 13 }}>
+            Nothing is scheduled right now. The formats below are planned and will appear above once they are announced.
+          </p>
           <div className="t-coming-grid">
             <article className="t-coming-card">
-              <span className="t-coming-label">Free team events</span>
-              <h2>Weekly Community Cups</h2>
+              <span className="t-coming-label">Planned</span>
+              <h2>Community Cups</h2>
               <p>
-                Recurring weekly cups, separate from one-off tournaments. Scheduled cups appear below when announced.
-                Entry is free; each event lists its game, format, date and confirmed rewards.
+                Weekly community cups are planned. Dates, format and entry will be posted here once a cup is scheduled.
               </p>
             </article>
             {!tournaments.some((t) => t.entry_kind === "player") && <article className="t-coming-card solo">
               <span className="t-coming-label">Planned</span>
-              <h2>Free solo tournaments</h2>
-              <p>Solo tournaments are being added to the schedule. Game, platform and dates will be announced here once registration opens.</p>
+              <h2>Solo tournaments</h2>
+              <p>Solo tournaments are planned. Game, platform and dates will be announced here once registration opens.</p>
             </article>}
           </div>
         </section>
