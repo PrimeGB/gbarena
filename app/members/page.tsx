@@ -103,6 +103,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
             .from("profiles")
             .select(profileColumns)
             .ilike(field, pattern)
+            .not("username", "ilike", "qa.%")
             .limit(20),
         ),
       ),
@@ -164,6 +165,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
       .from("profiles")
       .select("id, username, avatar_url, location, country, created_at")
       .not("username", "is", null)
+      .not("username", "ilike", "qa.%")
       .order("created_at", { ascending: false })
       .limit(8);
 

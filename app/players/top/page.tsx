@@ -199,6 +199,7 @@ function LeaderboardContent() {
         .from("profiles")
         .select("id,username,gb_wins,gb_losses,gb_rank_points")
         .gt("gb_rank_points", 0)
+        .not("username", "ilike", "qa.%")
         .order("gb_rank_points", { ascending: false })
         .order("gb_wins", { ascending: false })
         .order("gb_losses", { ascending: true })
