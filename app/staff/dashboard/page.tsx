@@ -204,6 +204,7 @@ export default function StaffDashboardPage() {
   type Tile = { key: string; title: string; description: string; cta: string; href?: string; view?: DashboardView };
   const can = (key: string) => isOwner || permissions.includes(key as PermissionKey);
   const tiles: Tile[] = [
+    isOwner && { key: "gb_ai", title: "GB-AI", description: "Your private AI command center. Talk with GB-AI about GameBattles and site operations.", cta: "Open GB-AI", href: "/staff/gb-ai" },
     isOwner && { key: "site_overview", title: "Site overview", description: "Founder-only site stats, searchable activity logs, account and team lookup, and open work queues.", cta: "Open site overview", view: "overview" },
     isOwner && { key: "credit_requests", title: "Pending credit purchases", description: "Founder-only. See players requesting credits, send PayPal payment details and add credits once paid.", cta: "Open purchases", href: "/staff/credit-requests" },
     isOwner && { key: "ambassadors", title: "Ambassador program", description: "Founder-only. Appoint creators, set their tier and manage their links. Perks apply instantly.", cta: "Manage ambassadors", href: "/staff/ambassadors" },

@@ -203,6 +203,30 @@ authenticated approval workflow must be implemented and tested before enabling
 them. HTTP interactions do not maintain a Gateway presence, so the bot may
 appear offline even while slash commands work.
 
+### Founder GB-AI workspace
+
+Founders with staff-portal access can open `/staff/gb-ai` from their staff
+dashboard. The original orb-centered workspace connects to the existing
+Cloudflare Workers AI model. `/api/staff/gb-ai` validates the Supabase bearer
+session, current Founder role and portal access on every request. On Vercel,
+this route forwards only the bearer header and bounded request body to the
+fixed `gbarena` Worker endpoint; deploy the Worker route before the main site.
+Neither a Discord token nor a service-role key is needed for this chat.
+
+GB-AI receives the current conversation (up to six turns) and a whitelist of
+aggregate counts from `owner_dashboard_overview`, not account identities,
+private reports or site code. Conversation history remains only in page
+memory and is cleared when leaving/reloading or switching accounts. The
+existing rate limiter allows approximately five questions per minute per
+user/location; normal Workers AI quotas and billing still apply. The status
+indicator verifies binding availability; an actual reply verifies inference.
+
+The assistant can discuss operations, summarize the snapshot and draft
+content. It cannot execute site changes, moderation, rewards, deployments,
+spending or deletion. No action/approval automation or voice integration is
+implied by the command-center design. Existing AI-memory development files
+are not required or deployed by this workspace.
+
 ### Friendly tournament requests
 Signed-in players can request a friendly event at `/tournaments/request`.
 Requests go to the Founder as replyable inbox messages, with a shortcut on the
