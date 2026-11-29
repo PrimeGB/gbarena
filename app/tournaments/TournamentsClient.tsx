@@ -285,17 +285,17 @@ function TournamentListing({
     <>
       <style>{`
         .t-page{max-width:1160px;margin:0 auto;padding:24px 18px 56px;font-family:Tahoma,Verdana,Arial,sans-serif;color:#d7e2ee;}
-        .t-hero{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,.55fr);align-items:end;gap:32px;min-height:290px;padding:clamp(28px,5vw,58px);background:linear-gradient(115deg,#171b26 0%,#101722 55%,#281117 100%);border:1px solid #463039;border-top:3px solid #cf343d;}
-        .t-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 58%,rgba(195,35,43,.12) 58%,transparent 80%),repeating-linear-gradient(130deg,transparent 0 30px,rgba(255,255,255,.025) 31px 32px);pointer-events:none;}
+        .t-hero{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,.55fr);align-items:end;gap:32px;min-height:250px;padding:clamp(28px,4vw,48px);background:linear-gradient(115deg,#112b40 0%,#0b1928 58%,#09131d 100%);border:1px solid #2a4962;border-top:3px solid #a7252c;}
+        .t-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 60%,rgba(105,154,188,.05) 60%,transparent 85%);pointer-events:none;}
         .t-hero-text,.t-hero-aside{position:relative;z-index:1;min-width:0;}
-        .t-kicker{display:flex;align-items:center;gap:10px;color:#f6a9a9;font-size:10px;font-weight:900;letter-spacing:.19em;text-transform:uppercase;}
-        .t-kicker::before{content:"";width:28px;height:2px;background:#e3484f;}
-        .t-hero h1{margin:14px 0 0;font-size:clamp(38px,5.8vw,68px);font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:-.04em;line-height:.98;}
+        .t-kicker{display:flex;align-items:center;gap:10px;color:#99b5c9;font-size:10px;font-weight:900;letter-spacing:.15em;text-transform:uppercase;}
+        .t-kicker::before{content:"";width:28px;height:2px;background:#a7252c;}
+        .t-hero h1{margin:14px 0 0;font-size:clamp(34px,4.5vw,52px);font-weight:900;color:#edf4f9;text-transform:uppercase;letter-spacing:-.025em;line-height:1.05;}
         .t-hero p{margin:16px 0 0;font-size:14px;line-height:1.7;color:#c5cbd2;max-width:590px;}
-        .t-hero-link{display:inline-flex;align-items:center;gap:14px;margin-top:24px;padding:12px 17px;background:#bf2932;color:#fff;font-size:11px;font-weight:900;letter-spacing:.07em;text-decoration:none;text-transform:uppercase;}
-        .t-hero-link:hover{background:#df3943;}
+        .t-hero-link{display:inline-flex;align-items:center;gap:14px;margin-top:24px;padding:12px 17px;border:1px solid #537b98;background:#173c58;color:#eef6fb;font-size:11px;font-weight:900;letter-spacing:.07em;text-decoration:none;text-transform:uppercase;}
+        .t-hero-link:hover{background:#205274;}
         .t-hero-aside{border-left:1px solid rgba(255,255,255,.22);padding:4px 0 4px 20px;}
-        .t-hero-aside span{display:block;color:#f5a1a3;font-size:10px;font-weight:900;letter-spacing:.16em;text-transform:uppercase;}
+        .t-hero-aside span{display:block;color:#9eb8ca;font-size:10px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;}
         .t-hero-aside strong{display:block;margin-top:9px;color:#fff;font-size:21px;line-height:1.2;}
         .t-hero-aside p{margin-top:9px;font-size:12px;line-height:1.6;}
         .t-support{margin-top:32px;}
@@ -317,18 +317,18 @@ function TournamentListing({
         .td-sec li{font-size:11px;line-height:1.45;margin-bottom:3px;color:#9fb9cf;}
         .td-link{color:#f2c14e;font-size:11px;}
         .td-note{margin-top:8px;font-size:10px;color:#7f9ab3;font-style:italic;}
-        .gc-box{width:auto;background:#0c151d;border:1px solid #75602d;border-radius:10px;padding:12px;font-size:12px;color:#c8d8e8;}
-        .gc-head{color:#f2c14e;font-weight:bold;text-transform:uppercase;font-size:11px;letter-spacing:.04em;margin-bottom:6px;}
+        .gc-box{width:auto;background:#09131d;border:1px solid #263d52;border-radius:10px;padding:12px;font-size:12px;color:#c8d8e8;}
+        .gc-head{color:#e7edf3;font-weight:bold;text-transform:uppercase;font-size:11px;letter-spacing:.04em;margin-bottom:6px;}
         .gc-box p{margin:0 0 8px;max-width:none;font-size:12px;}
-        .gc-btn{background:#f2c14e;color:#111;border:0;font-weight:bold;padding:8px 14px;cursor:pointer;text-transform:uppercase;font-size:11px;}
+        .gc-btn{background:#285675;color:#f1f6fa;border:1px solid #4d7896;font-weight:bold;padding:8px 14px;cursor:pointer;text-transform:uppercase;font-size:11px;}
         .gc-packs{display:grid;gap:4px;margin-bottom:8px;}
         .gc-pack{display:flex;align-items:center;gap:8px;border:1px solid #16324a;padding:6px 8px;cursor:pointer;}
-        .gc-pack.on{border-color:#f2c14e;background:#10263a;}
-        .gc-pack span{margin-left:auto;color:#7affc8;font-weight:bold;}
+        .gc-pack.on{border-color:#668ba5;background:#10263a;}
+        .gc-pack span{margin-left:auto;color:#c2d8e6;font-weight:bold;}
         .gc-terms{display:flex;gap:6px;font-size:10px;line-height:1.4;margin-bottom:8px;}
-        .gc-terms a{color:#f2c14e;}
+        .gc-terms a{color:#a9c8dc;}
         .gc-err{color:#ff8a8a;margin-top:6px;}
-        .gc-ok{color:#7affc8;margin-top:6px;}
+        .gc-ok{color:#b8d5c9;margin-top:6px;}
         .gc-note{color:#9fb9cf;font-style:italic;}
         .gc-secure{margin-top:8px;font-size:10px;color:#7f9ab3;}
         .gc-checks{display:grid;gap:2px;margin-bottom:4px;}
@@ -341,10 +341,10 @@ function TournamentListing({
         .gc-more[open] summary::before{content:"▾ ";}
         .gc-more ul{margin:6px 0 0;padding-left:16px;line-height:1.5;}
         .gc-more li+li{margin-top:3px;}
-        .gc-more b{color:#f2c14e;}
+        .gc-more b{color:#d8e4ed;}
         .gc-more a{color:#8fd0ff;}
         .gc-terms input{flex:0 0 auto;margin-top:1px;}
-        .gc-terms b{color:#f2c14e;}
+        .gc-terms b{color:#d8e4ed;}
         .gc-box p.gc-small{font-size:10px;color:#9fb9cf;margin:0 0 8px;}
         .gc-actions{display:flex;gap:6px;flex-wrap:wrap;}
         .gc-btn:disabled{opacity:.5;cursor:not-allowed;}
@@ -360,49 +360,49 @@ function TournamentListing({
         .gc-dialog-body p{margin:0 0 12px;color:#bcd0df;font-size:13px;line-height:1.6;}
         .gc-dialog-body p b{color:#fff;}
         .gc-dialog-body p.gc-dialog-warn{padding:10px 12px;border:1px solid #8e6b2e;background:#2a2112;color:#f3dca6;text-align:left;font-size:12px;}
-        .gc-dialog-ok{min-height:42px;padding:0 28px;border:1px solid #e3c36f;background:linear-gradient(#f2c14e,#b98722);color:#101820;font:bold 12px Tahoma,Verdana,Arial,sans-serif;cursor:pointer;}
+        .gc-dialog-ok{min-height:42px;padding:0 28px;border:1px solid #4d7896;background:#285675;color:#f1f6fa;font:bold 12px Tahoma,Verdana,Arial,sans-serif;cursor:pointer;}
         .t-panel{overflow:hidden;margin-top:30px;}
         .t-title{display:flex;align-items:center;gap:12px;padding:0 0 14px;border-bottom:1px solid #354450;font-size:12px;font-weight:900;color:#edf2f6;text-transform:uppercase;letter-spacing:.12em;}
-        .t-title::before{content:"";width:4px;height:19px;background:#d3353e;}
+        .t-title::before{content:"";width:4px;height:19px;background:#a7252c;}
         .t-empty{padding:52px 24px;text-align:center;font-size:13px;color:#aebdca;line-height:1.7;background:linear-gradient(145deg,#101d29,#09131d);border-bottom:1px solid #26394b;}
         .t-empty strong{display:block;color:#f4f7f9;font-size:21px;letter-spacing:-.02em;margin-bottom:9px;}
         .t-empty-copy{max-width:570px;margin:0 auto;}
-        .t-empty-note{display:block;margin-top:12px;color:#e2a5a7;font-weight:bold;}
+        .t-empty-note{display:block;margin-top:12px;color:#9db6c8;font-weight:bold;}
         .t-empty .t-all-link{display:block;width:max-content;max-width:100%;margin:16px auto 0;padding:9px 14px;border:1px solid #566779;border-radius:999px;color:#d7e2ee;font-size:11px;font-weight:bold;text-decoration:none;}
         .t-empty .t-all-link:hover{background:#172331;color:#fff;}
         .t-list{padding:16px 0 0;display:grid;gap:12px;}
         .t-card{background:linear-gradient(150deg,#111e2a,#0a131d);border:1px solid #344556;overflow:hidden;}
-        .t-card.featured{border-color:#a9272e;box-shadow:0 10px 28px rgba(119,17,23,.18);}
-        .t-card.live{border-color:#c40000;box-shadow:0 0 18px rgba(196,0,0,.25);}
+        .t-card.featured{border-color:#496b83;}
+        .t-card.live{border-color:#8e4147;}
         .t-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#101b27;border-bottom:1px solid #26394b;padding:14px 16px;}
-        .t-card.featured .t-head,.t-card.live .t-head{background:linear-gradient(100deg,rgba(125,17,24,.24),#101b27 72%);border-bottom-color:#70252b;}
-        .t-name{font-size:16px;font-weight:900;color:#f2c14e;text-transform:uppercase;letter-spacing:.3px;}
+        .t-card.featured .t-head,.t-card.live .t-head{background:#142536;border-bottom-color:#344b5e;}
+        .t-name{font-size:16px;font-weight:900;color:#e7f0f7;text-transform:uppercase;letter-spacing:.3px;}
         .t-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
-        .t-cup-label{display:inline-block;margin-left:9px;padding:4px 7px;border:1px solid #6b5217;border-radius:999px;color:#ffe9a8;font-size:9px;vertical-align:middle;letter-spacing:.05em;}
+        .t-cup-label{display:inline-block;margin-left:9px;padding:4px 7px;border:1px solid #536a7b;border-radius:999px;color:#cadbe7;font-size:9px;vertical-align:middle;letter-spacing:.05em;}
         .t-badge{font-size:10px;font-weight:bold;padding:3px 10px;border:1px solid;border-radius:999px;text-transform:uppercase;}
-        .t-badge.featured{background:#64171d;border-color:#a9272e;color:#ffe2e3;}
-        .t-badge.free{background:#0d3a1f;border-color:#2fbf62;color:#7dffae;}
-        .t-badge.paid{background:#3a2a05;border-color:#f2c14e;color:#ffd978;}
-        .t-badge.live{background:#6a0000;border-color:#c40000;color:#fff;margin-right:6px;}
-        .t-badge.status-upcoming{background:#0d3a1f;border-color:#2fbf62;color:#7dffae;}
-        .t-badge.status-live{background:#6a0000;border-color:#c40000;color:#fff;}
+        .t-badge.featured{background:#243a4b;border-color:#526d80;color:#dce9f2;}
+        .t-badge.free{background:#1b302c;border-color:#49685e;color:#b8d5c9;}
+        .t-badge.paid{background:#302b20;border-color:#73654a;color:#ded0aa;}
+        .t-badge.live{background:#49272b;border-color:#855056;color:#f2d8d9;margin-right:6px;}
+        .t-badge.status-upcoming{background:#1b302c;border-color:#49685e;color:#b8d5c9;}
+        .t-badge.status-live{background:#49272b;border-color:#855056;color:#f2d8d9;}
         .t-badge.status-completed{background:#1b2330;border-color:#4a5a6b;color:#c3d0dc;}
-        .t-badge.status-scheduled{background:#3a2a05;border-color:#f2c14e;color:#ffd978;}
-        .t-badge.crossplay{background:#103425;border-color:#2e8054;color:#a9efc3;}
-        .t-badge.system-only{background:#3a171b;border-color:#8f3037;color:#ffd2d4;}
+        .t-badge.status-scheduled{background:#302b20;border-color:#73654a;color:#ded0aa;}
+        .t-badge.crossplay{background:#1c3038;border-color:#4c6c78;color:#c4dbe3;}
+        .t-badge.system-only{background:#34282a;border-color:#765256;color:#e2cacc;}
         .t-meta{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px 4px;}
         .t-meta span{background:#101d29;border:1px solid #26394b;border-radius:999px;padding:6px 12px;font-size:12px;color:#d7e2ee;}
         .t-stats{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:10px;padding:12px 16px;}
         .t-stat{background:#0a1a2a;border:1px solid #16324a;border-radius:8px;padding:10px 12px;}
         .t-stat span{display:block;font-size:10px;color:#8fb0cc;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;}
         .t-stat b{font-size:14px;color:#eaf5ff;}
-        .t-stat.prize{border-color:#6b5217;background:linear-gradient(#1b1606,#100d04);}
-        .t-stat.prize b{color:#f2c14e;font-size:16px;}
+        .t-stat.prize{border-color:#465969;background:#112331;}
+        .t-stat.prize b{color:#e1eaf0;font-size:16px;}
         .t-bar{height:5px;border-radius:999px;background:#16324a;margin-top:8px;overflow:hidden;}
-        .t-bar i{display:block;height:100%;background:linear-gradient(90deg,#2fbf62,#7dffae);}
+        .t-bar i{display:block;height:100%;background:#608eaa;}
         .t-actions{padding:12px 16px 16px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;border-top:1px solid #223447;}
         .t-actions-left,.t-actions-right{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
-        .t-btn{background:linear-gradient(#f2c14e,#c9951f);border:1px solid #f2c14e;border-radius:999px;color:#111;font-size:11px;font-weight:800;text-transform:uppercase;padding:9px 18px;cursor:pointer;}
+        .t-btn{background:#285675;border:1px solid #4d7896;border-radius:999px;color:#f1f6fa;font-size:11px;font-weight:800;text-transform:uppercase;padding:9px 18px;cursor:pointer;}
         .t-btn:hover{filter:brightness(1.1);}
         .t-btn.ghost{background:transparent;border-color:#526477;color:#d7e2ee;}
         .t-btn.ghost:hover{background:#172331;}
@@ -410,10 +410,10 @@ function TournamentListing({
         a.t-btn{text-decoration:none;display:inline-block;}
         .t-select{background:#07111b;border:1px solid #2a4560;border-radius:999px;color:#eaf5ff;padding:8px 12px;font-size:12px;}
         .t-msg{margin:0 16px 12px;padding:8px 12px;font-size:12px;border:1px solid;border-radius:6px;}
-        .t-msg.ok{background:#0d3a1f;border-color:#2fbf62;color:#7dffae;}
+        .t-msg.ok{background:#1b302c;border-color:#49685e;color:#b8d5c9;}
         .t-msg.err{background:#3a0a0a;border-color:#c40000;color:#ffb3b3;}
         .t-rules{border-top:1px solid #16324a;padding:12px;font-size:12px;line-height:1.6;white-space:pre-wrap;color:#d7e2ee;}
-        .t-rules h4{color:#f2c14e;font-size:11px;text-transform:uppercase;margin-bottom:6px;}
+        .t-rules h4{color:#d7e5ef;font-size:11px;text-transform:uppercase;margin-bottom:6px;}
         @media(max-width:768px){
           .t-stats{grid-template-columns:repeat(2,minmax(0,1fr));}
           .t-hero{grid-template-columns:minmax(0,1fr);gap:24px;min-height:0;}
@@ -546,10 +546,10 @@ function TournamentListing({
                     </div>
 
                     <div className="t-meta">
-                      <span>📅 {t.starts_at ? `${formatDate(t.starts_at)} · ${formatTime(t.starts_at)}` : "Date & time TBA"}</span>
-                      <span>🎮 {t.game || "Game TBA"}</span>
-                      <span>🌐 {tournamentSystemLabel(t.platform)}</span>
-                      <span>👥 {[t.format, t.team_size].filter(Boolean).join(" · ") || "Format TBA"}</span>
+                      <span>{t.starts_at ? `${formatDate(t.starts_at)} · ${formatTime(t.starts_at)}` : "Date & time TBA"}</span>
+                      <span>{t.game || "Game TBA"}</span>
+                      <span>{tournamentSystemLabel(t.platform)}</span>
+                      <span>{[t.format, t.team_size].filter(Boolean).join(" · ") || "Format TBA"}</span>
                     </div>
 
                     <div className="t-stats">
