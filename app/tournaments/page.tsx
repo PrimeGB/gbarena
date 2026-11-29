@@ -22,6 +22,7 @@ type Tournament = {
   prize: string | null;
   rules: string | null;
   status: string;
+  registration_open: boolean;
   entry_kind: "team" | "player";
   min_players: number | null;
 };

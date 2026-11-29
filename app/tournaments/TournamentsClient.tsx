@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useUser } from "../../lib/useUser";
 import { gamingGameLabel } from "../../lib/gamingAccounts";
-import { tournamentSystemLabel } from "../../lib/tournamentDisplay";
+import { tournamentRegistrationOpen, tournamentSystemLabel } from "../../lib/tournamentDisplay";
 import GetCreditsBox from "../components/GetCreditsBox";
 import TournamentDisclaimerBox from "../components/TournamentDisclaimerBox";
 
@@ -29,6 +29,7 @@ type Tournament = {
   prize: string | null;
   rules: string | null;
   status: string;
+  registration_open: boolean;
   entry_kind: "team" | "player";
   min_players: number | null;
 };
@@ -124,6 +125,7 @@ function TournamentListing({
   const [pickedTeam, setPickedTeam] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ id: string; text: string; ok: boolean } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [now, setNow] = useState<number | null>(null);
   const scope: TournamentScope | null =
     platformParam && categoryParam && gameParam
       ? { platform: platformParam, category: categoryParam, game: gameParam }
@@ -131,6 +133,15 @@ function TournamentListing({
   const gameLabel = scope
     ? gamingGameLabel(scope.category, scope.game) || scope.game
     : "";
+
+  useEffect(() => {
+    const initial = setTimeout(() => setNow(Date.now()), 0);
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
+  }, []);
 
   async function loadRegistrations() {
     const [teamResult, playerResult] = await Promise.all([
@@ -504,13 +515,14 @@ function TournamentListing({
                 const myPlayerReg = playerRegs.some((r) => r.player_id === user?.id);
                 const full = t.max_teams != null && entryCount >= t.max_teams;
                 const picked = pickedTeam[t.id] || eligible[0]?.id || "";
+                const registrationOpen = tournamentRegistrationOpen(t, now);
                 const statusLabel =
                   t.status === "completed"
                     ? "Completed"
                     : t.status === "live"
                       ? "Live"
                       : t.status === "upcoming"
-                        ? t.starts_at ? "Upcoming" : "Registration open"
+                        ? registrationOpen ? "Registration open" : "Registration closed"
                         : "Scheduled";
                 return (
                   <div
@@ -528,7 +540,7 @@ function TournamentListing({
                         {featured && t.status !== "live" && (
                           <span className="t-badge featured">Featured</span>
                         )}
-                        <span className={`t-badge status-${t.status}`}>{statusLabel}</span>
+                        <span className={`t-badge status-${t.status === "upcoming" && !registrationOpen ? "closed" : t.status}`}>{statusLabel}</span>
                         <span className={`t-badge ${free ? "free" : "paid"}`}>
                           {credits > 0
                             ? `Entry ${credits.toLocaleString()} credits`
@@ -600,7 +612,15 @@ function TournamentListing({
                         </Link>
                       </div>
                       <div className="t-actions-right">
-                      {t.status !== "upcoming" ? (
+                      {t.status === "upcoming" && user && isPlayerEvent && myPlayerReg ? (
+                        <button className="t-btn" disabled={busyId === t.id} onClick={() => togglePlayerRegistration(t, true)}>
+                          Registered - Withdraw
+                        </button>
+                      ) : t.status === "upcoming" && user && !isPlayerEvent && myReg ? (
+                        <button className="t-btn" disabled={busyId === t.id} onClick={() => withdraw(t, myReg.team_id)}>
+                          Registered - Withdraw
+                        </button>
+                      ) : !registrationOpen ? (
                         <button className="t-btn off" disabled>
                           Registration Closed
                         </button>
@@ -616,14 +636,6 @@ function TournamentListing({
                         <button className={`t-btn ${full && !myPlayerReg ? "off" : ""}`} disabled={busyId === t.id || (full && !myPlayerReg)}
                           onClick={() => togglePlayerRegistration(t, myPlayerReg)}>
                           {myPlayerReg ? "Registered - Withdraw" : full ? "Tournament Full" : "Register Player"}
-                        </button>
-                      ) : myReg ? (
-                        <button
-                          className="t-btn"
-                          disabled={busyId === t.id}
-                          onClick={() => withdraw(t, myReg.team_id)}
-                        >
-                          Registered - Withdraw
                         </button>
                       ) : eligible.length === 0 ? (
                         <button className="t-btn off" disabled>
@@ -687,7 +699,7 @@ function TournamentListing({
           </div>
           <p style={{ margin: "0 0 12px", color: "#8fa9c0", fontSize: 13 }}>
             {nextCup
-              ? `Next cup: ${nextCup.title} — ${nextCup.starts_at ? `${formatDate(nextCup.starts_at)} · ${formatTime(nextCup.starts_at)}` : "date & time TBA"} — ${nextCup.status === "live" ? "in progress" : nextCup.starts_at ? "upcoming" : "registration open"}.`
+              ? `Next cup: ${nextCup.title} — ${nextCup.starts_at ? `${formatDate(nextCup.starts_at)} · ${formatTime(nextCup.starts_at)}` : "date & time TBA"} — ${nextCup.status === "live" ? "in progress" : tournamentRegistrationOpen(nextCup, now) ? "registration open" : "registration closed"}.`
               : lastCup
                 ? `Last cup: ${lastCup.title} — completed ${lastCup.starts_at ? formatDate(lastCup.starts_at) : "recently"}. The next cup will appear above once scheduled.`
                 : scope

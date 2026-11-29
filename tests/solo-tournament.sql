@@ -39,6 +39,29 @@ begin
   values (test_id, 'Rollback-only solo tournament', 'Battlefield 6', 'Single Elimination', '1v1', null, 12, true, 0,
     0, 10, 'Tournament Winner Trophy', 'upcoming', 'player', 12, 'Tournament Winner Trophy', 25);
 
+  perform set_config('request.jwt.claim.sub', players[1]::text, true);
+  rejected := false;
+  begin
+    perform public.register_player_for_tournament(test_id);
+  exception when raise_exception then
+    if sqlerrm not like '%Registration is closed%' then raise; end if;
+    rejected := true;
+  end;
+  if not rejected then raise exception 'An undated tournament accepted registration'; end if;
+  perform set_config('request.jwt.claim.sub', '', true);
+  update public.tournaments set starts_at = now() + interval '1 day' where id = test_id;
+  perform set_config('request.jwt.claim.sub', players[1]::text, true);
+  rejected := false;
+  begin
+    perform public.register_player_for_tournament(test_id);
+  exception when raise_exception then
+    if sqlerrm not like '%Registration is closed%' then raise; end if;
+    rejected := true;
+  end;
+  if not rejected then raise exception 'Setting a date opened registration automatically'; end if;
+  perform set_config('request.jwt.claim.sub', '', true);
+  update public.tournaments set registration_open = true where id = test_id;
+
   for i in 1..11 loop
     perform set_config('request.jwt.claim.sub', players[i]::text, true);
     perform public.register_player_for_tournament(test_id);
@@ -65,7 +88,7 @@ begin
   if not rejected then raise exception 'Bracket started below the 12-player minimum'; end if;
 
   perform set_config('request.jwt.claim.sub', '', true);
-  update public.tournaments set starts_at = null where id = test_id;
+  update public.tournaments set starts_at = now() + interval '1 day' where id = test_id;
   perform set_config('request.jwt.claim.sub', players[12]::text, true);
   perform public.register_player_for_tournament(test_id);
   perform set_config('request.jwt.claim.sub', founder::text, true);

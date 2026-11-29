@@ -13,6 +13,7 @@ type Tournament = {
   game: string | null;
   starts_at: string | null;
   status: string;
+  registration_open: boolean;
   is_free: boolean;
   entry_fee: number | null;
   entry_fee_credits: number;
@@ -20,58 +21,6 @@ type Tournament = {
   competition_type: "standard" | "weekly_cup";
   entry_kind: "team" | "player";
 };
-
-function getNextSaturdayAtEightEastern(weeksAhead = 0) {
-  const now = new Date();
-  const easternParts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    weekday: "short",
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(now);
-  const part = (type: string) => easternParts.find((value) => value.type === type)?.value || "";
-  const weekdays: Record<string, number> = {
-    Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6,
-  };
-  const today = new Date(Date.UTC(Number(part("year")), Number(part("month")) - 1, Number(part("day"))));
-  let daysUntilSaturday = (6 - weekdays[part("weekday")]) % 7 + weeksAhead * 7;
-  if (daysUntilSaturday === 0 && Number(part("hour")) >= 20) daysUntilSaturday = 7;
-  today.setUTCDate(today.getUTCDate() + daysUntilSaturday);
-
-  const wantedWallTime = Date.UTC(
-    today.getUTCFullYear(),
-    today.getUTCMonth(),
-    today.getUTCDate(),
-    20
-  );
-  let instant = new Date(wantedWallTime);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const displayed = new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(instant);
-    const value = (type: string) => Number(displayed.find((entry) => entry.type === type)?.value);
-    const displayedWallTime = Date.UTC(
-      value("year"),
-      value("month") - 1,
-      value("day"),
-      value("hour"),
-      value("minute")
-    );
-    instant = new Date(instant.getTime() + wantedWallTime - displayedWallTime);
-  }
-
-  const local = (value: number) => String(value).padStart(2, "0");
-  return `${instant.getFullYear()}-${local(instant.getMonth() + 1)}-${local(instant.getDate())}T${local(instant.getHours())}:${local(instant.getMinutes())}`;
-}
 
 const emptyForm = {
   title: "Weekly Free Community Cup",
@@ -141,7 +90,7 @@ export default function StaffTournamentsPage() {
     }
     const { data, error: tournamentsError } = await supabase
       .from("tournaments")
-      .select("id,title,platform,game,starts_at,status,is_free,entry_fee,entry_fee_credits,prize_credits,competition_type,entry_kind")
+      .select("id,title,platform,game,starts_at,status,registration_open,is_free,entry_fee,entry_fee_credits,prize_credits,competition_type,entry_kind")
       .order("starts_at", { ascending: true });
     if (tournamentsError) {
       setError(`Tournaments could not be loaded: ${tournamentsError.message}`);
@@ -168,18 +117,6 @@ export default function StaffTournamentsPage() {
     };
   }, [authLoading, user, load]);
 
-  useEffect(() => {
-    let active = true;
-    queueMicrotask(() => {
-      if (active) {
-        setForm((current) => ({ ...current, starts_at: getNextSaturdayAtEightEastern() }));
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   function set<K extends keyof typeof emptyForm>(key: K, value: (typeof emptyForm)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
   }
@@ -188,8 +125,8 @@ export default function StaffTournamentsPage() {
     e.preventDefault();
     setError("");
     setNotice("");
-    if (!form.title.trim() || (!form.starts_at && form.entry_kind !== "player")) {
-      setError("A title and, for team events, a start date/time are required.");
+    if (!form.title.trim() || (!form.starts_at && form.competition_type === "weekly_cup")) {
+      setError("A title and, for weekly cups, a start date/time are required.");
       return;
     }
     if (form.entry_kind === "player") {
@@ -239,7 +176,7 @@ export default function StaffTournamentsPage() {
       setError(insertError.message);
       return;
     }
-    setForm({ ...emptyForm, starts_at: getNextSaturdayAtEightEastern(1) });
+    setForm(emptyForm);
     setNotice("Tournament created.");
     load();
   }
@@ -261,7 +198,7 @@ export default function StaffTournamentsPage() {
     load();
   }
 
-  async function setPlayerSchedule(t: Tournament) {
+  async function setTournamentSchedule(t: Tournament) {
     const value = schedule[t.id];
     if (!value || Number.isNaN(new Date(value).getTime()) || new Date(value).getTime() <= Date.now()) {
       setError("Choose a future tournament date and time.");
@@ -273,6 +210,19 @@ export default function StaffTournamentsPage() {
     if (updateError) setError(updateError.message);
     else if (!data) setError("The tournament is no longer available for scheduling.");
     else setNotice("Tournament date updated.");
+    await load();
+  }
+
+  async function setRegistration(t: Tournament, open: boolean) {
+    setError("");
+    setNotice("");
+    const { data, error: updateError } = await supabase.from("tournaments")
+      .update({ registration_open: open })
+      .eq("id", t.id).eq("status", "upcoming").eq("registration_open", t.registration_open)
+      .select("id").maybeSingle();
+    if (updateError) setError(updateError.message);
+    else if (!data) setError("The tournament changed. Refresh and try again.");
+    else setNotice(open ? "Registration opened." : "Registration closed.");
     await load();
   }
 
@@ -424,7 +374,7 @@ export default function StaffTournamentsPage() {
                   <select value={form.entry_kind} onChange={(e) => setForm((current) => ({
                     ...current, entry_kind: e.target.value, competition_type: "standard", entry_fee_credits: "0",
                     title: "", prize_credits: "0", prize: "", winner_award: "",
-                    starts_at: e.target.value === "player" ? "" : getNextSaturdayAtEightEastern(),
+                    starts_at: "",
                   }))}>
                     <option value="team">Teams</option>
                     <option value="player">Individual players</option>
@@ -455,7 +405,7 @@ export default function StaffTournamentsPage() {
                 <label>
                   Platform
                   <select value={form.platform} onChange={(e) => set("platform", e.target.value)}>
-                    <option value="">Any platform</option>
+                    <option value="">Crossplay</option>
                     {ladderPlatforms.map((p) => (
                       <option key={p.value} value={p.value}>
                         {p.label}
@@ -476,7 +426,7 @@ export default function StaffTournamentsPage() {
                   <input value={form.team_size} onChange={(e) => set("team_size", e.target.value)} />
                 </label>
                 <label>
-                  Start date and time (your local time; player events can be TBD)
+                  Start date and time (your local time; standard tournaments can be TBD)
                   <input type="datetime-local" value={form.starts_at} onChange={(e) => set("starts_at", e.target.value)} />
                 </label>
                 <label>
@@ -539,6 +489,7 @@ export default function StaffTournamentsPage() {
                       <b>{t.title}</b>
                       <small>
                         {t.starts_at ? new Date(t.starts_at).toLocaleString() : "Date TBD"} - {t.status} -{" "}
+                        Registration {t.status === "upcoming" && t.registration_open ? "open" : "closed"} -{" "}
                         {t.entry_fee_credits > 0 ? `${t.entry_fee_credits} credit entry` : "Free"}
                         {t.prize_credits > 0 ? ` - ${t.prize_credits} credits${t.competition_type === "weekly_cup" ? " per player" : " prize"}` : ""}
                       </small>
@@ -547,6 +498,12 @@ export default function StaffTournamentsPage() {
                       <Link className="st-btn" href={`/tournaments/${t.id}`}>
                         Bracket
                       </Link>
+                      {t.status === "upcoming" && (
+                        <button className="st-btn" disabled={!t.registration_open && !t.starts_at}
+                          onClick={() => setRegistration(t, !t.registration_open)}>
+                          {t.registration_open ? "Close Registration" : "Open Registration"}
+                        </button>
+                      )}
                       {t.entry_kind !== "player" && canPay && (t.competition_type === "weekly_cup" ? (
                         <button
                           className="st-btn"
@@ -581,12 +538,12 @@ export default function StaffTournamentsPage() {
                         </button>
                       )}
                     </div>
-                    {t.entry_kind === "player" && t.status === "upcoming" && (
+                    {t.status === "upcoming" && (
                       <div className="st-body" style={{ width: "100%", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                         <label>Start date and time (local){" "}
                           <input type="datetime-local" value={schedule[t.id] || ""} onChange={(e) => setSchedule((current) => ({ ...current, [t.id]: e.target.value }))} />
                         </label>
-                        <button className="st-btn" onClick={() => setPlayerSchedule(t)}>Set Date</button>
+                        <button className="st-btn" onClick={() => setTournamentSchedule(t)}>Set Date</button>
                       </div>
                     )}
                     {payFor === t.id && (

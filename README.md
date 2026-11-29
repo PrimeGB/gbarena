@@ -22,8 +22,10 @@ The signed-in activity page provides a general feed and saved Favorites.
 Community updates remain in the feed for 48 hours unless saved. The profile's
 Following box previews recent activity from followed players and teams.
 Players can react to match and award moments and share activity links. Staff
-create the first free Saturday Community Cup (default start: 8 PM Eastern); the
-next one is then scheduled automatically each week. Weekly winners receive 5
+create the first free Community Cup with an announced date and time; the
+next one is then scheduled automatically each week. Tournament registration
+remains closed until staff explicitly opens it after setting a future date.
+Tournaments are crossplay unless marked system-only. Weekly winners receive 5
 credits and a winner award per player. Staff can award the previous month's top
 team 25 credits and a champion award per player. Apply the community and
 competition migration in `supabase/migrations` before deploying these features.
@@ -88,8 +90,8 @@ staff decision log or reward timestamp, never bracket creation time, and do
 not attribute historical wins to a team's present-day membership.
 
 Existing free weekly team-cup scheduling is preserved; events require an
-announced template. Free singles tournaments are **Coming soon**, with game,
-platform and schedule TBD. There is no solo registration or invented event.
+announced template. Team and solo tournaments can be listed with dates TBD,
+but registration stays closed until staff opens it.
 Run `supabase/tests/season_competition.sql` after the migrations to exercise
 eligibility, ties, rarity, result corrections and feed privacy in a rolled-back
 transaction (the fixture bypasses only new-match roster admission).

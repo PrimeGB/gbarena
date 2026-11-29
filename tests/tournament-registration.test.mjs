@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
+
+const require = createRequire(import.meta.url);
+function load(path, mocks = {}) {
+  const compiled = ts.transpileModule(readFileSync(path, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  new Function("require", "exports", compiled)((name) => mocks[name] || require(name), exports);
+  return exports;
+}
+
+const display = load("lib/tournamentDisplay.ts");
+const Component = load("app/tournaments/TournamentsClient.tsx", {
+  "next/link": { default: ({ children, ...props }) => React.createElement("a", props, children) },
+  "../../lib/supabase": { supabase: {} },
+  "../../lib/useUser": { useUser: () => ({ user: null }) },
+  "../../lib/gamingAccounts": { gamingGameLabel: () => "" },
+  "../../lib/tournamentDisplay": display,
+  "../components/GetCreditsBox": { default: () => null },
+  "../components/TournamentDisclaimerBox": { default: () => null },
+}).default;
+
+function render(registrationOpen, startsAt, entryKind) {
+  const tournament = {
+    id: "event", title: "Test tournament", status: "upcoming", registration_open: registrationOpen,
+    starts_at: startsAt, entry_kind: entryKind, platform: null, is_free: true,
+    entry_fee_credits: 0, prize_credits: 0,
+  };
+  return renderToStaticMarkup(React.createElement(Component, { initialTournaments: [tournament] }));
+}
+
+test("team and player tournaments remain closed until manually opened with a future date", () => {
+  const future = new Date(Date.now() + 86400000).toISOString();
+  for (const kind of ["team", "player"]) {
+    for (const [open, date] of [[false, null], [false, future], [true, null]]) {
+      const markup = render(open, date, kind);
+      assert.match(markup, /Registration closed/i);
+      assert.doesNotMatch(markup, /Sign In To Register/);
+    }
+    assert.match(render(false, null, kind), /Crossplay/);
+  }
+  const event = { status: "upcoming", registration_open: true, starts_at: future };
+  assert.equal(display.tournamentRegistrationOpen(event, Date.now()), true);
+  assert.equal(display.tournamentRegistrationOpen(event, null), false);
+  assert.equal(display.tournamentRegistrationOpen(event, Date.now() + 172800000), false);
+  assert.equal(display.tournamentRegistrationOpen({ ...event, status: "live" }, Date.now()), false);
+});
