@@ -3,47 +3,47 @@ import Image from "next/image";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "GameBattles Community",
+  title: "General Info | GameBattles",
   description:
-    "Discover GameBattles: compete on ladders, build a team, follow rankings, and connect with competitive gamers.",
+    "Learn about competition, teams, tournaments, and the GameBattles community.",
 };
 
 const features = [
   {
     number: "01",
-    title: "Ladders & matches",
-    description: "Play ladder matches and climb the standings.",
+    title: "Competition",
+    description: "Ladder matches and tournaments give players ways to compete and follow their progress.",
   },
   {
     number: "02",
-    title: "Teams & recruiting",
-    description: "Create a roster and find teammates.",
+    title: "Teams & players",
+    description: "Teams bring players together on a roster, while rankings and awards recognize their achievements.",
   },
   {
     number: "03",
-    title: "Rankings & community",
-    description: "Follow rankings, awards, tournaments, and forums.",
+    title: "Community & fair play",
+    description: "Connect in the forums, follow the rules, and reach out to staff when you need support.",
   },
 ];
 
 const destinations = [
   {
-    title: "Explore ladders",
-    description: "Find games and platforms with active competition.",
-    href: "/ladders",
-    action: "Browse ladders",
+    title: "Competition rules",
+    description: "Learn the standards for matches, accounts, and fair play.",
+    href: "/rules",
+    action: "Read the rules",
   },
   {
-    title: "Create a team",
-    description: "Start a roster and choose the ladder you want to play.",
-    href: "/teams/create",
-    action: "Build your team",
+    title: "Community forums",
+    description: "Talk with players and catch up on community discussions.",
+    href: "/forums",
+    action: "Visit the forums",
   },
   {
-    title: "Find a match",
-    description: "See available matches and get ready to compete.",
-    href: "/matches/finder",
-    action: "Open match finder",
+    title: "Player support",
+    description: "Find help or contact staff when you need assistance.",
+    href: "/support",
+    action: "Get support",
   },
   {
     title: "Discover tournaments",
@@ -243,23 +243,23 @@ export default function GeneralInfoPage() {
 
           <section className="gi-hero" aria-labelledby="gi-hero-title">
             <div className="gi-hero-content">
-              <p className="gi-eyebrow">A community built to compete</p>
-              <h1 id="gi-hero-title">Find your game. Make your mark.</h1>
+              <p className="gi-eyebrow">About GameBattles</p>
+              <h1 id="gi-hero-title">Competition and community, in one place.</h1>
               <p className="gi-hero-copy">
-                Choose your game, build a team, and climb through ladder matches. We’re bringing back
-                the rivalries players love in a community shaped by its players.
+                GameBattles is an independent competitive gaming community where players can
+                compete in ladder matches and tournaments, build teams, and connect with other players.
               </p>
               <div className="gi-hero-actions">
-                <Link className="gi-button gi-button-primary" href="/join">Join GameBattles</Link>
-                <Link className="gi-button gi-button-secondary" href="/ladders">Explore ladders</Link>
+                <Link className="gi-button gi-button-primary" href="/getting-started">Getting started</Link>
+                <Link className="gi-button gi-button-secondary" href="/rules">Community rules</Link>
               </div>
             </div>
           </section>
 
           <section className="gi-section" aria-labelledby="gi-features-title">
             <div className="gi-section-heading">
-              <p className="gi-eyebrow">What you can do here</p>
-              <h2 id="gi-features-title">Play, build, and make your mark</h2>
+              <p className="gi-eyebrow">What GameBattles offers</p>
+              <h2 id="gi-features-title">More than a match</h2>
             </div>
             <div className="gi-feature-grid">
               {features.map((feature) => (
@@ -274,8 +274,8 @@ export default function GeneralInfoPage() {
 
           <section className="gi-section" aria-labelledby="gi-destinations-title">
             <div className="gi-section-heading">
-              <p className="gi-eyebrow">Pick your next step</p>
-              <h2 id="gi-destinations-title">Jump into GameBattles</h2>
+              <p className="gi-eyebrow">Explore the community</p>
+              <h2 id="gi-destinations-title">Learn more</h2>
             </div>
             <nav className="gi-links" aria-label="Explore GameBattles">
               {destinations.map((destination) => (

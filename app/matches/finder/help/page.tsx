@@ -25,15 +25,15 @@ export default function MatchFinderHelpPage() {
       <h2>3. Play and report</h2>
       <ul>
         <li>Follow the ladder rules shown on the match page.</li>
-        <li>Both teams report the result after the match.</li>
+        <li>A team leader reports the score; the other team confirms or disputes it.</li>
         <li>Keep screenshots or video in case a dispute is needed.</li>
       </ul>
       <h2>4. Getting into the match</h2>
       <MatchJoinGuide battlefield />
       <h2>5. Disputes</h2>
       <p>
-        If the reports do not match, open a <Link href="/support/dispute-ticket">dispute ticket</Link> and
-        staff will review the proof.
+        If the reported score is incorrect, dispute it on the match page and provide proof for
+        staff to review. You can also visit <Link href="/support/dispute-ticket">dispute support</Link>.
       </p>
     </InfoPage>
   );

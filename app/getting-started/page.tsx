@@ -5,7 +5,7 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Getting Started | GameBattles",
   description:
-    "Set up your GameBattles account, choose a ladder, find a team, and get ready to compete.",
+    "Follow the steps to set up your account, find a ladder match, and report your first result.",
 };
 
 type Step = {
@@ -21,58 +21,60 @@ type Step = {
 const steps: Step[] = [
   {
     number: "01",
-    title: "Choose a game",
+    title: "Create your account",
     description:
-      "Pick the game you want to compete in. Each game has its own ladders, rules, and rankings.",
-    details: ["Browse the full game list in the ladders catalog.", "You can compete in more than one game."],
-    action: "Browse games",
-    href: "/ladders",
+      "Sign up for GameBattles and verify your email so you can get ready to compete.",
+    details: ["Already have an account? Log in instead.", "Use an email address you can access."],
+    action: "Create an account",
+    href: "/join",
+    secondary: { action: "Log in", href: "/login" },
   },
   {
     number: "02",
-    title: "Choose a platform",
+    title: "Add your gaming ID",
     description:
-      "Select the platform you play on — Xbox, PlayStation, PC, or Nintendo. Ladders are grouped by platform.",
-    details: ["Your platform decides which ladders you can join.", "You can add more platforms later."],
-    action: "See platforms",
-    href: "/ladders",
+      "Add the gaming ID for the game and platform you plan to use in your profile.",
+    details: ["Every match participant needs the correct game-specific platform ID.", "Make sure the ID matches the account you play with."],
+    action: "Edit gaming accounts",
+    href: "/profile/edit?focus=gaming-account",
   },
   {
     number: "03",
+    title: "Choose your ladder",
+    description:
+      "Browse to your game and platform, then choose the ladder you want to play.",
+    details: ["Read the ladder rules before competing.", "Check the roster size and match settings."],
+    action: "Browse ladders",
+    href: "/ladders",
+  },
+  {
+    number: "04",
     title: "Find or create a team",
     description:
-      "Join an existing team or create your own roster. You can start solo and add teammates as you go.",
-    details: ["Open a team to request to join.", "Creating a team makes you its captain."],
+      "Join a team or create one for your chosen ladder, then make sure your roster is ready.",
+    details: ["Singles matches still use a team roster.", "Each selected player needs the required gaming ID."],
     action: "Find a team",
     href: "/teams/top",
     secondary: { action: "Create a team", href: "/teams/create" },
   },
   {
-    number: "04",
-    title: "Join a ladder",
-    description:
-      "Open the ladder for your game and platform, read the rules, and register to compete.",
-    details: ["Check the ladder rules before you join.", "Review match settings before each game."],
-    action: "Open a ladder",
-    href: "/ladders",
-  },
-  {
     number: "05",
-    title: "Challenge someone",
+    title: "Find your first match",
     description:
-      "Find an opponent and send a challenge from the match finder, or accept an open match that fits your team.",
-    details: ["Post an open challenge if you can't find one.", "Keep proof of the result in case of a dispute."],
+      "A team leader, co-leader, or captain can accept an open match or post one for an opponent.",
+    details: ["Review the time, settings, and rules before accepting.", "Select the eligible players who will compete."],
     action: "Find a match",
     href: "/matches/finder",
+    secondary: { action: "Post a match", href: "/matches/create" },
   },
   {
     number: "06",
-    title: "Climb the rankings",
+    title: "Play and report the result",
     description:
-      "Win matches to earn points and rise on the leaderboards. Keep competing to move up your ladder.",
-    details: ["Rankings update as results are confirmed.", "Save a screenshot of each final score."],
-    action: "View rankings",
-    href: "/ranks",
+      "Play at the scheduled time, then have a team leader report the score on the match page. The other team confirms or disputes it.",
+    details: ["Score reporting opens 15 minutes after the scheduled match time.", "Keep screenshots or video in case of a dispute."],
+    action: "Match finder help",
+    href: "/matches/finder/help",
   },
 ];
 
@@ -264,8 +266,7 @@ export default function GettingStartedPage() {
               <p className="gs-eyebrow">New to GameBattles?</p>
               <h1 id="gs-title">Your first match starts here.</h1>
               <p className="gs-hero-copy">
-                From your first game to the top of the rankings — follow these six steps to get
-                set up and start competing.
+                Follow these six steps to set up your account, find a match, and report your first result.
               </p>
               <div className="gs-hero-actions">
                 <Link className="gs-button" href="/join">Create an account</Link>
@@ -280,8 +281,7 @@ export default function GettingStartedPage() {
                 <p className="gs-eyebrow">The quick start</p>
                 <h2 id="gs-steps-title">Six steps to get in the game</h2>
                 <p className="gs-section-intro">
-                  Availability of individual features may vary as the platform is refined and
-                  new capabilities are rolled out.
+                  Start with your account, then follow the steps through your first match.
                 </p>
               </div>
 
@@ -315,12 +315,12 @@ export default function GettingStartedPage() {
               <p className="gs-eyebrow">Before you queue</p>
               <h2 id="gs-ready-title">A few things to have ready</h2>
               <p className="gs-aside-copy">
-                You don’t need a full roster to get started. Begin with the basics and build from there.
+                Have these basics ready before looking for a match.
               </p>
               <ul className="gs-ready-list">
                 <li><span aria-hidden="true">01</span><span>An email address you can confirm</span></li>
-                <li><span aria-hidden="true">02</span><span>A platform and game you want to play</span></li>
-                <li><span aria-hidden="true">03</span><span>Teammates, or a plan to find them</span></li>
+                <li><span aria-hidden="true">02</span><span>Your game, platform, and gaming ID</span></li>
+                <li><span aria-hidden="true">03</span><span>Enough eligible players for your chosen match</span></li>
               </ul>
               <div className="gs-aside-divider" />
               <p className="gs-aside-label">Need a hand?</p>
