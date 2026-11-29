@@ -219,7 +219,7 @@ export default function LatestNewsPage() {
                 <div className="news-body">
                   <p><b>Season Hub.</b> A single page for the current season: live countdown, current leaders, previous champions, seasonal awards, and final season statistics. <Link href="/seasons">Open the Season Hub →</Link></p>
                   <p><b>Recognition challenges.</b> Earn trophies for win streaks, rivalries, comebacks, team participation, and monthly milestones — not just grinding points. <Link href="/challenges">See the challenges →</Link></p>
-                  <p><b>Homepage activity.</b> Match results, rank climbs, new teams, tournament wins, and awards now appear in a Recent Activity feed on the homepage.</p>
+                  <p><b>Community activity.</b> See recent match results, rank climbs, new teams, tournament wins, and awards in the community feed. <Link href="/activity">Open the activity feed →</Link></p>
                   <p><b>Mobile.</b> The bottom nav now includes Ranks and a notification badge on Profile. Match details, score reporting, and team management are fully usable on a phone.</p>
                   <p><b>Getting Started.</b> A six-step guide walks new players from choosing a game to climbing the rankings. <Link href="/getting-started">Start here →</Link></p>
                 </div>

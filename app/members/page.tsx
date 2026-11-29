@@ -141,7 +141,8 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
         const { data, error } = await supabase
           .from("profiles")
           .select(profileColumns)
-          .in("id", missingProfileIds);
+          .in("id", missingProfileIds)
+          .or("username.is.null,username.not.ilike.qa.%");
 
         if (error) {
           searchError = error.message;

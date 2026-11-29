@@ -1,5 +1,5 @@
 -- Exclude QA/test accounts from public-facing listings.
--- Marks accounts with qa.* usernames or @mailinator.com emails as test accounts.
+-- Marks accounts with qa.* usernames as test accounts.
 
 -- 1) Helper function to identify QA accounts.
 create or replace function public.gb_is_qa_account(p_username text, p_email text default null)
@@ -8,15 +8,13 @@ language sql
 immutable
 set search_path = public, pg_temp
 as $$
-  select p_username ilike 'qa.%'
-    or (p_email is not null and p_email ilike '%@mailinator.com');
+  select coalesce(p_username ilike 'qa.%', false);
 $$;
 revoke all on function public.gb_is_qa_account(text, text) from public, anon, authenticated;
 
 -- 2) Update gb_recent_activity to exclude QA accounts from the activity feed.
 -- gb_profile_following_activity calls gb_recent_activity(50, true), so it inherits the fix.
-drop function if exists public.gb_recent_activity(integer, boolean);
-create function public.gb_recent_activity(p_limit integer default 12, p_following_only boolean default false)
+create or replace function public.gb_recent_activity(p_limit integer default 12, p_following_only boolean default false)
 returns setof jsonb
 language sql
 stable
