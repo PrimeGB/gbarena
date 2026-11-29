@@ -52,3 +52,13 @@ test("team and player tournaments remain closed until manually opened with a fut
   assert.equal(display.tournamentRegistrationOpen(event, Date.now() + 172800000), false);
   assert.equal(display.tournamentRegistrationOpen({ ...event, status: "live" }, Date.now()), false);
 });
+
+test("the tournament hub announces the email without inventing events", () => {
+  const emptyMarkup = renderToStaticMarkup(React.createElement(Component));
+  assert.match(emptyMarkup, /A site-wide email will let everyone know when our next tournament is posted/);
+  assert.doesNotMatch(emptyMarkup, /Free Community Cups|Solo tournaments|More ways to compete in Battlefield 6/);
+
+  const eventMarkup = render(false, null, "team");
+  assert.match(eventMarkup, /Test tournament/);
+  assert.match(eventMarkup, /Registration closed/i);
+});

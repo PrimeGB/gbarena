@@ -117,6 +117,7 @@ function TournamentListing({
   const gameParam = initialScope?.game || "";
   const [tournaments, setTournaments] = useState<Tournament[]>(initialTournaments);
   const [loading, setLoading] = useState(initialTournaments.length === 0);
+  const [tournamentLoadFailed, setTournamentLoadFailed] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const { user } = useUser();
   const [teams, setTeams] = useState<OwnedTeam[]>([]);
@@ -226,6 +227,7 @@ function TournamentListing({
     const timeout = setTimeout(() => {
       if (active && !settled) {
         setMessage({ id: "", ok: false, text: "Tournaments are taking too long to load. Please refresh the page." });
+        setTournamentLoadFailed(true);
         setLoading(false);
       }
     }, 15000);
@@ -245,9 +247,11 @@ function TournamentListing({
       clearTimeout(timeout);
       if (tournamentError) {
         setMessage({ id: "", ok: false, text: `Could not load tournaments: ${tournamentError.message}` });
+        setTournamentLoadFailed(true);
         setLoading(false);
         return;
       }
+      setTournamentLoadFailed(false);
       const rank = (status: string) => (status === "live" ? 0 : status === "upcoming" ? 1 : 2);
       const availableTournaments = ((data as Tournament[]) || []).sort((a, b) => {
         const byStatus = rank(a.status) - rank(b.status);
@@ -277,22 +281,31 @@ function TournamentListing({
     tournaments.find((tournament) => tournament.status === "live")?.id ||
     tournaments[0]?.id;
 
-  const cups = tournaments.filter((tournament) => tournament.competition_type === "weekly_cup");
-  const nextCup = cups.find((cup) => cup.status === "upcoming" || cup.status === "live");
-  const lastCup = cups.find((cup) => cup.status === "completed");
-
   return (
     <>
       <style>{`
-        .t-page{max-width:1120px;margin:0 auto;padding:22px 14px 34px;font-family:Tahoma,Verdana,Arial,sans-serif;color:#d7e2ee;}
-        .t-hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(380px,.85fr);align-items:center;gap:22px;background:linear-gradient(135deg,#101d2a,#07111b 72%);border:1px solid #263d52;border-left:3px solid #b51c24;border-radius:14px;padding:22px;margin-bottom:16px;}
-        .t-hero-text{min-width:0;}
-        .t-hero-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch;}
-        .t-request-box{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:14px;background:linear-gradient(120deg,#13283a,#0a1723);border:1px solid #3c617d;border-radius:10px;padding:12px;color:#c8d8e8;}
-        .t-request-box h2{margin:0 0 5px;color:#f2c14e;font-size:11px;text-transform:uppercase;letter-spacing:.04em;}
-        .t-request-box p{margin:0;max-width:none;color:#b8c8d6;font-size:11px;line-height:1.5;}
-        .t-request-link{flex:none;padding:9px 11px;border:1px solid #85bce5;border-radius:6px;background:#1a4568;color:#fff;font-size:10px;font-weight:bold;text-decoration:none;text-align:center;text-transform:uppercase;}
-        .t-request-link:hover{background:#245d88;}
+        .t-page{max-width:1160px;margin:0 auto;padding:24px 18px 56px;font-family:Tahoma,Verdana,Arial,sans-serif;color:#d7e2ee;}
+        .t-hero{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,.55fr);align-items:end;gap:32px;min-height:290px;padding:clamp(28px,5vw,58px);background:linear-gradient(115deg,#171b26 0%,#101722 55%,#281117 100%);border:1px solid #463039;border-top:3px solid #cf343d;}
+        .t-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 58%,rgba(195,35,43,.12) 58%,transparent 80%),repeating-linear-gradient(130deg,transparent 0 30px,rgba(255,255,255,.025) 31px 32px);pointer-events:none;}
+        .t-hero-text,.t-hero-aside{position:relative;z-index:1;min-width:0;}
+        .t-kicker{display:flex;align-items:center;gap:10px;color:#f6a9a9;font-size:10px;font-weight:900;letter-spacing:.19em;text-transform:uppercase;}
+        .t-kicker::before{content:"";width:28px;height:2px;background:#e3484f;}
+        .t-hero h1{margin:14px 0 0;font-size:clamp(38px,5.8vw,68px);font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:-.04em;line-height:.98;}
+        .t-hero p{margin:16px 0 0;font-size:14px;line-height:1.7;color:#c5cbd2;max-width:590px;}
+        .t-hero-link{display:inline-flex;align-items:center;gap:14px;margin-top:24px;padding:12px 17px;background:#bf2932;color:#fff;font-size:11px;font-weight:900;letter-spacing:.07em;text-decoration:none;text-transform:uppercase;}
+        .t-hero-link:hover{background:#df3943;}
+        .t-hero-aside{border-left:1px solid rgba(255,255,255,.22);padding:4px 0 4px 20px;}
+        .t-hero-aside span{display:block;color:#f5a1a3;font-size:10px;font-weight:900;letter-spacing:.16em;text-transform:uppercase;}
+        .t-hero-aside strong{display:block;margin-top:9px;color:#fff;font-size:21px;line-height:1.2;}
+        .t-hero-aside p{margin-top:9px;font-size:12px;line-height:1.6;}
+        .t-support{margin-top:32px;}
+        .t-support-heading{margin:0 0 14px;color:#f4f6f8;font-size:18px;font-weight:900;}
+        .t-support-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+        .t-request-box{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#101b27;border:1px solid #293d4e;padding:18px;color:#c8d8e8;}
+        .t-request-box h2{margin:0 0 6px;color:#edf2f6;font-size:14px;}
+        .t-request-box p{margin:0;color:#aab8c5;font-size:12px;line-height:1.55;}
+        .t-request-link{flex:none;padding:10px 12px;border:1px solid #607789;color:#e4edf5;font-size:10px;font-weight:bold;text-decoration:none;text-align:center;text-transform:uppercase;}
+        .t-request-link:hover{border-color:#e05a61;color:#fff;}
         .td-box{width:auto;background:#09131d;border:1px solid #263d52;border-radius:10px;padding:12px;font-size:12px;color:#c8d8e8;}
         .td-head{color:#e7edf3;font-weight:bold;text-transform:uppercase;font-size:11px;letter-spacing:.04em;margin-bottom:6px;}
         .td-box p{margin:0 0 8px;max-width:none;font-size:12px;}
@@ -348,17 +361,17 @@ function TournamentListing({
         .gc-dialog-body p b{color:#fff;}
         .gc-dialog-body p.gc-dialog-warn{padding:10px 12px;border:1px solid #8e6b2e;background:#2a2112;color:#f3dca6;text-align:left;font-size:12px;}
         .gc-dialog-ok{min-height:42px;padding:0 28px;border:1px solid #e3c36f;background:linear-gradient(#f2c14e,#b98722);color:#101820;font:bold 12px Tahoma,Verdana,Arial,sans-serif;cursor:pointer;}
-        .t-hero h1{font-size:30px;font-weight:900;color:#f4f6f8;text-transform:uppercase;letter-spacing:.02em;}
-        .t-hero p{margin-top:9px;font-size:13px;line-height:1.65;color:#aab8c5;max-width:560px;}
-        .t-panel{background:#09131d;border:1px solid #26394b;border-radius:12px;overflow:hidden;margin-bottom:16px;}
-        .t-title{min-height:42px;background:#101b27;border-bottom:1px solid #26394b;display:flex;align-items:center;padding:0 16px;font-size:11px;font-weight:bold;color:#eaf0f5;text-transform:uppercase;letter-spacing:.06em;}
-        .t-events .t-title{border-left:3px solid #b51c24;}
-        .t-empty{padding:34px 16px;text-align:center;font-size:12px;color:#9fb9cf;line-height:1.6;}
-        .t-empty strong{display:block;color:#f2c14e;font-size:14px;margin-bottom:6px;text-transform:uppercase;}
+        .t-panel{overflow:hidden;margin-top:30px;}
+        .t-title{display:flex;align-items:center;gap:12px;padding:0 0 14px;border-bottom:1px solid #354450;font-size:12px;font-weight:900;color:#edf2f6;text-transform:uppercase;letter-spacing:.12em;}
+        .t-title::before{content:"";width:4px;height:19px;background:#d3353e;}
+        .t-empty{padding:52px 24px;text-align:center;font-size:13px;color:#aebdca;line-height:1.7;background:linear-gradient(145deg,#101d29,#09131d);border-bottom:1px solid #26394b;}
+        .t-empty strong{display:block;color:#f4f7f9;font-size:21px;letter-spacing:-.02em;margin-bottom:9px;}
+        .t-empty-copy{max-width:570px;margin:0 auto;}
+        .t-empty-note{display:block;margin-top:12px;color:#e2a5a7;font-weight:bold;}
         .t-empty .t-all-link{display:block;width:max-content;max-width:100%;margin:16px auto 0;padding:9px 14px;border:1px solid #566779;border-radius:999px;color:#d7e2ee;font-size:11px;font-weight:bold;text-decoration:none;}
         .t-empty .t-all-link:hover{background:#172331;color:#fff;}
-        .t-list{padding:14px;display:grid;gap:12px;}
-        .t-card{background:linear-gradient(150deg,#0d1a26,#08111a);border:1px solid #26394b;border-radius:11px;overflow:hidden;}
+        .t-list{padding:16px 0 0;display:grid;gap:12px;}
+        .t-card{background:linear-gradient(150deg,#111e2a,#0a131d);border:1px solid #344556;overflow:hidden;}
         .t-card.featured{border-color:#a9272e;box-shadow:0 10px 28px rgba(119,17,23,.18);}
         .t-card.live{border-color:#c40000;box-shadow:0 0 18px rgba(196,0,0,.25);}
         .t-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#101b27;border-bottom:1px solid #26394b;padding:14px 16px;}
@@ -401,32 +414,17 @@ function TournamentListing({
         .t-msg.err{background:#3a0a0a;border-color:#c40000;color:#ffb3b3;}
         .t-rules{border-top:1px solid #16324a;padding:12px;font-size:12px;line-height:1.6;white-space:pre-wrap;color:#d7e2ee;}
         .t-rules h4{color:#f2c14e;font-size:11px;text-transform:uppercase;margin-bottom:6px;}
-        .t-coming{margin:0 0 16px;padding:16px;background:#09131d;border:1px solid #26394b;border-radius:12px;}
-        .t-coming-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
-        .t-coming-title{color:#f2c14e;font-size:11px;font-weight:bold;text-transform:uppercase;}
-        .t-coming-link{color:#c6d0da;font-size:11px;font-weight:bold;text-decoration:none;}
-        .t-coming-link:hover{color:#fff;}
-        .t-coming-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
-        .t-coming-card{background:#0c1722;border:1px solid #26394b;border-radius:10px;padding:14px 16px;}
-        .t-coming-card h2{margin:0 0 6px;color:#edf2f7;font-size:14px;}
-        .t-coming-card p{margin:0;color:#aab8c5;font-size:12px;line-height:1.55;}
-        .t-coming-label{display:inline-block;margin-bottom:7px;padding:3px 8px;border:1px solid #44586c;border-radius:999px;color:#c8d4de;font-size:9px;font-weight:bold;text-transform:uppercase;letter-spacing:.05em;}
-        .t-coming-card.solo{border-color:#6b5217;background:linear-gradient(140deg,#211b0d,#0c151d 75%);}
-        .t-coming-card.solo .t-coming-label{border-color:#8a6c21;color:#ffe5a0;}
-        .t-how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px;}
-        .t-step{background:#0b1722;border:1px solid #26394b;border-radius:9px;padding:12px;font-size:11px;line-height:1.5;color:#bac7d3;}
-        .t-step b{display:block;color:#e9c66e;text-transform:uppercase;margin-bottom:4px;font-size:10px;letter-spacing:.04em;}
         @media(max-width:768px){
           .t-stats{grid-template-columns:repeat(2,minmax(0,1fr));}
-          .t-how{grid-template-columns:minmax(0,1fr);}
-          .t-hero{grid-template-columns:minmax(0,1fr);padding:18px;}
-          .t-hero-side{grid-template-columns:repeat(2,minmax(0,1fr));}
+          .t-hero{grid-template-columns:minmax(0,1fr);gap:24px;min-height:0;}
           .t-actions{flex-direction:column;align-items:stretch;}
-          .t-hero h1{font-size:22px;}
         }
         @media(max-width:560px){
-          .t-page{padding:14px 10px 26px;}
-          .t-hero-side,.t-coming-grid{grid-template-columns:minmax(0,1fr);}
+          .t-page{padding:14px 12px 36px;}
+          .t-support-grid{grid-template-columns:minmax(0,1fr);}
+          .t-hero{padding:28px 22px;}
+          .t-hero h1{font-size:38px;}
+          .t-empty{padding:38px 18px;}
           .t-request-box{flex-direction:column;align-items:stretch;gap:12px;padding:14px;}
           .t-request-box h2{font-size:12px;}
           .t-request-box p{font-size:12px;}
@@ -439,51 +437,44 @@ function TournamentListing({
       `}</style>
 
       <div className="t-page">
-        <div className="t-hero">
+        <section className="t-hero">
           <div className="t-hero-text">
+            <div className="t-kicker">GameBattles competition</div>
             <h1>{scope ? `${gameLabel} Tournaments` : "Tournaments"}</h1>
             <p>
               {scope
-                ? `Explore ${gameLabel} events, check the rules and prizes, and get ready to compete. Dates and registration will be announced as the community grows. Crossplay unless marked system-only.`
-                : "Discover your next competition, explore the rules and prizes, and get ready to play. Dates and registration will be announced as the community grows. Tournaments are crossplay unless marked system-only."}
+                ? `Your home for ${gameLabel} tournament competition. Find event details, rules and registration here when tournaments are posted.`
+                : "Your home for tournament competition. Find event details, rules and registration here when tournaments are posted."}
             </p>
+            <a className="t-hero-link" href="#tournament-events">View tournaments <span aria-hidden="true">→</span></a>
           </div>
-          <div className="t-hero-side">
-            <GetCreditsBox />
-            <TournamentDisclaimerBox />
-            <section className="t-request-box">
-              <div><h2>Want us to host a tournament?</h2><p>Send your game, player count and format. The Founder will review your idea and reply with a decision.</p></div>
-              <Link className="t-request-link" href="/tournaments/request">Submit a request</Link>
-            </section>
-            <section className="t-request-box">
-              <div><h2>Compete in the current season</h2><p>Every ladder match counts toward the monthly season. Check the countdown, standings, and champions.</p></div>
-              <Link className="t-request-link" href="/seasons">Season Hub</Link>
-            </section>
+          <div className="t-hero-aside">
+            <span>Stay in the loop</span>
+            <strong>Be ready for the next event.</strong>
+            <p>A site-wide email will let everyone know when our next tournament is posted.</p>
           </div>
-        </div>
+        </section>
 
-        <div className="t-panel t-events">
+        <section className="t-panel t-events" id="tournament-events" aria-label="Tournament listings">
           <div className="t-title">
             {scope ? `${scope.platform} · ${gameLabel} Events` : "Live, Upcoming & Completed Tournaments"}
           </div>
-          {(!scope || (scope.category === "battlefield" && scope.game === "battlefield-6")) && (
-            <div className="t-empty">
-              <strong>More ways to compete in Battlefield 6</strong>
-              Keep an eye out for team tournaments featuring 5v5 Domination, 4v4 Squad Obliteration and 8v8, 12v12 and 32v32 Conquest. Event details and registration will be announced here.
-            </div>
-          )}
           {message?.id === "" && <div className="t-msg err" role="alert">{message.text}</div>}
 
           {loading ? (
             <div className="t-empty">Loading tournaments...</div>
-          ) : tournaments.length === 0 ? (
+          ) : tournamentLoadFailed && tournaments.length === 0 ? null
+          : tournaments.length === 0 ? (
             <div className="t-empty">
               <strong>
-                {scope ? `No ${gameLabel} tournaments scheduled` : "No tournaments scheduled"}
+                {scope ? `No ${gameLabel} tournaments posted yet` : "The next event starts here"}
               </strong>
-              {scope
-                ? `There are no upcoming, live or completed ${gameLabel} tournaments for ${scope.platform} right now. This is the ${gameLabel} tournament hub; check back for future events.`
-                : "Nothing is scheduled right now. Check back soon - dates, times, rules and prizes will be posted here as soon as a tournament is announced."}
+              <div className="t-empty-copy">
+                {scope
+                  ? `There are no ${gameLabel} tournaments posted for ${scope.platform} right now.`
+                  : "No tournaments are posted right now. Event details, rules and registration will appear here when the next tournament is announced."}
+                <span className="t-empty-note">Tournaments are crossplay unless marked system-only.</span>
+              </div>
               {scope && (
                 <Link className="t-all-link" href="/tournaments">
                   Click here to see all tournaments
@@ -688,54 +679,23 @@ function TournamentListing({
               })}
             </div>
           )}
-        </div>
-
-        <section className="t-coming" aria-label="Community Cups">
-          <div className="t-coming-head">
-            <div className="t-coming-title">Community Cups</div>
-            <Link className="t-coming-link" href="/champions">
-              Season Champions &amp; Hall of Fame
-            </Link>
-          </div>
-          <p style={{ margin: "0 0 12px", color: "#8fa9c0", fontSize: 13 }}>
-            {nextCup
-              ? `Next cup: ${nextCup.title} — ${nextCup.starts_at ? `${formatDate(nextCup.starts_at)} · ${formatTime(nextCup.starts_at)}` : "date & time TBA"} — ${nextCup.status === "live" ? "in progress" : tournamentRegistrationOpen(nextCup, now) ? "registration open" : "registration closed"}.`
-              : lastCup
-                ? `Last cup: ${lastCup.title} — completed ${lastCup.starts_at ? formatDate(lastCup.starts_at) : "recently"}. The next cup will appear above once scheduled.`
-                : scope
-                  ? "No Community Cup is listed for this selection. Browse all tournaments for other events."
-                  : "Community Cups bring players together for free competition and prizes. The next date and registration details will be announced here."}
-          </p>
-          <div className="t-coming-grid">
-            <article className="t-coming-card">
-              <span className="t-coming-label">Weekly · Schedule announced here</span>
-              <h2>Free Community Cups</h2>
-              <p>
-                Free entry. Each winning player earns 5 credits and a Weekly Cup Winner award. The monthly top team earns 25 credits and an award for each player. Cups appear above with their status once scheduled.
-              </p>
-            </article>
-            {!tournaments.some((t) => t.entry_kind === "player") && <article className="t-coming-card solo">
-              <span className="t-coming-label">Planned</span>
-              <h2>Solo tournaments</h2>
-              <p>Solo competition is on the way. Check back for event details and registration announcements.</p>
-            </article>}
-          </div>
         </section>
 
-        <div className="t-how">
-          <div className="t-step">
-            <b>1. Find an event</b>
-            Pick a tournament and note the date, start time and entry cost.
+        <section className="t-support" aria-labelledby="t-support-title">
+          <h2 className="t-support-heading" id="t-support-title">Explore more</h2>
+          <div className="t-support-grid">
+            <section className="t-request-box">
+              <div><h2>Have a tournament idea?</h2><p>Send us your game, player count and format for review.</p></div>
+              <Link className="t-request-link" href="/tournaments/request">Submit a request</Link>
+            </section>
+            <section className="t-request-box">
+              <div><h2>Compete in the current season</h2><p>See ladder standings, the season countdown and champions.</p></div>
+              <Link className="t-request-link" href="/seasons">Season Hub</Link>
+            </section>
+            <GetCreditsBox />
+            <TournamentDisclaimerBox />
           </div>
-          <div className="t-step">
-            <b>2. Read the rules</b>
-            Every event lists its own rules and prizes. Review them before signing up.
-          </div>
-          <div className="t-step">
-            <b>3. Check in</b>
-            Follow the event&apos;s instructions before the start time.
-          </div>
-        </div>
+        </section>
       </div>
     </>
   );
