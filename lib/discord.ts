@@ -1,0 +1,145 @@
+import { createPublicKey, verify } from "node:crypto";
+
+export const DISCORD_APPLICATION_ID = "1576654331413930226";
+export const DISCORD_GUILD_ID = "1508229536058183791";
+export const DISCORD_PUBLIC_KEY = "cd39d406a28f5ae7ec5872aea6f7a3a8a4af731efc65fc3f7c5288d9b8d99a49";
+export const DISCORD_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+export const discordCommands = [
+  {
+    name: "gb",
+    description: "GameBattles connection, help and account linking.",
+    type: 1,
+    options: [
+      { name: "ping", description: "Check the GB-AI connection.", type: 1 },
+      { name: "help", description: "Show available commands.", type: 1 },
+      { name: "link", description: "Open GameBattles account linking.", type: 1 },
+    ],
+  },
+  {
+    name: "gb-ai",
+    description: "Ask GB-AI a question. Staff-only initial rollout.",
+    type: 1,
+    default_member_permissions: "32",
+    options: [{
+      name: "question",
+      description: "A general question. Do not include secrets or private information.",
+      type: 3,
+      required: true,
+      min_length: 1,
+      max_length: 1000,
+    }],
+  },
+];
+
+type CommandOption = { name: string; type: number; value?: string };
+export type DiscordInteraction = { type: 1; application_id: string } | {
+  type: 2;
+  application_id: string;
+  guild_id: string;
+  token: string;
+  member: { permissions: string; user: { id: string } };
+  data: { name: string; options: CommandOption[] };
+};
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function parseDiscordInteraction(value: unknown): DiscordInteraction | null {
+  if (!record(value) || typeof value.type !== "number" ||
+      value.application_id !== DISCORD_APPLICATION_ID) return null;
+  if (value.type === 1) return { type: 1, application_id: DISCORD_APPLICATION_ID };
+  if (value.type !== 2 || value.guild_id !== DISCORD_GUILD_ID ||
+      typeof value.token !== "string" || !/^[\w.-]{1,512}$/.test(value.token) ||
+      !record(value.member) || !record(value.member.user) ||
+      typeof value.member.user.id !== "string" || !/^\d{17,20}$/.test(value.member.user.id) ||
+      typeof value.member.permissions !== "string" || !/^\d{1,20}$/.test(value.member.permissions) ||
+      !record(value.data) || typeof value.data.name !== "string") return null;
+  const options = value.data.options ?? [];
+  if (!Array.isArray(options) || options.length > 25) return null;
+  const parsed: CommandOption[] = [];
+  for (const option of options) {
+    if (!record(option) || typeof option.name !== "string" || typeof option.type !== "number" ||
+        (option.value !== undefined && typeof option.value !== "string")) return null;
+    parsed.push({ name: option.name, type: option.type, value: option.value });
+  }
+  return {
+    type: 2,
+    application_id: DISCORD_APPLICATION_ID,
+    guild_id: DISCORD_GUILD_ID,
+    token: value.token,
+    member: { permissions: value.member.permissions, user: { id: value.member.user.id } },
+    data: { name: value.data.name, options: parsed },
+  };
+}
+
+export function verifyDiscordSignature(body: string, timestamp: string | null, signature: string | null,
+  now = Date.now(), publicKey = DISCORD_PUBLIC_KEY) {
+  if (!timestamp || !/^\d{10}$/.test(timestamp) || !signature || !/^[a-f0-9]{128}$/i.test(signature) ||
+      !/^[a-f0-9]{64}$/i.test(publicKey) || Math.abs(now / 1000 - Number(timestamp)) > 300) return false;
+  const key = createPublicKey({
+    key: Buffer.concat([
+      Buffer.from("302a300506032b6570032100", "hex"),
+      Buffer.from(publicKey, "hex"),
+    ]),
+    format: "der",
+    type: "spki",
+  });
+  return verify(null, Buffer.from(timestamp + body), key, Buffer.from(signature, "hex"));
+}
+
+export function discordMessage(content: string) {
+  return {
+    content: content.slice(0, 2000),
+    allowed_mentions: { parse: [] },
+  };
+}
+
+export function discordReply(content: string) {
+  return { type: 4, data: { ...discordMessage(content), flags: 64 } };
+}
+
+export function discordCommandAction(interaction: Extract<DiscordInteraction, { type: 2 }>) {
+  if (interaction.data.name === "gb") {
+    const option = interaction.data.options[0];
+    if (interaction.data.options.length !== 1 || option?.type !== 1) {
+      return { reply: discordReply("Choose /gb ping, /gb help or /gb link.") };
+    }
+    if (option.name === "ping") return { reply: discordReply("GB-AI is connected to Cloudflare.") };
+    if (option.name === "link") {
+      return { reply: discordReply("Sign in at https://gamebattles.app/profile/security and select Link Discord. Account linking requires the site's Discord OAuth provider to be configured.") };
+    }
+    if (option.name === "help") {
+      return { reply: discordReply("/gb ping - connection check\n/gb link - account linking\n/gb-ai question - staff-only AI answers\nGB-AI cannot moderate, change roles, alter matches/rewards, deploy, spend, or delete anything.") };
+    }
+    return { reply: discordReply("That GB command is not supported.") };
+  }
+  if (interaction.data.name !== "gb-ai") return { reply: discordReply("That command is not supported.") };
+  const permissions = BigInt(interaction.member.permissions);
+  if ((permissions & BigInt(40)) === BigInt(0)) {
+    return { reply: discordReply("AI answers are currently limited to staff with Manage Server permission.") };
+  }
+  const option = interaction.data.options[0];
+  const question = option?.value?.trim();
+  if (interaction.data.options.length !== 1 || option?.name !== "question" ||
+      option.type !== 3 || !question || question.length > 1000) {
+    return { reply: discordReply("Enter a question between 1 and 1,000 characters.") };
+  }
+  return { question };
+}
+
+export async function registerDiscordCommands(botToken: string, request = fetch) {
+  for (const command of discordCommands) {
+    const response = await request(
+      `https://discord.com/api/v10/applications/${DISCORD_APPLICATION_ID}/guilds/${DISCORD_GUILD_ID}/commands`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bot ${botToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify(command),
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    if (!response.ok) throw new Error(`Discord command registration failed (${response.status}).`);
+  }
+}

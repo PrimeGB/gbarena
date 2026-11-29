@@ -175,6 +175,34 @@ under the Worker’s Variables & Secrets: those same public values, plus
 and `EMAIL_WEBHOOK_SECRET`. Keep secret values in Cloudflare, never in source
 control.
 
+### GB-AI Discord connection
+
+GB-AI uses the existing `gbarena` Worker, not the separate `gamebattles-ai`
+Worker. Add `DISCORD_BOT_TOKEN` as an encrypted Worker secret, then set the
+Discord application's Interactions Endpoint URL to
+`https://gbarena.kyle-mccutcheon58.workers.dev/api/discord`.
+Only signed Discord requests are accepted; commands are restricted to
+GameBattles Community. Endpoint verification synchronizes `/gb` and `/gb-ai`
+by name without deleting other commands. Command-registration failures appear
+in Worker logs; endpoint verification alone does not prove registration succeeded.
+
+`/gb ping` checks the connection, `/gb help` lists capabilities, and `/gb link`
+opens the existing profile-security page. The latter does not configure or
+prove Supabase Discord OAuth linking. `/gb-ai question` provides private AI
+answers to members with Manage Server or Administrator permission during the
+initial rollout. The model receives only the submitted question, not site
+data, Discord history, identities, or credentials. Do not submit private
+information. The AI binding and per-user rate limiter are defined in Wrangler.
+Limits are approximately five questions per minute per Cloudflare location,
+not a strict account-wide spending cap. Workers AI billing/free quotas apply.
+
+No moderation, role changes, match/reward changes, deployments, spending,
+deletion, announcements or match-notification automation is implemented by
+this initial connection. Major actions have no execution path; a durable,
+authenticated approval workflow must be implemented and tested before enabling
+them. HTTP interactions do not maintain a Gateway presence, so the bot may
+appear offline even while slash commands work.
+
 ### Friendly tournament requests
 Signed-in players can request a friendly event at `/tournaments/request`.
 Requests go to the Founder as replyable inbox messages, with a shortcut on the

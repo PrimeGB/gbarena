@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import ts from "typescript";
+
+const require = createRequire(import.meta.url);
+const exports = {};
+const compiled = ts.transpileModule(readFileSync("lib/discord.ts", "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText;
+new Function("require", "exports", compiled)(require, exports);
+const { DISCORD_APPLICATION_ID, DISCORD_GUILD_ID, verifyDiscordSignature,
+  parseDiscordInteraction, discordCommandAction, discordMessage, registerDiscordCommands } = exports;
+
+const command = (name, options, permissions = "32") => ({
+  type: 2,
+  application_id: DISCORD_APPLICATION_ID,
+  guild_id: DISCORD_GUILD_ID,
+  token: "interaction-token",
+  member: { permissions, user: { id: "1508229536058183792" } },
+  data: { name, options },
+});
+
+test("Ed25519 verification authenticates exact raw bytes and rejects tampering and stale timestamps", () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const key = publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("hex");
+  const timestamp = "1795970000";
+  const now = Number(timestamp) * 1000;
+  const body = JSON.stringify({ type: 1 });
+  const signature = sign(null, Buffer.from(timestamp + body), privateKey).toString("hex");
+  assert.equal(verifyDiscordSignature(body, timestamp, signature, now, key), true);
+  assert.equal(verifyDiscordSignature(body + " ", timestamp, signature, now, key), false);
+  assert.equal(verifyDiscordSignature(body, timestamp, signature, now + 301000, key), false);
+  assert.equal(verifyDiscordSignature(body, timestamp, signature, now - 301000, key), false);
+  assert.equal(verifyDiscordSignature(body, timestamp, "invalid", now, key), false);
+  assert.equal(verifyDiscordSignature(body, null, signature, now, key), false);
+});
+
+test("payload parsing rejects another application, another guild, DMs and malformed continuation tokens", () => {
+  const value = command("gb", [{ name: "ping", type: 1 }]);
+  assert.ok(parseDiscordInteraction(value));
+  assert.equal(parseDiscordInteraction({ ...value, application_id: "other" }), null);
+  assert.equal(parseDiscordInteraction({ ...value, guild_id: "other" }), null);
+  assert.equal(parseDiscordInteraction({ ...value, guild_id: undefined }), null);
+  assert.equal(parseDiscordInteraction({ ...value, token: "../redirect" }), null);
+  assert.equal(parseDiscordInteraction({ ...value, member: { permissions: "NaN", user: {} } }), null);
+  assert.equal(parseDiscordInteraction({ ...value, data: { name: "gb", options: "invalid" } }), null);
+  assert.deepEqual(parseDiscordInteraction({ type: 1, application_id: DISCORD_APPLICATION_ID }),
+    { type: 1, application_id: DISCORD_APPLICATION_ID });
+});
+
+test("AI runs only for approved staff permissions and bounded questions; major actions have no handler", () => {
+  const options = [{ name: "question", type: 3, value: "Explain ladder matches" }];
+  assert.equal(discordCommandAction(command("gb-ai", options, "0")).question, undefined);
+  assert.equal(discordCommandAction(command("gb-ai", options)).question, options[0].value);
+  assert.equal(discordCommandAction(command("gb-ai", options, "8")).question, options[0].value);
+  assert.equal(discordCommandAction(command("gb-ai", [{ ...options[0], value: "x".repeat(1001) }])).question, undefined);
+  assert.equal(discordCommandAction(command("gb-ai", [{ ...options[0], value: " " }])).question, undefined);
+  assert.equal(discordCommandAction(command("gb-ai", [...options, options[0]])).question, undefined);
+  assert.equal(discordCommandAction(command("ban", [])).question, undefined);
+  assert.equal(discordCommandAction(command("gb", [{ name: "ping", type: 1 }])).reply.data.flags, 64);
+});
+
+test("Discord output is bounded and never pings users or roles", () => {
+  const message = discordMessage("@everyone " + "x".repeat(2500));
+  assert.equal(message.content.length, 2000);
+  assert.deepEqual(message.allowed_mentions, { parse: [] });
+});
+
+test("registration upserts each named guild command without bulk deleting and reports upstream failure", async () => {
+  const calls = [];
+  await registerDiscordCommands("private-test-token", async (url, init) => {
+    calls.push({ url, init });
+    return new Response("{}", { status: 200 });
+  });
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(({ url, init }) => url.includes(`/guilds/${DISCORD_GUILD_ID}/commands`) && init.method === "POST"));
+  assert.deepEqual(calls.map(({ init }) => JSON.parse(init.body).name), ["gb", "gb-ai"]);
+  await assert.rejects(registerDiscordCommands("private-test-token", async () =>
+    new Response("", { status: 401 })), /registration failed \(401\)/);
+});
+
+const routeCode = ts.transpileModule(readFileSync("app/api/discord/route.ts", "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText;
+
+test("AI interactions acknowledge privately before inference and deliver bounded answers without private context", async () => {
+  const pending = [];
+  const delivered = [];
+  let inference;
+  const route = {};
+  const env = {
+    DISCORD_BOT_TOKEN: "private-test-token",
+    DISCORD_AI_LIMIT: { limit: async () => ({ success: true }) },
+    AI: { run: async (model, inputs) => { inference = { model, inputs }; return { response: "Answer" }; } },
+  };
+  new Function("require", "exports", "fetch", routeCode)((name) => {
+    if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () =>
+      ({ env, ctx: { waitUntil: (promise) => pending.push(promise) } }) };
+    if (name === "@/lib/discord") return { ...exports, verifyDiscordSignature: () => true };
+    throw new Error(`Unexpected module: ${name}`);
+  }, route, async (url, init) => {
+    delivered.push({ url, body: JSON.parse(init.body) });
+    return new Response("{}", { status: 200 });
+  });
+  const response = await route.POST(new Request("https://test.invalid/api/discord", {
+    method: "POST",
+    body: JSON.stringify(command("gb-ai", [{ name: "question", type: 3, value: "Explain ladders" }])),
+  }));
+  assert.deepEqual(await response.json(), { type: 5, data: { flags: 64 } });
+  await Promise.all(pending);
+  assert.equal(inference.inputs.messages[1].content, "Explain ladders");
+  assert.ok(!JSON.stringify(inference.inputs).includes("1508229536058183792"));
+  assert.equal(delivered[0].body.content, "Answer");
+  assert.deepEqual(delivered[0].body.allowed_mentions, { parse: [] });
+  assert.ok(delivered[0].url.endsWith("/messages/@original"));
+});
+
+test("rate-limited AI interactions do not call the model and report the limit in Discord", async () => {
+  const pending = [];
+  let calls = 0;
+  let message;
+  const route = {};
+  new Function("require", "exports", "fetch", routeCode)((name) => {
+    if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () => ({
+      env: {
+        DISCORD_BOT_TOKEN: "private-test-token",
+        DISCORD_AI_LIMIT: { limit: async () => ({ success: false }) },
+        AI: { run: async () => { calls++; return { response: "Unexpected" }; } },
+      },
+      ctx: { waitUntil: (promise) => pending.push(promise) },
+    }) };
+    if (name === "@/lib/discord") return { ...exports, verifyDiscordSignature: () => true };
+    throw new Error(`Unexpected module: ${name}`);
+  }, route, async (url, init) => {
+    message = JSON.parse(init.body);
+    return new Response("{}", { status: 200 });
+  });
+  await route.POST(new Request("https://test.invalid/api/discord", {
+    method: "POST",
+    body: JSON.stringify(command("gb-ai", [{ name: "question", type: 3, value: "Explain ladders" }])),
+  }));
+  await Promise.all(pending);
+  assert.equal(calls, 0);
+  assert.match(message.content, /wait a minute/);
+});
