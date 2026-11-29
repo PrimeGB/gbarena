@@ -444,8 +444,8 @@ function TournamentListing({
             <h1>{scope ? `${gameLabel} Tournaments` : "Tournaments"}</h1>
             <p>
               {scope
-                ? `Scheduled and live events for ${gameLabel}. Review details, rules and prizes, then register when entry is open. Tournaments are crossplay unless marked system-only.`
-                : "Browse scheduled tournaments, check rules and prizes, and register when entry is open. All tournaments are crossplay unless marked system-only."}
+                ? `Explore ${gameLabel} events, check the rules and prizes, and get ready to compete. Dates and registration will be announced as the community grows. Crossplay unless marked system-only.`
+                : "Discover your next competition, explore the rules and prizes, and get ready to play. Dates and registration will be announced as the community grows. Tournaments are crossplay unless marked system-only."}
             </p>
           </div>
           <div className="t-hero-side">
@@ -468,8 +468,8 @@ function TournamentListing({
           </div>
           {(!scope || (scope.category === "battlefield" && scope.game === "battlefield-6")) && (
             <div className="t-empty">
-              <strong>More Battlefield 6 tournament formats are planned</strong>
-              Small tournaments are planned for 5v5 Domination, 4v4 Squad Obliteration and 8v8, 12v12 and 32v32 Conquest. Dates, rules and registration will be announced when ready.
+              <strong>More ways to compete in Battlefield 6</strong>
+              Keep an eye out for team tournaments featuring 5v5 Domination, 4v4 Squad Obliteration and 8v8, 12v12 and 32v32 Conquest. Event details and registration will be announced here.
             </div>
           )}
           {message?.id === "" && <div className="t-msg err" role="alert">{message.text}</div>}
@@ -704,7 +704,7 @@ function TournamentListing({
                 ? `Last cup: ${lastCup.title} — completed ${lastCup.starts_at ? formatDate(lastCup.starts_at) : "recently"}. The next cup will appear above once scheduled.`
                 : scope
                   ? "No Community Cup is listed for this selection. Browse all tournaments for other events."
-                  : "No Community Cup is scheduled right now. Staff will announce upcoming cup dates and times here."}
+                  : "Community Cups bring players together for free competition and prizes. The next date and registration details will be announced here."}
           </p>
           <div className="t-coming-grid">
             <article className="t-coming-card">
@@ -717,7 +717,7 @@ function TournamentListing({
             {!tournaments.some((t) => t.entry_kind === "player") && <article className="t-coming-card solo">
               <span className="t-coming-label">Planned</span>
               <h2>Solo tournaments</h2>
-              <p>Solo tournaments are planned. Game, platform and dates will be announced here once registration opens.</p>
+              <p>Solo competition is on the way. Check back for event details and registration announcements.</p>
             </article>}
           </div>
         </section>

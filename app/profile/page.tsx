@@ -926,67 +926,34 @@ function ProfilePageContent() {
         .promo-banner{
           display:flex;
           align-items:center;
-          gap:9px;
+          gap:8px;
           width:100%;
           min-width:0;
-          padding:6px 9px;
+          padding:7px 10px 7px 12px;
           color:#fff;
           text-decoration:none;
+          background-size:cover;
+          background-position:center;
           transition:filter .2s ease;
         }
         .promo-banner:hover,.promo-banner:focus-visible{filter:brightness(1.12)}
         .promo-banner:focus-visible{outline:2px solid #fff;outline-offset:-3px}
-        .promo-discord{
-          background:linear-gradient(115deg,#273582 0%,#4c52b8 55%,#24275a 100%);
-        }
-        .promo-invite{
-          background:linear-gradient(115deg,#54340d 0%,#8a5717 50%,#352816 100%);
-        }
-        .promo-challenges{
-          background:linear-gradient(115deg,#0b4027 0%,#15845a 55%,#0a3322 100%);
-        }
-        .promo-tournaments{
-          background:linear-gradient(115deg,#5a0d16 0%,#b02433 52%,#3c0a12 100%);
-        }
-        .promo-ambassadors{
-          background:linear-gradient(115deg,#4e3407 0%,#a3741a 52%,#2c2206 100%);
-        }
-        .promo-building{
-          background:linear-gradient(115deg,#0b3246 0%,#1879a8 55%,#0a2838 100%);
-        }
-        .promo-rivalry{background:linear-gradient(110deg,#3b0d17,#a12c32)}
-        .promo-event{background:linear-gradient(110deg,#321514,#90502b)}
-        .promo-construction{background:repeating-linear-gradient(135deg,#313333 0 16px,#3c3b2b 16px 32px)}
-        .promo-games{background:linear-gradient(110deg,#10283a,#246184)}
-        .promo-affiliate{background:linear-gradient(110deg,#261c09,#806018)}
-        .promo-icon{
-          display:flex;
-          align-items:center;
-          justify-content:center;
-          flex:none;
-          width:44px;
-          height:44px;
-          border:1px solid rgba(255,255,255,.4);
-          border-radius:12px;
-          background:rgba(255,255,255,.14);
-          box-shadow:inset 0 1px 0 rgba(255,255,255,.15);
-        }
-        .promo-icon svg{width:34px;height:34px;fill:#fff}
-        .promo-icon img{
-          width:40px;
-          height:40px;
-          object-fit:contain;
-        }
+        .promo-discord,.promo-invite,.promo-construction{background-image:linear-gradient(90deg,rgba(4,17,35,.96) 0%,rgba(9,29,53,.75) 45%,rgba(20,66,103,.1) 100%),url('/retro-systems/retro-lan-room.png')}
+        .promo-challenges,.promo-games{background-image:linear-gradient(90deg,rgba(5,25,32,.96) 0%,rgba(10,45,50,.74) 45%,rgba(5,20,30,.12) 100%),url('/games/r6-1.jpg')}
+        .promo-tournaments,.promo-event{background-image:linear-gradient(90deg,rgba(31,8,11,.97) 0%,rgba(72,20,18,.72) 45%,rgba(31,8,11,.1) 100%),url('/games/r6-2.jpg')}
+        .promo-ambassadors,.promo-affiliate{background-image:linear-gradient(90deg,rgba(34,23,9,.97) 0%,rgba(68,44,12,.72) 45%,rgba(21,26,38,.1) 100%),url('/retro-systems/retro-lan-room.png')}
+        .promo-building{background-image:linear-gradient(90deg,rgba(4,24,39,.97) 0%,rgba(10,48,69,.74) 45%,rgba(5,31,45,.1) 100%),url('/retro-systems/retro-lan-room.png')}
+        .promo-rivalry{background-image:linear-gradient(90deg,rgba(19,13,10,.97) 0%,rgba(45,28,12,.72) 45%,rgba(15,13,10,.1) 100%),url('/mw4.jpeg')}
         .promo-copy{flex:1;min-width:0;line-height:1.2}
-        .promo-eyebrow{display:block;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#d9e0ff}
+        .promo-eyebrow{display:block;font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#d9e0ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .promo-invite .promo-eyebrow{color:#ffe0a2}
         .promo-challenges .promo-eyebrow{color:#b2ffd9}
         .promo-tournaments .promo-eyebrow{color:#ffc9cf}
         .promo-ambassadors .promo-eyebrow{color:#ffe9ab}
         .promo-building .promo-eyebrow{color:#b4e6ff}
-        .promo-title{display:block;margin-top:3px;font-size:14px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .promo-sub{display:block;margin-top:3px;font-size:10px;color:#f1f3ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .promo-action{flex:none;padding:6px 8px;border-radius:4px;background:#fff;color:#303d91;font-size:10px;font-weight:900;white-space:nowrap}
+        .promo-title{display:block;margin-top:3px;font-size:13px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 5px #000}
+        .promo-sub{display:block;margin-top:3px;font-size:10px;color:#f1f3ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 4px #000}
+        .promo-action{flex:none;padding:7px 9px;border:1px solid rgba(255,255,255,.4);border-radius:4px;background:#fff;color:#173b60;font-size:10px;font-weight:900;white-space:nowrap}
         .promo-invite .promo-action{background:#ffdb7b;color:#382100}
         .promo-challenges .promo-action{background:#8ff5c4;color:#043019}
         .promo-tournaments .promo-action{background:#ffd0d5;color:#4b0810}
@@ -1738,8 +1705,7 @@ function ProfilePageContent() {
           font-weight:bold;
           overflow:hidden;
         }
-        .pf-avatar img.pf-avatar-bg{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; filter:blur(12px) brightness(.6); transform:scale(1.2); }
-        .pf-avatar img.pf-avatar-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:center; }
+        .pf-avatar img.pf-avatar-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center; }
         .pf-identity{ flex:1; min-width:0; align-self:stretch; display:flex; flex-direction:column; justify-content:space-between; }
         .pf-name-row{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
         .pf-name{
@@ -1921,9 +1887,7 @@ function ProfilePageContent() {
           font-weight:bold; font-size:23px; color:#f2c14e;
         }
         .pf-friend-image.has-image{ background:#000; }
-        .pf-friend-image img{ width:70%; height:70%; object-fit:contain; filter:brightness(1.12) contrast(1.1); }
-        .pf-friend-image img.landscape{ width:78%; height:60%; }
-        .pf-friend-image img.portrait{ width:60%; height:78%; }
+        .pf-friend-image img{ width:100%; height:100%; object-fit:cover; }
         .pf-friend > span{ display:block; overflow-wrap:anywhere; }
         .pf-friend-avatar.favorite-xbox{ background:#2bd96b; box-shadow:0 0 12px rgba(0,255,100,.5); }
         .pf-friend-avatar.favorite-playstation{ background:#2f91ff; box-shadow:0 0 12px rgba(0,120,255,.5); }
@@ -2072,18 +2036,16 @@ function ProfilePageContent() {
                 const promo = NEW_PROMOS[NEW_PROMO_KINDS[promoIndex - 6]];
                 return (
                   <Link className={`promo-banner promo-${promo.category}`} href={promo.href}>
-                    <span className="promo-icon"><Image src="/logo-emblem.png" alt="" width={40} height={40} /></span>
                     <span className="promo-copy">
-                      <span className="promo-eyebrow">{promo.tag}</span>
+                      <span className="promo-eyebrow">{promo.category === "games" ? "Explore the ladders" : promo.tag}</span>
                       <span className="promo-title">{promo.bannerTitle}</span>
                       <span className="promo-sub">{promo.bannerText}</span>
                     </span>
-                    <span className="promo-action">GO &#8594;</span>
+                    <span className="promo-action">VIEW &#8594;</span>
                   </Link>
                 );
               })() : promoIndex === 1 ? (
                 <Link className="promo-banner promo-invite" href="/profile/awards#invite-rewards">
-                  <span className="promo-icon"><Image src="/logo-emblem.png" alt="" width={40} height={40} /></span>
                   <span className="promo-copy">
                     <span className="promo-eyebrow">GameBattles rewards</span>
                     <span className="promo-title">INVITE FRIENDS</span>
@@ -2093,12 +2055,6 @@ function ProfilePageContent() {
                 </Link>
               ) : promoIndex === 2 ? (
                 <Link className="promo-banner promo-challenges" href="/challenges">
-                  <span className="promo-icon">
-                    <svg viewBox="0 0 64 64" aria-hidden="true">
-                      <path d="M32 6 38.6 19.4 53.4 21.5 42.7 31.9 45.2 46.6 32 39.7 18.8 46.6 21.3 31.9 10.6 21.5 25.4 19.4Z" />
-                      <path d="M18 52h28v4H18z" opacity=".75" />
-                    </svg>
-                  </span>
                   <span className="promo-copy">
                     <span className="promo-eyebrow">Fresh every week</span>
                     <span className="promo-title">WEEKLY CHALLENGES</span>
@@ -2108,30 +2064,15 @@ function ProfilePageContent() {
                 </Link>
               ) : promoIndex === 3 ? (
                 <Link className="promo-banner promo-tournaments" href="/tournaments">
-                  <span className="promo-icon">
-                    <svg viewBox="0 0 64 64" aria-hidden="true">
-                      <path d="M20 10h24v6c0 12-5 19-12 21-7-2-12-9-12-21Z" />
-                      <path d="M20 13h-8c0 9 4 14 10 16-1.4-2.6-2.4-5.8-2.9-9.4A47 47 0 0 1 20 13Zm24 0h8c0 9-4 14-10 16 1.4-2.6 2.4-5.8 2.9-9.4A47 47 0 0 0 44 13Z" opacity=".8" />
-                      <rect x="29" y="37" width="6" height="7" />
-                      <path d="M23 48h18v6H23z" />
-                    </svg>
-                  </span>
                   <span className="promo-copy">
                     <span className="promo-eyebrow">Prove yourself</span>
-                    <span className="promo-title">JOIN A TOURNAMENT</span>
-                    <span className="promo-sub">Win the bracket. Become a champion.</span>
+                    <span className="promo-title">THE BRACKET AWAITS</span>
+                    <span className="promo-sub">Explore upcoming tournaments.</span>
                   </span>
-                  <span className="promo-action">PLAY &#8594;</span>
+                  <span className="promo-action">VIEW &#8594;</span>
                 </Link>
               ) : promoIndex === 4 ? (
                 <Link className="promo-banner promo-ambassadors" href="/ambassadors">
-                  <span className="promo-icon">
-                    <svg viewBox="0 0 64 64" aria-hidden="true">
-                      <path d="M10 24 21 32 32 17 43 32 54 24 50 46H14Z" />
-                      <rect x="14" y="49" width="36" height="5" rx="2" opacity=".85" />
-                      <circle cx="10" cy="20" r="3.4" /><circle cx="32" cy="13" r="3.8" /><circle cx="54" cy="20" r="3.4" />
-                    </svg>
-                  </span>
                   <span className="promo-copy">
                     <span className="promo-eyebrow">Creator program</span>
                     <span className="promo-title">GB AMBASSADORS</span>
@@ -2141,12 +2082,6 @@ function ProfilePageContent() {
                 </Link>
               ) : promoIndex === 5 ? (
                 <Link className="promo-banner promo-building" href="/ranks">
-                  <span className="promo-icon">
-                    <svg viewBox="0 0 64 64" aria-hidden="true">
-                      <circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" strokeWidth="5" opacity=".55" />
-                      <path d="M22 33 29 40 43 25" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </span>
                   <span className="promo-copy">
                     <span className="promo-eyebrow">Always improving</span>
                     <span className="promo-title">BUILT IN THE OPEN</span>
@@ -2156,11 +2091,6 @@ function ProfilePageContent() {
                 </Link>
               ) : (
                 <a className="promo-banner promo-discord" href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
-                  <span className="promo-icon">
-                    <svg viewBox="0 0 64 64" aria-hidden="true">
-                      <path d="M50.6 14.7a48 48 0 0 0-11.8-3.6l-1.5 3.1a44 44 0 0 0-10.6 0l-1.5-3.1a48 48 0 0 0-11.8 3.6C6 25.8 4 36.6 5 47.2a48 48 0 0 0 14.5 7.3l3.1-5.1a31 31 0 0 1-4.9-2.4l1.2-.9c9.4 4.4 19.7 4.4 29 0l1.2.9a31 31 0 0 1-4.9 2.4l3.1 5.1A48 48 0 0 0 57 47.2c1.2-12.3-2-23-6.4-32.5ZM23.8 39.4c-2.8 0-5.1-2.5-5.1-5.5s2.3-5.5 5.1-5.5 5.1 2.5 5.1 5.5-2.3 5.5-5.1 5.5Zm16.4 0c-2.8 0-5.1-2.5-5.1-5.5s2.3-5.5 5.1-5.5 5.1 2.5 5.1 5.5-2.3 5.5-5.1 5.5Z" />
-                    </svg>
-                  </span>
                   <span className="promo-copy">
                     <span className="promo-eyebrow">GameBattles community</span>
                     <span className="promo-title">JOIN OUR DISCORD</span>
@@ -2197,8 +2127,6 @@ function ProfilePageContent() {
                 <div className={`pf-avatar${ambassador?.userId === viewedUserId ? " pf-avatar-amb" : ""}`}>
                   {logoUrl || avatarUrl ? (
                     <>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img loading="lazy" decoding="async" className="pf-avatar-bg" src={logoUrl || avatarUrl} alt="" aria-hidden="true" />
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img loading="lazy" decoding="async" className="pf-avatar-img" src={logoUrl || avatarUrl} alt={playerName} />
                     </>
@@ -2500,11 +2428,7 @@ function ProfilePageContent() {
                           <div className={`pf-friend-image${friend.avatar_url ? " has-image" : ""}`}>
                           {friend.avatar_url ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img loading="lazy" decoding="async" src={friend.avatar_url} alt="" onLoad={(event) => {
-                              const image = event.currentTarget;
-                              image.classList.toggle("landscape", image.naturalWidth > image.naturalHeight * 1.15);
-                              image.classList.toggle("portrait", image.naturalHeight > image.naturalWidth * 1.15);
-                            }} />
+                            <img loading="lazy" decoding="async" src={friend.avatar_url} alt="" />
                           ) : (
                             friend.username.slice(0, 2).toUpperCase()
                           )}
