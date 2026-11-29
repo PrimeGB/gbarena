@@ -105,7 +105,7 @@ export default function GetCreditsBox() {
         </>
       )}
 
-      <dialog ref={dialogRef} className="gc-dialog" aria-labelledby="gc-dialog-title" onClose={closeDialog}>
+      {sent && <dialog ref={dialogRef} className="gc-dialog" aria-labelledby="gc-dialog-title" onClose={closeDialog}>
         <div className="gc-dialog-header">GameBattles Notification</div>
         <div className="gc-dialog-body">
           <div className="gc-dialog-icon" aria-hidden="true">✓</div>
@@ -120,7 +120,7 @@ export default function GetCreditsBox() {
           </p>
           <button ref={okRef} type="button" className="gc-dialog-ok" onClick={() => dialogRef.current?.close()}>OK</button>
         </div>
-      </dialog>
+      </dialog>}
     </div>
   );
 }
