@@ -6,7 +6,7 @@ import ts from "typescript";
 function load(path, modules = {}) {
   const exports = {};
   const code = ts.transpileModule(readFileSync(path, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   new Function("require", "exports", code)((name) => {
     if (!(name in modules)) throw new Error(`Unexpected import ${name}`);
@@ -122,5 +122,56 @@ test("Vercel relays to the fixed Worker endpoint without forwarding browser cook
     globalThis.fetch = previousFetch;
     if (previousEnv === undefined) delete process.env.VERCEL_ENV;
     else process.env.VERCEL_ENV = previousEnv;
+  }
+});
+
+test("orb particles move in space, reduced motion stops the loop, and unmount cleans up", () => {
+  const names = ["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver"];
+  const originals = Object.fromEntries(names.map((name) => [name, globalThis[name]]));
+  const callbacks = new Map();
+  const effects = [];
+  const pixels = [];
+  let nextFrame = 0;
+  let listener;
+  let disconnected = false;
+  const media = { matches: false, addEventListener: (_, cb) => { listener = cb; }, removeEventListener: () => {} };
+  const context = new Proxy({
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    fillRect: (x, y, width) => { if (width < 10) pixels.push([x, y]); },
+  }, { get: (target, key) => key in target ? target[key] : () => {} });
+  const element = { getContext: () => context, getBoundingClientRect: () => ({ width: 600, height: 500 }) };
+  let ref = 0;
+  try {
+    globalThis.window = { matchMedia: () => media, devicePixelRatio: 1 };
+    globalThis.document = { hidden: false };
+    globalThis.requestAnimationFrame = (cb) => { callbacks.set(++nextFrame, cb); return nextFrame; };
+    globalThis.cancelAnimationFrame = (id) => callbacks.delete(id);
+    globalThis.ResizeObserver = class {
+      constructor(cb) { this.cb = cb; }
+      observe() { this.cb(); }
+      disconnect() { disconnected = true; }
+    };
+    const orb = load("app/staff/gb-ai/AiOrb.tsx", {
+      react: { useRef: (value) => ({ current: ref++ === 0 ? element : value }), useEffect: (cb) => effects.push(cb) },
+      "react/jsx-runtime": { jsx: () => null, jsxs: () => null },
+    });
+    orb.default({ thinking: false });
+    const cleanup = effects.map((cb) => cb()).filter(Boolean);
+    const before = pixels.slice(0, 10);
+    pixels.length = 0;
+    const [id, tick] = callbacks.entries().next().value;
+    callbacks.delete(id);
+    tick(performance.now() + 100);
+    assert.notDeepEqual(pixels.slice(0, 10), before);
+    media.matches = true;
+    listener();
+    assert.equal(callbacks.size, 0);
+    cleanup.forEach((cb) => cb());
+    assert.equal(disconnected, true);
+  } finally {
+    for (const name of names) {
+      if (originals[name] === undefined) delete globalThis[name];
+      else globalThis[name] = originals[name];
+    }
   }
 });

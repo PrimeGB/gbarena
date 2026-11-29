@@ -207,7 +207,14 @@ appear offline even while slash commands work.
 
 Founders with staff-portal access can open `/staff/gb-ai` from their staff
 dashboard. The original orb-centered workspace connects to the existing
-Cloudflare Workers AI model. `/api/staff/gb-ai` validates the Supabase bearer
+Cloudflare Workers AI model. It fits directly below the red navigation bar:
+the page does not scroll, while chat history scrolls inside its own column.
+On mobile, AI Core and Chat tabs switch between the two views above the existing
+mobile navigation. The original particle sphere rotates continuously, pauses
+in hidden tabs and honors reduced-motion preferences. Discord opens the
+community server or prepares a discussion prompt; it does not read/send Discord
+messages. Site info offers overview, competition and work-queue snapshots.
+`/api/staff/gb-ai` validates the Supabase bearer
 session, current Founder role and portal access on every request. On Vercel,
 this route forwards only the bearer header and bounded request body to the
 fixed `gbarena` Worker endpoint; deploy the Worker route before the main site.

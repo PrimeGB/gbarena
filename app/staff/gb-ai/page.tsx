@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@/lib/useUser";
 import { isRecord, parseGbAiContext, type GbAiContext, type GbAiMessage } from "@/lib/gbAi";
+import AiOrb from "./AiOrb";
 import "./gb-ai.css";
 
 const shortcuts = [
@@ -45,6 +46,9 @@ function GbAiWorkspace({ identity }: { identity: string }) {
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [workspace, setWorkspace] = useState<"conversation" | "discord" | "site">("conversation");
+  const [siteView, setSiteView] = useState<"overview" | "competition" | "queues">("overview");
+  const [mobileView, setMobileView] = useState<"core" | "chat">("core");
   const end = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController | null>(null);
   const allowed = access?.identity === identity && access.allowed;
@@ -122,67 +126,51 @@ function GbAiWorkspace({ identity }: { identity: string }) {
   }
 
   const state = busy ? "Thinking" : checking ? "Connecting" : connected ? "Ready to talk" : "Connection unavailable";
+  const metrics = siteView === "competition"
+    ? [["Matches", "matches"], ["Match posts", "open_match_posts"], ["Tournaments", "active_tournaments"]]
+    : siteView === "queues"
+      ? [["Disputes", "open_match_disputes"], ["Staff cases", "open_staff_cases"], ["Feedback", "pending_feedback"], ["Site requests", "pending_site_requests"]]
+      : [["Accounts", "accounts"], ["Teams", "teams"], ["Matches", "matches"]];
   return (
     <main className="gai-page">
       <div className="gai-shell">
-        <header className="gai-header">
-          <div><p className="gai-eyebrow">GAMEBATTLES / FOUNDER WORKSPACE</p><h1>GB-AI <span>Command Center</span></h1></div>
-          <div className="gai-header-actions"><span className="gai-private">Founder only</span><Link href="/staff/dashboard">Back to staff area</Link></div>
-        </header>
-        <div className="gai-grid">
+        <div className="gai-grid" data-mobile-view={mobileView}>
           <aside className="gai-sidebar" aria-label="Workspace tools">
-            <p className="gai-eyebrow">YOUR WORKSPACE</p>
-            <div className="gai-active">AI Core <span>Conversation</span></div>
-            <button disabled={busy || messages.length === 0} onClick={() => { setMessages([]); setError(""); setDraft(""); }}>New conversation <span>Start fresh</span></button>
-            <div className="gai-shortcuts"><p className="gai-eyebrow">START HERE</p>{shortcuts.map(([title, prompt]) => <button key={title} disabled={busy} onClick={() => setDraft(prompt)}>{title}</button>)}</div>
-            <div className="gai-sidebar-note"><span className="gai-indicator" />Cloudflare Workers AI<p>One place to think, plan and talk about GameBattles.</p></div>
+            <div className="gai-sidebar-brand"><h1>GB-AI</h1><span>Founder workspace</span></div>
+            <nav className="gai-workspace-nav">
+              <button className={workspace === "conversation" ? "gai-active" : ""} aria-pressed={workspace === "conversation"} onClick={() => { setWorkspace("conversation"); setMobileView("chat"); }}><span aria-hidden="true">&#9671;</span>Conversation</button>
+              {shortcuts.map(([title, prompt], index) => <button key={title} disabled={busy} onClick={() => { setDraft(prompt); setWorkspace("conversation"); setMobileView("chat"); }}><span aria-hidden="true">{["\u25ce", "\u2197", "\u270e"][index]}</span>{title}</button>)}
+              <button className={workspace === "discord" ? "gai-active" : ""} aria-pressed={workspace === "discord"} onClick={() => { setWorkspace("discord"); setMobileView("core"); }}><span aria-hidden="true">&#9839;</span>Discord</button>
+              <button className={workspace === "site" ? "gai-active" : ""} aria-pressed={workspace === "site"} onClick={() => { setWorkspace("site"); setMobileView("core"); }}><span aria-hidden="true">&#9638;</span>Site info</button>
+            </nav>
+            <button className="gai-new-chat" disabled={busy || messages.length === 0} onClick={() => { setMessages([]); setError(""); setDraft(""); setWorkspace("conversation"); }}>+ New conversation</button>
+            <div className="gai-sidebar-bottom"><span><span className="gai-indicator" />Cloudflare AI</span><Link href="/staff/dashboard">&larr; Staff area</Link></div>
+            <div className="gai-mobile-switch"><button aria-pressed={mobileView === "core"} onClick={() => setMobileView("core")}>AI Core</button><button aria-pressed={mobileView === "chat"} onClick={() => setMobileView("chat")}>Chat</button></div>
           </aside>
           <section className="gai-core" aria-label="GB-AI core">
-            <div className="gai-core-status"><span className={`gai-indicator ${connected ? "" : "gai-offline"}`} />{state}<span>PRIVATE CHANNEL</span></div>
-            <div className={`gai-orb-scene ${busy ? "gai-thinking" : ""}`} aria-hidden="true">
-              <div className="gai-stars" />
-              <div className="gai-orbit gai-orbit-one" /><div className="gai-orbit gai-orbit-two" />
-              <svg className="gai-orb" viewBox="0 0 400 400" focusable="false">
-                <defs>
-                  <radialGradient id="gai-sphere"><stop offset="0" stopColor="#123f5d" /><stop offset=".74" stopColor="#061c31" /><stop offset=".96" stopColor="#1a9ed2" stopOpacity=".6" /><stop offset="1" stopColor="#8ff5ff" stopOpacity=".9" /></radialGradient>
-                  <radialGradient id="gai-light"><stop stopColor="#74faff" stopOpacity=".5" /><stop offset="1" stopColor="#1d799e" stopOpacity="0" /></radialGradient>
-                </defs>
-                <circle cx="200" cy="200" r="157" fill="url(#gai-sphere)" />
-                <g fill="none" stroke="#3dbedb" strokeWidth=".7" opacity=".45">
-                  {[30, 65, 105, 140].map((radius) => <ellipse key={radius} cx="200" cy="200" rx={radius} ry="157" />)}
-                  {[-100, -60, 0, 60, 100].map((offset) => <ellipse key={offset} cx="200" cy={200 + offset} rx={Math.sqrt(157 ** 2 - offset ** 2)} ry="23" />)}
-                  <ellipse cx="200" cy="200" rx="157" ry="62" transform="rotate(-35 200 200)" /><ellipse cx="200" cy="200" rx="157" ry="62" transform="rotate(35 200 200)" />
-                </g>
-                <circle cx="160" cy="98" r="62" fill="url(#gai-light)" />
-                <g fill="#b0fbff"><circle cx="99" cy="82" r="3" /><circle cx="323" cy="106" r="3" /><circle cx="58" cy="249" r="3" /><circle cx="277" cy="320" r="3" /></g>
-              </svg>
-              <div className="gai-orb-label"><strong>GB-AI</strong><span>GAMEBATTLES INTELLIGENCE</span></div>
-              <div className="gai-platform" />
-            </div>
-            <div className="gai-core-caption"><p className="gai-eyebrow">YOUR SITE. YOUR DIRECTION.</p><h2>Let&apos;s build what&apos;s next.</h2><p>Ask a question. Work through an idea.<br />Keep GameBattles moving forward.</p></div>
-            <section className="gai-snapshot" aria-label="Live site snapshot">
-              <div><h3>Site snapshot</h3><span>{context ? "Loaded from GameBattles" : "Awaiting connection"}</span></div>
-              <dl>{[["Accounts", "accounts"], ["Teams", "teams"], ["Open disputes", "open_match_disputes"], ["Site requests", "pending_site_requests"]].map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{context ? context[key].toLocaleString() : "--"}</dd></div>)}</dl>
-            </section>
+            <div className="gai-core-status"><span><span className={`gai-indicator ${connected ? "" : "gai-offline"}`} />{state}</span><span>PRIVATE / FOUNDER</span></div>
+            <AiOrb thinking={busy} />
+            {workspace === "discord" ? <section className="gai-context-panel" aria-label="Discord workspace"><h2>Discord</h2><div className="gai-discord-links"><a href="https://discord.com/channels/1508229536058183791" target="_blank" rel="noopener noreferrer">Open GameBattles Community &rarr;</a><button onClick={() => { setDraft("Help me plan the next steps for the GameBattles Discord community. Only describe capabilities that are actually connected."); setMobileView("chat"); }}>Discuss Discord with GB-AI</button></div><p>Use /gb ping in Discord to check the bot. This chat does not read or send Discord messages.</p></section>
+              : workspace === "site" ? <section className="gai-context-panel" aria-label="Site information"><div className="gai-context-tabs">{(["overview", "competition", "queues"] as const).map((tab) => <button key={tab} aria-pressed={siteView === tab} onClick={() => setSiteView(tab)}>{tab === "queues" ? "Work queues" : tab}</button>)}</div><dl>{metrics.map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{context ? context[key].toLocaleString() : "--"}</dd></div>)}</dl></section>
+                : <div className="gai-core-bottom"><span>AI CORE / {busy ? "PROCESSING" : "STANDBY"}</span><span>Conversation &amp; site context</span></div>}
           </section>
           <section className="gai-chat" aria-label="Private conversation">
-            <header><div><p className="gai-eyebrow">DIRECT LINE</p><h2>Talk to GB-AI</h2></div><span className="gai-private">Private</span></header>
+            <header><h2>Conversation</h2><span className="gai-private">GB-AI</span></header>
             <div className="gai-transcript" role="log" aria-label="Conversation history" aria-live="polite" aria-relevant="additions">
-              {messages.length === 0 && <div className="gai-welcome"><span className="gai-mini-orb" /><h3>Welcome to your AI workspace.</h3><p>I can help you think through GameBattles, understand the site snapshot and draft your next move.</p><p>What would you like to work on?</p></div>}
+              {messages.length === 0 && <div className="gai-welcome"><span className="gai-mini-orb" /><h3>What are we working on?</h3></div>}
               {messages.map((message, index) => <article className={`gai-message gai-message-${message.role}`} key={index}><h3>{message.role === "user" ? "You" : "GB-AI"}</h3><p>{message.content}</p></article>)}
               {busy && <p className="gai-working" role="status">GB-AI is thinking<span>...</span></p>}
               <div ref={end} />
             </div>
             <form onSubmit={send} className="gai-composer">
               {error && <p className="gai-error" role="alert">{error}</p>}
-              <label htmlFor="gai-message">Your message</label>
+              <label className="gai-sr-only" htmlFor="gai-message">Your message</label>
               <textarea id="gai-message" placeholder="Talk to GB-AI..." value={draft} maxLength={2000} disabled={busy} onChange={(event) => setDraft(event.target.value)} rows={3} />
               <div><span>{draft.length}/2,000</span><button type="submit" disabled={busy || !draft.trim()}>{busy ? "Thinking..." : "Send message"} <span aria-hidden="true">&rarr;</span></button></div>
-              <p>Don&apos;t share passwords or tokens. This conversation lasts while the page is open.</p>
+              <p>Private session &middot; No execution tools</p>
             </form>
           </section>
         </div>
-        <footer className="gai-footer"><span><span className="gai-indicator" />Conversation &amp; read-only site context</span><p>Execution tools are not connected. Site changes, moderation, rewards, deployments and spending cannot be performed here yet.</p></footer>
       </div>
     </main>
   );
