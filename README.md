@@ -157,6 +157,23 @@ Additional titles may be added based on community demand.
 
 ### Hosting
 - Vercel
+- Cloudflare Workers (OpenNext)
+
+For Cloudflare Workers Builds, set the build command to
+`npm ci && npm run build:cloudflare` and the deploy command to
+`npx wrangler deploy`. This installs the project dependencies before running
+the OpenNext adapter and lets Wrangler publish the generated Worker. The local
+`npm run preview` and `npm run deploy` scripts build the Worker before serving
+or deploying it.
+
+Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and
+`NEXT_PUBLIC_VAPID_PUBLIC_KEY` as Cloudflare build variables so Next.js can
+embed public configuration at build time. Add the values needed at runtime
+under the Worker’s Variables & Secrets: those same public values, plus
+`SUPABASE_SERVICE_ROLE_KEY`, `PAYPAL_ENV`, `PAYPAL_CLIENT_ID`,
+`PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, `RESEND_API_KEY`, `EMAIL_FROM`,
+and `EMAIL_WEBHOOK_SECRET`. Keep secret values in Cloudflare, never in source
+control.
 
 ### Friendly tournament requests
 Signed-in players can request a friendly event at `/tournaments/request`.

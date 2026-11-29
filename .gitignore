@@ -16,6 +16,8 @@
 # next.js
 /.next/
 /.next-build/
+/.open-next/
+/.wrangler/
 /out/
 
 # production
