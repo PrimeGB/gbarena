@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import {
   categoriesForPlatform,
   gamesForCategory,
@@ -10,8 +11,13 @@ export default function AllLaddersPage() {
     <main className="page">
       <section className="catalog">
         <Link className="back" href="/home">← Home</Link>
-        <p className="eyebrow">GameBattles competition</p>
-        <h1>Browse all ladders</h1>
+        <div className="catalog-heading">
+          <Image className="catalog-emblem" src="/logo-emblem.png" alt="" width={64} height={64} />
+          <div>
+            <p className="eyebrow">GameBattles competition</p>
+            <h1>Browse all ladders</h1>
+          </div>
+        </div>
         <p className="intro">
           Choose a platform and game to see its dedicated ladders, rankings,
           teams, and rules.
@@ -57,7 +63,10 @@ export default function AllLaddersPage() {
         .catalog{max-width:1120px;margin:0 auto}
         .back{color:#9eb9d2;font-size:13px;text-decoration:none}
         .back:hover,.platform-head a:hover,.game-links a:hover{color:#fff}
-        .eyebrow{margin:30px 0 7px;color:#82b8e4;font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase}
+        .catalog-heading{display:flex;align-items:center;gap:16px;margin-top:30px}
+        .catalog-heading>div{min-width:0}
+        .catalog-emblem{width:64px;height:64px;object-fit:contain;flex:none}
+        .eyebrow{margin:0 0 7px;color:#82b8e4;font-size:11px;font-weight:650;letter-spacing:.1em;text-transform:uppercase}
         h1{margin:0;color:#f3f6fa;font-size:clamp(30px,5vw,42px);letter-spacing:-.04em}
         .intro{margin:10px 0 30px;color:#aab9c9;font-size:14px;line-height:1.6}
         .platform-list{display:grid;gap:18px}
@@ -71,7 +80,7 @@ export default function AllLaddersPage() {
         .game-links{display:flex;flex-wrap:wrap;gap:7px}
         .game-links a{padding:6px 9px;border:1px solid #2a4964;border-radius:6px;color:#a9c9e8;font-size:11px;text-decoration:none}
         .game-links a:hover{border-color:#438dca}
-        @media(max-width:600px){.page{padding:28px 12px}.platform{padding:16px}.platform-head h2{font-size:18px}}
+        @media(max-width:600px){.page{padding:28px 12px}.catalog-heading{gap:12px}.catalog-emblem{width:46px;height:46px}.platform{padding:16px}.platform-head h2{font-size:18px}}
       `}</style>
     </main>
   );

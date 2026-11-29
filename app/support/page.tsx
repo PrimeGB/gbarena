@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 
 export const metadata = { title: "Support / Contact - GameBattles" };
 
@@ -63,6 +64,8 @@ export default function SupportPage() {
           padding:0 24px;
         }
 
+        .support-brand{display:flex;align-items:center;gap:14px;min-width:0;}
+        .support-emblem{width:58px;height:58px;object-fit:contain;flex:none;}
         .logo-main{
           color:#fff;
           font-size:34px;
@@ -227,15 +230,21 @@ export default function SupportPage() {
             padding:18px;
             text-align:center;
           }
+          .support-brand{justify-content:center;gap:10px;}
+          .support-emblem{width:44px;height:44px;}
+          .logo-main{font-size:24px;}
         }
       `}</style>
 
       <main className="page-bg">
         <div className="wrapper">
           <header className="header">
-            <div>
-              <div className="logo-main">GameBattles</div>
-              <div className="logo-sub">Support / Contact</div>
+            <div className="support-brand">
+              <Image className="support-emblem" src="/logo-emblem.png" alt="" width={58} height={58} />
+              <div>
+                <div className="logo-main">GameBattles</div>
+                <div className="logo-sub">Support / Contact</div>
+              </div>
             </div>
 
             <div className="header-badge">Support / Contact</div>

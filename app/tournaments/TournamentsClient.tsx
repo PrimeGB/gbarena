@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
@@ -288,6 +289,9 @@ function TournamentListing({
         .t-hero{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,.55fr);align-items:end;gap:32px;min-height:250px;padding:clamp(28px,4vw,48px);background:linear-gradient(115deg,#112b40 0%,#0b1928 58%,#09131d 100%);border:1px solid #2a4962;border-top:3px solid #a7252c;}
         .t-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 60%,rgba(105,154,188,.05) 60%,transparent 85%);pointer-events:none;}
         .t-hero-text,.t-hero-aside{position:relative;z-index:1;min-width:0;}
+        .t-heading{display:flex;align-items:center;gap:18px;}
+        .t-heading>div{min-width:0;}
+        .t-emblem{width:76px;height:76px;object-fit:contain;flex:none;}
         .t-kicker{display:flex;align-items:center;gap:10px;color:#99b5c9;font-size:10px;font-weight:900;letter-spacing:.15em;text-transform:uppercase;}
         .t-kicker::before{content:"";width:28px;height:2px;background:#a7252c;}
         .t-hero h1{margin:14px 0 0;font-size:clamp(34px,4.5vw,52px);font-weight:900;color:#edf4f9;text-transform:uppercase;letter-spacing:-.025em;line-height:1.05;}
@@ -423,7 +427,9 @@ function TournamentListing({
           .t-page{padding:14px 12px 36px;}
           .t-support-grid{grid-template-columns:minmax(0,1fr);}
           .t-hero{padding:28px 22px;}
-          .t-hero h1{font-size:38px;}
+          .t-heading{gap:12px;}
+          .t-emblem{width:42px;height:42px;}
+          .t-hero h1{font-size:clamp(25px,7vw,32px);}
           .t-empty{padding:38px 18px;}
           .t-request-box{flex-direction:column;align-items:stretch;gap:12px;padding:14px;}
           .t-request-box h2{font-size:12px;}
@@ -439,8 +445,13 @@ function TournamentListing({
       <div className="t-page">
         <section className="t-hero">
           <div className="t-hero-text">
-            <div className="t-kicker">GameBattles competition</div>
-            <h1>{scope ? `${gameLabel} Tournaments` : "Tournaments"}</h1>
+            <div className="t-heading">
+              <Image className="t-emblem" src="/logo-emblem.png" alt="" width={76} height={76} />
+              <div>
+                <div className="t-kicker">GameBattles competition</div>
+                <h1>{scope ? `${gameLabel} Tournaments` : "Tournaments"}</h1>
+              </div>
+            </div>
             <p>
               {scope
                 ? `Your home for ${gameLabel} tournament competition. Find event details, rules and registration here when tournaments are posted.`

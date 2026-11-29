@@ -30,6 +30,8 @@ test("the red quick links appear once away from the homepage", () => {
     if (!shown) assert.equal(markup, "");
     else {
       assert.equal((markup.match(/aria-label="Quick links"/g) || []).length, 1);
+      assert.match(markup, /aria-label="GameBattles home"/);
+      assert.match(markup, /logo-emblem\.png/);
       assert.match(markup, /href="\/home">Home/);
       assert.match(markup, /href="\/profile">Profile/);
       assert.match(markup, /href="\/forums">Forums/);

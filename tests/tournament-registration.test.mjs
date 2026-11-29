@@ -56,6 +56,7 @@ test("team and player tournaments remain closed until manually opened with a fut
 test("the tournament hub announces the email without inventing events", () => {
   const emptyMarkup = renderToStaticMarkup(React.createElement(Component));
   assert.match(emptyMarkup, /A site-wide email will let everyone know when our next tournament is posted/);
+  assert.match(emptyMarkup, /logo-emblem\.png/);
   assert.doesNotMatch(emptyMarkup, /Free Community Cups|Solo tournaments|More ways to compete in Battlefield 6/);
 
   const eventMarkup = render(false, null, "team");

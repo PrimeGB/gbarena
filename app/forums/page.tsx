@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 
 import { useMemo, useState, useEffect } from "react";
 import { supabase } from "../../lib/supabase";
@@ -231,6 +232,8 @@ export default function ForumsPage() {
           display:flex;align-items:center;justify-content:space-between;gap:16px;
           padding:18px 20px;background:#101c28;border-bottom:1px solid #263b4d;
         }
+        .forum-identity{display:flex;align-items:center;gap:12px;min-width:0;}
+        .forum-emblem{width:48px;height:48px;object-fit:contain;flex:none;}
         .forum-heading h1{color:#f2c14e;font-size:20px;text-transform:uppercase;letter-spacing:.5px;}
         .forum-heading p{margin-top:5px;color:#9aabba;font-size:12px;}
         .new-post-button,.post-button{
@@ -347,6 +350,7 @@ export default function ForumsPage() {
         }
         @media(max-width:430px){
           .forum-heading{flex-direction:column;}
+          .forum-emblem{width:38px;height:38px;}
           .new-post-button{width:100%;}
           .form-grid{grid-template-columns:1fr;}
         }
@@ -354,9 +358,12 @@ export default function ForumsPage() {
       <div className="wrapper">
         <div className="forum-page">
           <div className="forum-heading">
-            <div>
-              <h1>GameBattles Forums</h1>
-              <p>Browse discussions, find teammates, and catch up on the latest posts.</p>
+            <div className="forum-identity">
+              <Image className="forum-emblem" src="/logo-emblem.png" alt="" width={48} height={48} />
+              <div>
+                <h1>GameBattles Forums</h1>
+                <p>Browse discussions, find teammates, and catch up on the latest posts.</p>
+              </div>
             </div>
             {authLoading ? null : user ? <button
               className="new-post-button"
