@@ -27,8 +27,9 @@ async function handle(request: Request) {
     return failure("Sign in to use GB-AI.", 401);
   }
   try {
-    // The main site can stay on Vercel; inference always runs on the existing Worker.
-    if (process.env.VERCEL_ENV) {
+    // The main site can run the Brain directly on Vercel. Set GB_AI_USE_WORKER=1
+    // only when the Cloudflare Worker should handle inference instead.
+    if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1") {
       const response = await fetch(WORKER_ENDPOINT, {
         method: request.method,
         headers: { Authorization: authorization, "Content-Type": "application/json" },
@@ -64,8 +65,14 @@ async function handle(request: Request) {
       return failure("GB-AI is available only to Founders with staff access.", 403);
     }
 
-    const { env } = getCloudflareContext();
-    const envRecord = { ...process.env, ...(env as unknown as Record<string, unknown>) };
+    let env: Record<string, unknown> = process.env;
+    try {
+      const context = getCloudflareContext();
+      env = { ...process.env, ...(context.env as unknown as Record<string, unknown>) };
+    } catch {
+      /* not on Cloudflare (Vercel-native): process.env is the runtime env */
+    }
+    const envRecord = env;
     const model = createModelClient(envRecord);
     const admin = adminClient();
 

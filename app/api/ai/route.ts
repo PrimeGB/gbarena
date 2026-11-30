@@ -116,8 +116,14 @@ export async function POST(request: Request) {
   const identity = await resolveIdentity({ admin, userClient: client, userId: user.id, source: "web" });
   if (!identity.isStaff) return Response.json({ error: "GB-AI is limited to staff." }, { status: 403 });
 
-  const { env, ctx } = getCloudflareContext();
-  const limiter = env.DISCORD_AI_LIMIT;
+  let env: Record<string, unknown> = process.env;
+  try {
+    const context = getCloudflareContext();
+    env = { ...process.env, ...(context.env as unknown as Record<string, unknown>) };
+  } catch {
+    /* Vercel-native: process.env is the runtime env */
+  }
+  const limiter = (env as { DISCORD_AI_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> } }).DISCORD_AI_LIMIT;
   if (limiter) {
     try {
       const { success } = await limiter.limit({ key: `gb-ai-web:${user.id}` });
@@ -185,7 +191,7 @@ export async function POST(request: Request) {
     if (admin) {
       try {
         await saveMessage({ conversationId, role: "assistant", content: reply }, admin);
-        ctx.waitUntil(audit("chat", { conversationId, recalled: reference.length, tools: trace.map((t) => t.name) }));
+        void audit("chat", { conversationId, recalled: reference.length, tools: trace.map((t) => t.name) });
       } catch (error) {
         console.error("GB-AI web persistence failed:", redactSecrets(error instanceof Error ? error.message : "unknown error"));
       }
