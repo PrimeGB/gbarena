@@ -1,8 +1,9 @@
 import { createPublicKey, verify } from "node:crypto";
 
-export const DISCORD_APPLICATION_ID = "1576654331413930226";
-export const DISCORD_GUILD_ID = "1508229536058183791";
-export const DISCORD_PUBLIC_KEY = "cd39d406a28f5ae7ec5872aea6f7a3a8a4af731efc65fc3f7c5288d9b8d99a49";
+export const DISCORD_APPLICATION_ID = process.env.DISCORD_APPLICATION_ID ?? "1576654331413930226";
+export const DISCORD_GUILD_ID = process.env.DISCORD_GUILD_ID ?? "1508229536058183791";
+export const DISCORD_PUBLIC_KEY =
+  process.env.DISCORD_PUBLIC_KEY ?? "cd39d406a28f5ae7ec5872aea6f7a3a8a4af731efc65fc3f7c5288d9b8d99a49";
 export const DISCORD_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
 export const discordCommands = [

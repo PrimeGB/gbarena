@@ -1,0 +1,198 @@
+import { createClient } from "@supabase/supabase-js";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { DISCORD_AI_MODEL } from "@/lib/discord";
+import {
+  createConversation,
+  getConversationContext,
+  logAiActivity,
+  recallKnowledge,
+  saveMessage,
+} from "@/lib/aiMemory";
+import { buildAiSystemPrompt, formatAiReference, formatToolCatalog, AI_AGENT_TOOL_INSTRUCTIONS } from "@/lib/aiPrompt";
+import { runAgent, buildContext, resolveIdentity, createRunController, cancelRun, releaseRun } from "@/lib/aiTools";
+import { redactSecrets } from "@/lib/aiTools/security";
+
+/*
+  GameBattles AI Agent — web endpoint.
+
+  Staff-only (has_staff_permission('staff_access')). Resolves identity from the
+  authoritative account, builds the central tool registry, and runs the agent loop.
+  Every tool invocation is permission-checked, approval-gated, argument-validated,
+  timeout-bounded, sanitized and audited inside the registry. Founder-only and
+  double-confirm actions are enforced server-side. Requires the Cloudflare Workers
+  runtime and env.AI; not compatible with the Vercel (Node) runtime.
+*/
+
+declare global {
+  interface CloudflareEnv {
+    AI?: {
+      run(model: typeof DISCORD_AI_MODEL, inputs: {
+        messages: { role: string; content: string }[];
+        max_tokens: number;
+      }): Promise<{ response?: string }>;
+    };
+    DISCORD_AI_LIMIT?: {
+      limit(options: { key: string }): Promise<{ success: boolean }>;
+    };
+  }
+}
+
+export const dynamic = "force-dynamic";
+
+const MAX_BODY_BYTES = 16384;
+const MAX_MESSAGE_LENGTH = 4000;
+const MAX_RECALL = 6;
+const MAX_CONTEXT = 20;
+
+export async function POST(request: Request) {
+  const origin = request.headers.get("origin");
+  if (!origin || origin !== new URL(request.url).origin) {
+    return Response.json({ error: "Invalid request origin." }, { status: 403 });
+  }
+
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (!request.headers.get("content-length") || contentLength > MAX_BODY_BYTES) {
+    return Response.json({ error: "Request is too large." }, { status: 413 });
+  }
+
+  const raw = await request.text();
+  if (Buffer.byteLength(raw) > MAX_BODY_BYTES) {
+    return Response.json({ error: "Request is too large." }, { status: 413 });
+  }
+
+  let payload: { message?: unknown; conversationId?: unknown; confirmRequestId?: unknown; runId?: unknown; cancelRunId?: unknown };
+  try {
+    payload = JSON.parse(raw) as typeof payload;
+  } catch {
+    return Response.json({ error: "Invalid request." }, { status: 400 });
+  }
+
+  // Cancellation of an in-flight run (separate call).
+  if (typeof payload.cancelRunId === "string" && payload.cancelRunId.length > 0) {
+    const cancelled = cancelRun(payload.cancelRunId.slice(0, 64));
+    return Response.json({ cancelled });
+  }
+
+  const message = typeof payload.message === "string" ? payload.message.trim() : "";
+  if (!message || message.length > MAX_MESSAGE_LENGTH) {
+    return Response.json({ error: `Enter a message between 1 and ${MAX_MESSAGE_LENGTH} characters.` }, { status: 400 });
+  }
+  const requestedConversation =
+    typeof payload.conversationId === "string" && payload.conversationId.length > 0 ? payload.conversationId : null;
+  const confirmRequestId =
+    typeof payload.confirmRequestId === "string" && payload.confirmRequestId.length > 0
+      ? payload.confirmRequestId.slice(0, 64)
+      : null;
+  const runId =
+    typeof payload.runId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(payload.runId)
+      ? payload.runId
+      : crypto.randomUUID();
+
+  const token = (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return Response.json({ error: "Sign in to use GB-AI." }, { status: 401 });
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) {
+    console.error("GB-AI web: Supabase settings are missing.");
+    return Response.json({ error: "GB-AI is unavailable." }, { status: 503 });
+  }
+
+  const client = createClient(url, anonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const admin = serviceKey
+    ? createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+    : null;
+
+  const { data: userData, error: userError } = await client.auth.getUser(token);
+  const user = userData.user;
+  if (userError || !user) return Response.json({ error: "Sign in to use GB-AI." }, { status: 401 });
+
+  const identity = await resolveIdentity({ admin, userClient: client, userId: user.id, source: "web" });
+  if (!identity.isStaff) return Response.json({ error: "GB-AI is limited to staff." }, { status: 403 });
+
+  const { env, ctx } = getCloudflareContext();
+  const limiter = env.DISCORD_AI_LIMIT;
+  if (limiter) {
+    try {
+      const { success } = await limiter.limit({ key: `gb-ai-web:${user.id}` });
+      if (!success) {
+        return Response.json({ error: "Please wait a minute before asking another question." }, { status: 429 });
+      }
+    } catch {
+      console.error("GB-AI web: rate limiter failed.");
+      return Response.json({ error: "Please try again shortly." }, { status: 429 });
+    }
+  }
+
+  const ai = env.AI;
+  if (!ai) {
+    console.error("GB-AI web: AI binding is not configured.");
+    return Response.json({ error: "GB-AI is not configured yet." }, { status: 503 });
+  }
+
+  const audit = (action: string, detail: Record<string, unknown>) => {
+    if (admin) logAiActivity(admin, { actorId: user.id, source: "web", action, detail }).catch(() => {});
+  };
+
+  try {
+    let conversationId = requestedConversation;
+    if (conversationId) {
+      const { data: owned } = await client.from("ai_conversations").select("id").eq("id", conversationId).maybeSingle();
+      if (!owned) return Response.json({ error: "Conversation not found." }, { status: 404 });
+    } else {
+      conversationId = await createConversation({ userId: user.id, source: "web", title: message.slice(0, 80) }, client);
+    }
+
+    const history = await getConversationContext(conversationId, MAX_CONTEXT, client);
+    const reference = await recallKnowledge(message, MAX_RECALL, client);
+    const referenceText = formatAiReference(reference);
+
+    await saveMessage({ conversationId, role: "user", content: message }, client);
+
+    const turns = history
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    const { registry, ctx: toolCtx } = buildContext({
+      identity,
+      admin,
+      env: env as unknown as Record<string, unknown>,
+      runId,
+      confirmedRequestId: confirmRequestId,
+      audit,
+    });
+    const controller = createRunController(runId);
+    toolCtx.signal = controller.signal;
+
+    const system = `${buildAiSystemPrompt(referenceText)}\n\n${AI_AGENT_TOOL_INSTRUCTIONS}\n\n${formatToolCatalog(registry.list())}`;
+
+    const { reply, trace } = await runAgent({
+      messages: [{ role: "system", content: system }, ...turns, { role: "user", content: message }],
+      runModel: (msgs, maxTokens = 500) =>
+        ai.run(DISCORD_AI_MODEL, { messages: msgs, max_tokens: maxTokens }).then((r) => r.response ?? ""),
+      registry,
+      ctx: toolCtx,
+    });
+    releaseRun(runId);
+
+    if (admin) {
+      try {
+        await saveMessage({ conversationId, role: "assistant", content: reply }, admin);
+        ctx.waitUntil(audit("chat", { conversationId, recalled: reference.length, tools: trace.map((t) => t.name) }));
+      } catch (error) {
+        console.error("GB-AI web persistence failed:", redactSecrets(error instanceof Error ? error.message : "unknown error"));
+      }
+    }
+
+    return Response.json({ reply, conversationId, runId });
+  } catch (error) {
+    releaseRun(runId);
+    console.error("GB-AI web failed:", redactSecrets(error instanceof Error ? error.message : "unknown error"));
+    return Response.json({ error: "GB-AI could not complete that. Please try again later." }, { status: 500 });
+  }
+}

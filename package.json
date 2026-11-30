@@ -13,6 +13,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node tests/smoke.mjs",
+    "test:security": "node tests/ai-security.mjs",
     "test:links": "node scripts/check-links.mjs"
   },
   "dependencies": {

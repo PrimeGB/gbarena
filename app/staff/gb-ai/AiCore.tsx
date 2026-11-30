@@ -42,8 +42,8 @@ export default function AiCore({ thinking, motionOverride = false }: { thinking:
         const x = (column / columns - .5) * width * 4;
         const z = 100 + row / rows * 2200;
         const perspective = 500 / (z + 320);
-        const wave = Math.sin(x / width * 4 + time * .3) * Math.cos(z / 540 - time * .2) * height * .23;
-        return [x0 + x * perspective, height * .29 + (height * .46 + wave) * perspective];
+        const wave = Math.sin(x / width * 4 + time * .3) * Math.cos(z / 540 - time * .2) * height * .23 * Math.min(z / 600, 1);
+        return [x0 + x * perspective, height * .29 + (height * .68 + wave) * perspective];
       };
       const trace = (points: number[][], offset: number, color: string, base = true) => {
         const lengths = points.slice(1).map(([x, y], index) => Math.hypot(x - points[index][0], y - points[index][1]));

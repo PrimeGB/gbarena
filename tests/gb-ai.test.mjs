@@ -150,6 +150,7 @@ test("bright multicolor streaks move through the core, hidden tabs pause paintin
   const effects = [];
   const pixels = [];
   const streaks = [];
+  const lineStarts = [];
   let nextFrame = 0;
   let listener;
   let disconnected = false;
@@ -158,6 +159,7 @@ test("bright multicolor streaks move through the core, hidden tabs pause paintin
     createRadialGradient: () => ({ addColorStop: () => {} }),
     createLinearGradient: () => ({ stops: [], addColorStop(offset, color) { this.stops.push([offset, color]); } }),
     fillRect: (x, y, width) => { if (width < 10) pixels.push([x, y]); },
+    moveTo: (x, y) => lineStarts.push([x, y]),
     stroke: () => { if (context.strokeStyle?.stops) streaks.push({ stops: context.strokeStyle.stops, width: context.lineWidth }); },
   }, { get: (target, key) => key in target ? target[key] : () => {} });
   const element = { getContext: () => context, getBoundingClientRect: () => ({ width: 600, height: 500 }) };
@@ -178,6 +180,7 @@ test("bright multicolor streaks move through the core, hidden tabs pause paintin
     });
     core.default({ thinking: false });
     const cleanup = effects.map((cb) => cb()).filter(Boolean);
+    assert.ok(lineStarts[0][1] >= 500, "the foreground mesh must extend beyond the viewport, leaving no gap underneath");
     assert.ok(streaks.filter((streak) => streak.width >= 2).length > 10, "the core must paint visible trails, not only dots");
     assert.ok(new Set(streaks.map((streak) => streak.stops.at(-1)[1])).size >= 3, "multiple RGB colors must be present at once");
     const before = pixels.slice(0, 10);
