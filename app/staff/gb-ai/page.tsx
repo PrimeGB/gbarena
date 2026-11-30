@@ -206,7 +206,12 @@ function GbAiWorkspace({ identity }: { identity: string }) {
             <form onSubmit={send} className="gai-composer">
               {error && <p className="gai-error" role="alert">{error}</p>}
               <label className="gai-sr-only" htmlFor="gai-message">Your message</label>
-              <textarea id="gai-message" placeholder="Talk to GB-AI..." value={draft} maxLength={2000} disabled={busy} onChange={(event) => setDraft(event.target.value)} rows={3} />
+              <textarea id="gai-message" placeholder="Talk to GB-AI..." value={draft} maxLength={2000} disabled={busy} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }} rows={3} />
               <div><span>{draft.length}/2,000</span><button type="submit" disabled={busy || !draft.trim()}>{busy ? "Thinking..." : "Send message"} <span aria-hidden="true">&rarr;</span></button></div>
               <p>Private session &middot; No execution tools</p>
             </form>

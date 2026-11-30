@@ -18,6 +18,58 @@ const helpers = load("lib/gbAi.ts");
 const { parseGbAiSchedule } = load("lib/gbAiSchedule.ts");
 const snapshot = Object.fromEntries(helpers.GB_AI_CONTEXT_FIELDS.map((field) => [field, 3]));
 
+test("chat sends on Enter but preserves Shift+Enter and IME composition", () => {
+  const states = [
+    { identity: "founder", allowed: true, error: "" }, null, [], "hello", false, "", false, false,
+    "conversation", "overview", "core", false, false, "",
+  ];
+  let stateIndex = 0;
+  const jsx = (type, props) => ({ type, props });
+  const page = load("app/staff/gb-ai/page.tsx", {
+    react: {
+      useState: () => [states[stateIndex++], () => {}],
+      useEffect: () => {},
+      useRef: () => ({ current: null }),
+    },
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "next/link": {},
+    "@/lib/supabase": {},
+    "@/lib/useUser": { useUser: () => ({ user: { id: "founder" }, loading: false }) },
+    "@/lib/gbAi": helpers,
+    "./AiCore": {},
+    "./SchedulePanel": {},
+    "./gb-ai.css": {},
+  });
+  const workspace = page.default();
+  const tree = workspace.type(workspace.props);
+  const findTextarea = (node) => {
+    if (!node || typeof node !== "object") return null;
+    if (node.type === "textarea" && node.props.id === "gai-message") return node;
+    const children = node.props?.children;
+    for (const child of Array.isArray(children) ? children : [children]) {
+      const found = findTextarea(child);
+      if (found) return found;
+    }
+    return null;
+  };
+  const textarea = findTextarea(tree);
+  assert.ok(textarea);
+  for (const [key, shiftKey, isComposing, shouldSend] of [
+    ["Enter", false, false, true], ["Enter", true, false, false],
+    ["Enter", false, true, false], ["a", false, false, false],
+  ]) {
+    let prevented = false;
+    let submitted = false;
+    textarea.props.onKeyDown({
+      key, shiftKey, nativeEvent: { isComposing },
+      preventDefault: () => { prevented = true; },
+      currentTarget: { form: { requestSubmit: () => { submitted = true; } } },
+    });
+    assert.equal(prevented, shouldSend);
+    assert.equal(submitted, shouldSend);
+  }
+});
+
 test("planner accepts both dated tasks and completed reminders", () => {
   const items = [
     { id: "task", title: "Plan next community cup", kind: "task", dueAt: "2026-12-01T18:00:00.000Z", completed: false },
