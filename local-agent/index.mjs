@@ -60,7 +60,7 @@ function executeTool(name, args, state) {
   }
 }
 
-async function runTask(task) {
+export async function runTask(task) {
   const state = { edited: new Set() };
   const th = taskHash(task);
   const branch = `${config.branchPrefix}-${task.task_id}`;
@@ -123,7 +123,7 @@ async function runTask(task) {
   return summaryParts.join(" ") || "No changes were required.";
 }
 
-async function pollOnce() {
+export async function pollOnce() {
   const data = await cloud("/api/local-agent/tasks");
   const tasks = (data.tasks || []).map(normalizeTask).filter(Boolean);
   for (const task of tasks) {
@@ -155,6 +155,7 @@ async function selftest() {
 
 async function main() {
   const argv = process.argv;
+  if (argv.includes("--e2e")) return; // test harness imports runTask/pollOnce directly
   if (argv.includes("--approve") || argv.includes("--reject")) {
     const get = (flag) => {
       const index = argv.indexOf(flag);

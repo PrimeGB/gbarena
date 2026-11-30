@@ -114,7 +114,9 @@ export function runChecks() {
 }
 
 export function gitBranch(name) {
-  return run("git", ["checkout", "-b", String(name)]);
+  const list = run("git", ["branch", "--list", String(name)]);
+  const exists = list.code === 0 && list.stdout.trim().length > 0;
+  return run("git", exists ? ["checkout", String(name)] : ["checkout", "-b", String(name)]);
 }
 
 export function gitCommit(message) {

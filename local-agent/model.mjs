@@ -4,6 +4,19 @@
 import { config } from "./config.mjs";
 
 export async function modelChat(messages) {
+  // Test hook only: a scripted local reply sequence (never a remote fallback).
+  if (process.env.LOCAL_AGENT_SCRIPT) {
+    let script;
+    try {
+      script = JSON.parse(process.env.LOCAL_AGENT_SCRIPT);
+    } catch {
+      throw new Error("LOCAL_AGENT_SCRIPT is not valid JSON.");
+    }
+    const next = Array.isArray(script) ? script.shift() : null;
+    process.env.LOCAL_AGENT_SCRIPT = JSON.stringify(script);
+    if (next === null || next === undefined) return "No further actions.";
+    return typeof next === "string" ? next : JSON.stringify(next);
+  }
   const response = await fetch(`${config.ollamaUrl}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
