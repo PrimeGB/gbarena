@@ -143,19 +143,22 @@ test("Vercel relays to the fixed Worker endpoint without forwarding browser cook
   }
 });
 
-test("fluid-grid data streams move, reduced motion stops the loop, and unmount cleans up", () => {
+test("bright multicolor streaks move through the core, hidden tabs pause painting, and reduced motion/unmount stop the loop", () => {
   const names = ["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver"];
   const originals = Object.fromEntries(names.map((name) => [name, globalThis[name]]));
   const callbacks = new Map();
   const effects = [];
   const pixels = [];
+  const streaks = [];
   let nextFrame = 0;
   let listener;
   let disconnected = false;
   const media = { matches: false, addEventListener: (_, cb) => { listener = cb; }, removeEventListener: () => {} };
   const context = new Proxy({
     createRadialGradient: () => ({ addColorStop: () => {} }),
+    createLinearGradient: () => ({ stops: [], addColorStop(offset, color) { this.stops.push([offset, color]); } }),
     fillRect: (x, y, width) => { if (width < 10) pixels.push([x, y]); },
+    stroke: () => { if (context.strokeStyle?.stops) streaks.push({ stops: context.strokeStyle.stops, width: context.lineWidth }); },
   }, { get: (target, key) => key in target ? target[key] : () => {} });
   const element = { getContext: () => context, getBoundingClientRect: () => ({ width: 600, height: 500 }) };
   let ref = 0;
@@ -175,12 +178,20 @@ test("fluid-grid data streams move, reduced motion stops the loop, and unmount c
     });
     core.default({ thinking: false });
     const cleanup = effects.map((cb) => cb()).filter(Boolean);
+    assert.ok(streaks.filter((streak) => streak.width >= 2).length > 10, "the core must paint visible trails, not only dots");
+    assert.ok(new Set(streaks.map((streak) => streak.stops.at(-1)[1])).size >= 3, "multiple RGB colors must be present at once");
     const before = pixels.slice(0, 10);
     pixels.length = 0;
     const [id, tick] = callbacks.entries().next().value;
     callbacks.delete(id);
     tick(performance.now() + 100);
     assert.notDeepEqual(pixels.slice(0, 10), before);
+    pixels.length = 0;
+    globalThis.document.hidden = true;
+    const [hiddenId, hiddenTick] = callbacks.entries().next().value;
+    callbacks.delete(hiddenId);
+    hiddenTick(performance.now() + 200);
+    assert.equal(pixels.length, 0);
     media.matches = true;
     listener();
     assert.equal(callbacks.size, 0);

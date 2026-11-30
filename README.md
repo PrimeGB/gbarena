@@ -210,9 +210,13 @@ dashboard. The original core-centered workspace connects to the existing
 Cloudflare Workers AI model. It fits directly below the red navigation bar:
 the page does not scroll, while chat history scrolls inside its own column.
 On mobile, AI Core and Chat tabs switch between the two views above the existing
-mobile navigation. The original angular AI core uses a flowing perspective
-grid and moving cyan/blue circuit streams; motion pauses in hidden tabs and
-honors reduced-motion preferences. Discord opens the
+mobile navigation. The desktop chat occupies about 22% of the workspace,
+leaving more room for the original angular AI core and rolling perspective
+grid. Bright multicolor trails travel through the grid, circuit paths and
+frame continuously, with faster Canvas streams while awaiting a reply.
+These are decorative animations, not proof of autonomous site operations.
+Canvas motion pauses in hidden tabs and all animation honors reduced-motion
+preferences. Discord opens the
 community server or prepares a discussion prompt; it does not read/send Discord
 messages. Site info offers overview, competition and work-queue snapshots.
 Schedule is a per-Founder browser-local planner for dated AI tasks and
