@@ -64,22 +64,19 @@ check("openai reports missing key", () => {
   if (!cfg.missing.join(" ").includes("AI_API_KEY")) throw new Error(`missing: ${cfg.missing.join("; ")}`);
 });
 
-const useGithub = Boolean(env.GITHUB_TOKEN);
-const toolName = useGithub ? "repo_read" : "read_local_file";
-const toolArgs = useGithub ? { path: "package.json" } : { path: "package.json" };
+const toolName = "read_local_file";
+const toolArgs = { path: "package.json" };
 
 const registry = buildRegistry();
-if (!useGithub) {
-  registry.register({
-    name: "read_local_file",
-    description: "Read a local repository file (test fallback).",
-    risk: "read",
-    approval: "none",
-    permission: "founder",
-    args: { required: ["path"], types: { path: "string" } },
-    handler: async (_ctx, args) => ({ path: String(args.path), content: readFileSync(join(root, String(args.path)), "utf8").slice(0, 200) }),
-  });
-}
+registry.register({
+  name: "read_local_file",
+  description: "Read a local repository file (test fallback).",
+  risk: "read",
+  approval: "none",
+  permission: "founder",
+  args: { required: ["path"], types: { path: "string" } },
+  handler: async (_ctx, args) => ({ path: String(args.path), content: readFileSync(join(root, String(args.path)), "utf8").slice(0, 200) }),
+});
 
 const scripted = {
   config: { provider: "openai", model: "scripted", configured: true, missing: [] },

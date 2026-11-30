@@ -3,13 +3,17 @@ import { inspectorTools } from "./adapters/inspector";
 import { memoryTools } from "./adapters/memory";
 import { webTools } from "./adapters/web";
 import { integrationTools } from "./adapters/integrations";
-import { githubTools } from "./adapters/github";
+import { localTools } from "./adapters/local";
 
 /*
-  Central registry assembly. Every adapter registers into one registry so the web
-  and Discord surfaces expose identical tools, permissions and approval rules.
-  Coding capability is provided by the real GitHub repository integration
-  (repo_read / repo_search / repo_write / repo_open_pr), not a disabled executor.
+  Central registry assembly (CLOUD AI BRAIN).
+
+  The cloud brain never receives repository source, file contents, diffs or secrets.
+  It handles conversations, planning, live site/DB inspection and development task
+  coordination. Coding is delegated to the private local agent, which runs on the
+  user's PC and keeps all source-code processing local. The cloud only exchanges
+  narrow task records (description, requirements, priority, scope, approval, status)
+  through the local coordination tools.
 */
 export function buildRegistry(): ToolRegistry {
   const registry = createRegistry();
@@ -18,7 +22,7 @@ export function buildRegistry(): ToolRegistry {
     ...memoryTools(),
     ...webTools(),
     ...integrationTools(),
-    ...githubTools(),
+    ...localTools(),
   ]) {
     registry.register(tool);
   }

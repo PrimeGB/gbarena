@@ -1,0 +1,11 @@
+{
+  "name": "gbarena-local-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Private local development agent for GameBattles. Keeps all source-code processing local.",
+  "scripts": {
+    "selftest": "node index.mjs --selftest",
+    "start": "node index.mjs"
+  }
+}
