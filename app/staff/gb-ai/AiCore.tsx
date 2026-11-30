@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-export default function AiCore({ thinking }: { thinking: boolean }) {
+export default function AiCore({ thinking, motionOverride = false }: { thinking: boolean; motionOverride?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const active = useRef(thinking);
   useEffect(() => { active.current = thinking; }, [thinking]);
@@ -63,8 +63,8 @@ export default function AiCore({ thinking }: { thinking: boolean }) {
           return points[points.length - 1];
         };
         if (base) {
-          ctx.strokeStyle = "#77ccd84d";
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = `${color}66`;
+          ctx.lineWidth = 1.4;
           ctx.beginPath();
           points.forEach(([x, y], index) => {
             if (index === 0) ctx.moveTo(x, y);
@@ -81,9 +81,9 @@ export default function AiCore({ thinking }: { thinking: boolean }) {
           streak.addColorStop(1, color);
           ctx.save();
           ctx.strokeStyle = streak;
-          ctx.lineWidth = active.current ? 3.5 : 2.5;
+          ctx.lineWidth = active.current ? 4.5 : 3.5;
           ctx.shadowColor = color;
-          ctx.shadowBlur = 12;
+          ctx.shadowBlur = 18;
           ctx.beginPath();
           ctx.moveTo(start[0], start[1]);
           let travelled = 0;
@@ -169,7 +169,7 @@ export default function AiCore({ thinking }: { thinking: boolean }) {
     const updateMotion = () => {
       cancelAnimationFrame(frame);
       last = performance.now();
-      if (!motion.matches) frame = requestAnimationFrame(animate);
+      if (!motion.matches || motionOverride) frame = requestAnimationFrame(animate);
       else draw();
     };
     const observer = new ResizeObserver(resize);
@@ -181,9 +181,9 @@ export default function AiCore({ thinking }: { thinking: boolean }) {
       observer.disconnect();
       motion.removeEventListener("change", updateMotion);
     };
-  }, []);
+  }, [motionOverride]);
 
-  return <div className={`gai-fluid-core ${thinking ? "gai-thinking" : ""}`} aria-hidden="true">
+  return <div className={`gai-fluid-core ${thinking ? "gai-thinking" : ""} ${motionOverride ? "gai-motion-override" : ""}`} aria-hidden="true">
     <canvas ref={canvas} />
     <div className="gai-core-plate">
       <svg viewBox="0 0 360 180" preserveAspectRatio="none" focusable="false">
