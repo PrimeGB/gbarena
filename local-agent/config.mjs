@@ -8,6 +8,7 @@ export const config = {
   ollamaUrl: process.env.OLLAMA_URL || "http://127.0.0.1:11434",
   model: process.env.OLLAMA_MODEL || "qwen2.5-coder:7b",
   branchPrefix: process.env.BRANCH_PREFIX || "gb-ai",
+  mode: process.env.AGENT_MODE || "auto",
   pollMs: Number(process.env.POLL_MS || 15000),
   maxSteps: Number(process.env.MAX_STEPS || 10),
 };

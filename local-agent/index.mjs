@@ -10,6 +10,7 @@
 import { config, assertConfigured } from "./config.mjs";
 import { normalizeTask, scopeAllows } from "./protocol.mjs";
 import { modelChat, parseToolCall, isAvailable } from "./model.mjs";
+import { authorize, grant, reject, taskHash, mode } from "./approval.mjs";
 import {
   repoListFiles, repoRead, repoSearch, repoEdit, repoWrite,
   runCommand, runChecks, gitBranch, gitCommit,
@@ -33,6 +34,14 @@ async function cloud(path, init = {}) {
   return response.json();
 }
 
+function actionFor(tool, args) {
+  if (tool === "repo_edit" || tool === "repo_write") return { action: "edit", params: { path: String(args.path) } };
+  if (tool === "git_commit") return { action: "commit", params: { message: String(args.message) } };
+  if (tool === "git_branch") return { action: "branch", params: { name: String(args.name) } };
+  if (tool === "run_command") return { action: "checks", params: { command: String(args.command) } };
+  return { action: "read", params: {} };
+}
+
 function executeTool(name, args, state) {
   switch (name) {
     case "repo_list_files": return repoListFiles(args.glob);
@@ -53,6 +62,7 @@ function executeTool(name, args, state) {
 
 async function runTask(task) {
   const state = { edited: new Set() };
+  const th = taskHash(task);
   const branch = `${config.branchPrefix}-${task.task_id}`;
   const messages = [
     { role: "system", content: SYSTEM },
@@ -71,10 +81,19 @@ async function runTask(task) {
       break;
     }
     let result;
-    try {
-      result = { ok: true, data: executeTool(call.tool, call.args, state) };
-    } catch (error) {
-      result = { ok: false, error: error instanceof Error ? error.message : "Tool failed." };
+    const { action, params } = actionFor(call.tool, call.args);
+    const decision = authorize({ task, action, params, taskHash: th, mode: mode(), cloudApproval: task.approval });
+    if (!decision.ok) {
+      result = { ok: false, error: decision.reason };
+      if (action === "edit" || action === "commit") {
+        console.log(`Approval required for ${action} on task ${task.task_id}. Grant with: node index.mjs --approve --task ${task.task_id} --action ${action} --params '${JSON.stringify(params)}' --task-hash ${th}`);
+      }
+    } else {
+      try {
+        result = { ok: true, data: executeTool(call.tool, call.args, state) };
+      } catch (error) {
+        result = { ok: false, error: error instanceof Error ? error.message : "Tool failed." };
+      }
     }
     messages.push({ role: "assistant", content: reply });
     messages.push({ role: "user", content: `Tool ${call.tool} ${result.ok ? "succeeded" : "failed"}: ${JSON.stringify(result.data ?? result.error).slice(0, 4000)}` });
@@ -91,10 +110,13 @@ async function runTask(task) {
       const checks = runChecks();
       for (const c of checks) summaryParts.push(`${c.command}: ${c.code === 0 ? "pass" : "fail"}`);
     }
-    if ((task.approval === "commit" || task.approval === "auto") && scopeAllows(task.scope, "commit")) {
+    const commitDecision = authorize({ task, action: "commit", params: { task_id: task.task_id }, taskHash: th, mode: mode(), cloudApproval: task.approval });
+    if (commitDecision.ok && scopeAllows(task.scope, "commit")) {
       gitBranch(branch);
       const commit = gitCommit(`gb-ai: ${task.task_id}`);
       summaryParts.push(`Committed on ${branch} (${commit.code === 0 ? "ok" : "failed"}).`);
+    } else if (state.edited.size > 0) {
+      summaryParts.push(`Commit not performed (${commitDecision.reason || "scope disallows commit"}).`);
     }
   }
   if (finalText) summaryParts.push(finalText.slice(0, 1000));
@@ -132,7 +154,28 @@ async function selftest() {
 }
 
 async function main() {
-  if (process.argv.includes("--selftest")) return selftest();
+  const argv = process.argv;
+  if (argv.includes("--approve") || argv.includes("--reject")) {
+    const get = (flag) => {
+      const index = argv.indexOf(flag);
+      return index >= 0 ? argv[index + 1] : null;
+    };
+    const taskId = get("--task");
+    const action = get("--action");
+    const paramsRaw = get("--params");
+    const th = get("--task-hash");
+    if (!taskId || !action) throw new Error("--task and --action are required.");
+    let params = {};
+    try {
+      params = paramsRaw ? JSON.parse(paramsRaw) : {};
+    } catch {
+      throw new Error("--params must be valid JSON.");
+    }
+    if (argv.includes("--approve")) console.log(grant({ taskId, action, params, taskHash: th, token: config.token }));
+    else console.log(reject({ taskId, action, params, reason: get("--reason"), token: config.token }));
+    return;
+  }
+  if (argv.includes("--selftest")) return selftest();
   assertConfigured();
   if (!(await isAvailable())) {
     console.error(`Local model runtime not reachable at ${config.ollamaUrl}. Set OLLAMA_URL/OLLAMA_MODEL and install Ollama if needed.`);

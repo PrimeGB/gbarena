@@ -38,6 +38,28 @@ It polls the cloud for pending tasks, claims one, plans with the local model,
 edits locally, runs checks, commits to a `gb-ai-<task>` branch when the task
 approval is `commit`/`auto`, and posts back a summary (no code, no diffs).
 
+## Modes and approvals
+Default mode is **AUTO** (`AGENT_MODE=auto|commit|manual`).
+
+- **AUTO** (default): read/search, investigate, run allowlisted checks, create dev
+  branches, edit files on dev branches, report. Cannot commit.
+- **COMMIT**: AUTO + commit to dev branches. Never pushes.
+- **MANUAL**: explicit Founder approval before every file modification and commit.
+
+Always require explicit Founder approval (disabled in the agent): opening PRs,
+deleting/destructive changes, production DB/migrations, credential changes,
+permission/security changes, git push, production deploy.
+
+Grant or reject an approval (authenticated with `LOCAL_AGENT_TOKEN`):
+```powershell
+node index.mjs --approve --task <taskId> --action edit --params '{\"path\":\"app/x.ts\"}' --task-hash <hash>
+node index.mjs --reject --task <taskId> --action edit --params '{\"path\":\"app/x.ts\"}' --reason "no"
+```
+Approval is bound to the exact task, action and parameters and to the task version;
+any task change invalidates it. The cloud `approval` field is advisory only and
+never authorizes anything. Every approval, rejection and execution result is logged
+to `local-agent/.approvals.log`.
+
 ## Security boundaries
 - The cloud token (`LOCAL_AGENT_TOKEN`) must match on both sides.
 - `git push` and any deploy command are refused by the agent.

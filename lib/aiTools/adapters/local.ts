@@ -38,7 +38,10 @@ export function localTools(): ToolDefinition[] {
         const description = String(args.description).trim().slice(0, 4000);
         if (!description) throw new Error("A task description is required.");
         const priority = PRIORITIES.has(String(args.priority)) ? String(args.priority) : "normal";
-        const approval = APPROVALS.has(String(args.approval)) ? String(args.approval) : "manual";
+        // Advisory request only. The local agent's own mode (AUTO default) and
+        // authenticated Founder approvals are the sole authority; this field never
+        // authorizes a file change, commit, push or deploy.
+        const approval = APPROVALS.has(String(args.approval)) ? String(args.approval) : "auto";
         const requirements = Array.isArray(args.requirements) ? (args.requirements as string[]).slice(0, 30) : [];
         const scope = typeof args.scope === "string" ? args.scope.trim().slice(0, 2000) : "read, edit, branch, checks, commit-to-dev";
         const taskId = `local-${crypto.randomUUID().slice(0, 8)}`;

@@ -6,6 +6,7 @@
   "description": "Private local development agent for GameBattles. Keeps all source-code processing local.",
   "scripts": {
     "selftest": "node index.mjs --selftest",
+    "test": "node approval.test.mjs",
     "start": "node index.mjs"
   }
 }
