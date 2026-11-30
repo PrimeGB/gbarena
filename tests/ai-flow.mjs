@@ -64,6 +64,20 @@ check("openai reports missing key", () => {
   if (!cfg.missing.join(" ").includes("AI_API_KEY")) throw new Error(`missing: ${cfg.missing.join("; ")}`);
 });
 
+check("vercel without key defaults to openai, never cloudflare", () => {
+  const cfg = getModelConfig({ VERCEL_ENV: "1", AI_MODEL: "gpt-4o" });
+  if (cfg.provider !== "openai") throw new Error(`provider ${cfg.provider}`);
+  if (cfg.configured) throw new Error("expected unconfigured");
+  if (!cfg.missing.join(" ").includes("AI_API_KEY")) throw new Error(`missing: ${cfg.missing.join("; ")}`);
+  if (cfg.missing.join(" ").includes("Cloudflare")) throw new Error("must not report a Cloudflare binding on Vercel");
+});
+
+check("openai with key works without any cloudflare binding", () => {
+  const cfg = getModelConfig({ VERCEL_ENV: "1", AI_PROVIDER: "openai", AI_API_KEY: "test-key", AI_MODEL: "gpt-4o" });
+  if (!cfg.configured) throw new Error(`unconfigured: ${cfg.missing.join("; ")}`);
+  if (cfg.provider !== "openai") throw new Error(`provider ${cfg.provider}`);
+});
+
 const toolName = "read_local_file";
 const toolArgs = { path: "package.json" };
 

@@ -91,7 +91,11 @@ function inferProvider(env: Record<string, unknown>): AiProvider {
   if (str(env, "ANTHROPIC_API_KEY")) return "anthropic";
   if (str(env, "OPENROUTER_API_KEY")) return "openrouter";
   if (str(env, "AI_API_KEY") || str(env, "OPENAI_API_KEY")) return "openai";
-  return "cloudflare";
+  // Never silently fall back to Cloudflare on Vercel: only use the Workers AI
+  // binding when it actually exists. Otherwise default to OpenAI so the error
+  // names the missing AI_API_KEY instead of a missing Cloudflare binding.
+  if (env.AI) return "cloudflare";
+  return "openai";
 }
 
 export function getModelConfig(env: Record<string, unknown>): ModelConfig {
