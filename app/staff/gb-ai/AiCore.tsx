@@ -35,21 +35,21 @@ export default function AiCore({ thinking, motionOverride = false }: { thinking:
       ctx.fillRect(0, 0, width, height);
       const columns = width < 450 ? 24 : 40;
       const rows = 32;
-      const flow = (time * .45) % 1;
+      const flow = (time * .16) % 1;
       const hue = 187 + Math.sin(time * .3) * 8;
       const colors = ["#ff466b", "#57ff94", "#448aff", "#43eeff", "#e65cff"];
       const project = (column: number, row: number) => {
         const x = (column / columns - .5) * width * 4;
         const z = 100 + row / rows * 2200;
         const perspective = 500 / (z + 320);
-        const wave = Math.sin(x / width * 4 + time * .9) * Math.cos(z / 540 - time * .6) * height * .23;
+        const wave = Math.sin(x / width * 4 + time * .3) * Math.cos(z / 540 - time * .2) * height * .23;
         return [x0 + x * perspective, height * .29 + (height * .46 + wave) * perspective];
       };
       const trace = (points: number[][], offset: number, color: string, base = true) => {
         const lengths = points.slice(1).map(([x, y], index) => Math.hypot(x - points[index][0], y - points[index][1]));
         const total = lengths.reduce((sum, length) => sum + length, 0);
         if (!total) return;
-        const distance = (time * (active.current ? 420 : 290) + offset * 95) % total;
+        const distance = (time * (active.current ? 150 : 100) + offset * 95) % total;
         const tail = Math.max(0, distance - (active.current ? 125 : 95));
         const pointAt = (position: number) => {
           let remaining = position;
