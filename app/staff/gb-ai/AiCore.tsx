@@ -122,13 +122,13 @@ export default function AiCore({ thinking, motionOverride = false }: { thinking:
         ctx.strokeStyle = column % 5 === 0 ? `hsla(${hue},80%,70%,.6)` : "#5abed75c";
         ctx.beginPath();
         for (let row = rows; row >= 0; row--) {
-          const [x, y] = project(column, row + flow);
+          const [x, y] = project(column, row);
           if (row === rows) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
         ctx.stroke();
         if (column % 2 === 0) {
-          const points = Array.from({ length: rows + 1 }, (_, row) => project(column, rows - row + flow));
+          const points = Array.from({ length: rows + 1 }, (_, row) => project(column, rows - row));
           trace(points, column * .7, colors[(column / 2) % colors.length], false);
         }
       }
@@ -159,7 +159,7 @@ export default function AiCore({ thinking, motionOverride = false }: { thinking:
     };
     const animate = (now: number) => {
       frame = requestAnimationFrame(animate);
-      if (document.hidden || now - last < 32) return;
+      if (document.hidden) return;
       time += Math.min((now - last) / 1000, .05);
       last = now;
       draw();
