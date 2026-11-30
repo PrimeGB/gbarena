@@ -3,6 +3,24 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import ts from "typescript";
 
+test("RGB streaks keep the same phase speed as their paths change over time", () => {
+  const code = ts.transpileModule(readFileSync("app/staff/gb-ai/AiCore.tsx", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  new Function("require", "exports", code)((name) => {
+    if (name === "react" || name === "react/jsx-runtime") return {};
+    throw new Error(`Unexpected import ${name}`);
+  }, exports);
+  const { rgbStreakDistance } = exports;
+  assert.equal(rgbStreakDistance(1, 0, 1000, 1000), 100);
+  for (const time of [1, 101, 1001]) {
+    const before = rgbStreakDistance(time, 0, 1000, 1000) / 1000;
+    const after = rgbStreakDistance(time + 0.1, 0, 800, 1000) / 800;
+    assert.ok(Math.abs(after - before - 0.01) < 1e-10);
+  }
+});
+
 test("reduced motion pauses the core unless the page-specific override is enabled", () => {
   const names = ["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver"];
   const original = Object.fromEntries(names.map((name) => [name, globalThis[name]]));

@@ -2,6 +2,10 @@
 
 import { useEffect, useRef } from "react";
 
+export function rgbStreakDistance(time: number, offset: number, length: number, referenceLength: number) {
+  return ((time * 100 + offset * 95) / referenceLength % 1) * length;
+}
+
 export default function AiCore({ thinking, motionOverride = false }: { thinking: boolean; motionOverride?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const active = useRef(thinking);
@@ -20,8 +24,10 @@ export default function AiCore({ thinking, motionOverride = false }: { thinking:
     let width = 0;
     let height = 0;
     let time = 0;
+    let traceLengths: number[] = [];
     const draw = () => {
       if (!width || !height) return;
+      let traceIndex = 0;
       const x0 = width / 2;
       const y0 = height * .45;
       const radius = Math.min(width * .42, height * .55);
@@ -49,7 +55,9 @@ export default function AiCore({ thinking, motionOverride = false }: { thinking:
         const lengths = points.slice(1).map(([x, y], index) => Math.hypot(x - points[index][0], y - points[index][1]));
         const total = lengths.reduce((sum, length) => sum + length, 0);
         if (!total) return;
-        const distance = (time * (active.current ? 150 : 100) + offset * 95) % total;
+        const referenceLength = traceLengths[traceIndex] ?? total;
+        traceLengths[traceIndex++] = referenceLength;
+        const distance = rgbStreakDistance(time, offset, total, referenceLength);
         const tail = Math.max(0, distance - (active.current ? 125 : 95));
         const pointAt = (position: number) => {
           let remaining = position;
@@ -160,6 +168,7 @@ export default function AiCore({ thinking, motionOverride = false }: { thinking:
       const bounds = element.getBoundingClientRect();
       width = bounds.width;
       height = bounds.height;
+      traceLengths = [];
       const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
       element.width = Math.round(width * ratio);
       element.height = Math.round(height * ratio);
