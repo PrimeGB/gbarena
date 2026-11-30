@@ -49,8 +49,8 @@ export default function AiCore({ thinking }: { thinking: boolean }) {
         const lengths = points.slice(1).map(([x, y], index) => Math.hypot(x - points[index][0], y - points[index][1]));
         const total = lengths.reduce((sum, length) => sum + length, 0);
         if (!total) return;
-        const distance = (time * (active.current ? 240 : 140) + offset * 95) % total;
-        const tail = Math.max(0, distance - (active.current ? 90 : 65));
+        const distance = (time * (active.current ? 420 : 290) + offset * 95) % total;
+        const tail = Math.max(0, distance - (active.current ? 125 : 95));
         const pointAt = (position: number) => {
           let remaining = position;
           for (let index = 0; index < lengths.length; index++) {
@@ -124,8 +124,8 @@ export default function AiCore({ thinking }: { thinking: boolean }) {
           trace(points, column * .7, colors[(column / 2) % colors.length], false);
         }
       }
-      const plateWidth = Math.min(width * .48, 440);
-      const plateHeight = Math.min(Math.max(height * .4, 110), 250);
+      const plateWidth = Math.min(width * .56, 500);
+      const plateHeight = Math.min(Math.max(height * .44, 110), 270);
       const left = (width - plateWidth) / 2;
       for (let index = 0; index < 6; index++) {
         const top = height * (.12 + index * .065);
@@ -133,6 +133,8 @@ export default function AiCore({ thinking }: { thinking: boolean }) {
         const points = [[0, top], [left * .48, top], [left * .78, end], [left - 8, end]];
         trace(points, index * .6, colors[index % colors.length]);
         trace(points.map(([x, y]) => [width - x, y]), index * .6 + .4, colors[(index + 2) % colors.length]);
+        trace([...points].reverse(), index * .9 + 1.5, colors[(index + 3) % colors.length], false);
+        trace(points.map(([x, y]) => [width - x, y]).reverse(), index * .9 + 2, colors[(index + 4) % colors.length], false);
         ctx.fillStyle = "#91dbe9";
         ctx.fillRect(left - 11, end - 2, 4, 4);
         ctx.fillRect(width - left + 7, end - 2, 4, 4);
