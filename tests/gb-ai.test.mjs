@@ -15,7 +15,25 @@ function load(path, modules = {}) {
   return exports;
 }
 const helpers = load("lib/gbAi.ts");
+const { parseGbAiSchedule } = load("lib/gbAiSchedule.ts");
 const snapshot = Object.fromEntries(helpers.GB_AI_CONTEXT_FIELDS.map((field) => [field, 3]));
+
+test("planner accepts both dated tasks and completed reminders", () => {
+  const items = [
+    { id: "task", title: "Plan next community cup", kind: "task", dueAt: "2026-12-01T18:00:00.000Z", completed: false },
+    { id: "reminder", title: "Review site briefing", kind: "reminder", dueAt: "2026-12-02T18:00:00.000Z", completed: true },
+  ];
+  assert.deepEqual(parseGbAiSchedule(items), items);
+});
+
+test("planner rejects corrupt saved items, duplicate identities and excessive storage without silently clearing them", () => {
+  const item = { id: "task", title: "Review", kind: "task", dueAt: "2026-12-01T18:00:00.000Z", completed: false };
+  for (const value of [
+    null, {}, [null], [{ ...item, title: " " }], [{ ...item, dueAt: "not-a-date" }],
+    [{ ...item, kind: "execute" }], [{ ...item, completed: "false" }], [item, item],
+    Array.from({ length: 101 }, (_, i) => ({ ...item, id: String(i) })),
+  ]) assert.throws(() => parseGbAiSchedule(value), /saved schedule is invalid/);
+});
 
 function harness({ role = "owner", portal = true, limited = false, aiError = false } = {}) {
   const calls = [];
@@ -125,7 +143,7 @@ test("Vercel relays to the fixed Worker endpoint without forwarding browser cook
   }
 });
 
-test("orb particles move in space, reduced motion stops the loop, and unmount cleans up", () => {
+test("fluid-grid data streams move, reduced motion stops the loop, and unmount cleans up", () => {
   const names = ["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver"];
   const originals = Object.fromEntries(names.map((name) => [name, globalThis[name]]));
   const callbacks = new Map();
@@ -151,11 +169,11 @@ test("orb particles move in space, reduced motion stops the loop, and unmount cl
       observe() { this.cb(); }
       disconnect() { disconnected = true; }
     };
-    const orb = load("app/staff/gb-ai/AiOrb.tsx", {
+    const core = load("app/staff/gb-ai/AiCore.tsx", {
       react: { useRef: (value) => ({ current: ref++ === 0 ? element : value }), useEffect: (cb) => effects.push(cb) },
       "react/jsx-runtime": { jsx: () => null, jsxs: () => null },
     });
-    orb.default({ thinking: false });
+    core.default({ thinking: false });
     const cleanup = effects.map((cb) => cb()).filter(Boolean);
     const before = pixels.slice(0, 10);
     pixels.length = 0;

@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@/lib/useUser";
 import { isRecord, parseGbAiContext, type GbAiContext, type GbAiMessage } from "@/lib/gbAi";
-import AiOrb from "./AiOrb";
+import AiCore from "./AiCore";
+import SchedulePanel from "./SchedulePanel";
 import "./gb-ai.css";
 
 const shortcuts = [
@@ -46,7 +47,7 @@ function GbAiWorkspace({ identity }: { identity: string }) {
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
   const [checking, setChecking] = useState(true);
-  const [workspace, setWorkspace] = useState<"conversation" | "discord" | "site">("conversation");
+  const [workspace, setWorkspace] = useState<"conversation" | "discord" | "site" | "schedule">("conversation");
   const [siteView, setSiteView] = useState<"overview" | "competition" | "queues">("overview");
   const [mobileView, setMobileView] = useState<"core" | "chat">("core");
   const end = useRef<HTMLDivElement>(null);
@@ -142,6 +143,7 @@ function GbAiWorkspace({ identity }: { identity: string }) {
               {shortcuts.map(([title, prompt], index) => <button key={title} disabled={busy} onClick={() => { setDraft(prompt); setWorkspace("conversation"); setMobileView("chat"); }}><span aria-hidden="true">{["\u25ce", "\u2197", "\u270e"][index]}</span>{title}</button>)}
               <button className={workspace === "discord" ? "gai-active" : ""} aria-pressed={workspace === "discord"} onClick={() => { setWorkspace("discord"); setMobileView("core"); }}><span aria-hidden="true">&#9839;</span>Discord</button>
               <button className={workspace === "site" ? "gai-active" : ""} aria-pressed={workspace === "site"} onClick={() => { setWorkspace("site"); setMobileView("core"); }}><span aria-hidden="true">&#9638;</span>Site info</button>
+              <button className={workspace === "schedule" ? "gai-active" : ""} aria-pressed={workspace === "schedule"} onClick={() => { setWorkspace("schedule"); setMobileView("core"); }}><span aria-hidden="true">&#9719;</span>Schedule</button>
             </nav>
             <button className="gai-new-chat" disabled={busy || messages.length === 0} onClick={() => { setMessages([]); setError(""); setDraft(""); setWorkspace("conversation"); }}>+ New conversation</button>
             <div className="gai-sidebar-bottom"><span><span className="gai-indicator" />Cloudflare AI</span><Link href="/staff/dashboard">&larr; Staff area</Link></div>
@@ -149,9 +151,10 @@ function GbAiWorkspace({ identity }: { identity: string }) {
           </aside>
           <section className="gai-core" aria-label="GB-AI core">
             <div className="gai-core-status"><span><span className={`gai-indicator ${connected ? "" : "gai-offline"}`} />{state}</span><span>PRIVATE / FOUNDER</span></div>
-            <AiOrb thinking={busy} />
+            <AiCore thinking={busy} />
             {workspace === "discord" ? <section className="gai-context-panel" aria-label="Discord workspace"><h2>Discord</h2><div className="gai-discord-links"><a href="https://discord.com/channels/1508229536058183791" target="_blank" rel="noopener noreferrer">Open GameBattles Community &rarr;</a><button onClick={() => { setDraft("Help me plan the next steps for the GameBattles Discord community. Only describe capabilities that are actually connected."); setMobileView("chat"); }}>Discuss Discord with GB-AI</button></div><p>Use /gb ping in Discord to check the bot. This chat does not read or send Discord messages.</p></section>
-              : workspace === "site" ? <section className="gai-context-panel" aria-label="Site information"><div className="gai-context-tabs">{(["overview", "competition", "queues"] as const).map((tab) => <button key={tab} aria-pressed={siteView === tab} onClick={() => setSiteView(tab)}>{tab === "queues" ? "Work queues" : tab}</button>)}</div><dl>{metrics.map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{context ? context[key].toLocaleString() : "--"}</dd></div>)}</dl></section>
+              : workspace === "schedule" ? <SchedulePanel key={identity} identity={identity} />
+                : workspace === "site" ? <section className="gai-context-panel" aria-label="Site information"><div className="gai-context-tabs">{(["overview", "competition", "queues"] as const).map((tab) => <button key={tab} aria-pressed={siteView === tab} onClick={() => setSiteView(tab)}>{tab === "queues" ? "Work queues" : tab}</button>)}</div><dl>{metrics.map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{context ? context[key].toLocaleString() : "--"}</dd></div>)}</dl></section>
                 : <div className="gai-core-bottom"><span>AI CORE / {busy ? "PROCESSING" : "STANDBY"}</span><span>Conversation &amp; site context</span></div>}
           </section>
           <section className="gai-chat" aria-label="Private conversation">
