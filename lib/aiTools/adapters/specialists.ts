@@ -69,5 +69,55 @@ export function specialistTools(): ToolDefinition[] {
         return { specialist, summary: reply.slice(0, 4000) };
       },
     },
+    {
+      name: "specialist_panel",
+      description:
+        "Run a panel of specialists (default software_engineering, qa, architecture) on one task and return their combined findings for the main agent to reconcile.",
+      risk: "read",
+      approval: "none",
+      permission: "staff_access",
+      args: {
+        required: ["task"],
+        optional: ["specialists"],
+        types: { task: "string", specialists: "string[]" },
+      },
+      handler: async (ctx, args) => {
+        const depth = Number((ctx.env as Record<string, unknown>).__gbai_depth ?? 0);
+        if (depth >= 2) throw new Error("Maximum delegation depth reached.");
+        const task = String(args.task).trim().slice(0, 4000);
+        if (!task) throw new Error("A task is required.");
+        const requested = Array.isArray(args.specialists) ? (args.specialists as string[]).filter((s) => SPECIALISTS[s]) : [];
+        const list = (requested.length > 0 ? requested : ["software_engineering", "qa", "architecture"]).slice(0, 4);
+
+        const [{ buildRegistry }, { runAgentLoop }, { createModelClient }] = await Promise.all([
+          import("../index"),
+          import("../agentLoop"),
+          import("../../ai/model"),
+        ]);
+        const model = createModelClient(ctx.env as Record<string, unknown>);
+        const findings = await Promise.all(
+          list.map(async (specialist) => {
+            const registry = buildRegistry();
+            const subCtx = {
+              ...ctx,
+              env: { ...(ctx.env as Record<string, unknown>), __gbai_depth: depth + 1 },
+              runId: `${ctx.runId}-${specialist}`.slice(0, 64),
+            };
+            const { reply } = await runAgentLoop({
+              model,
+              messages: [
+                { role: "system", content: SPECIALISTS[specialist] },
+                { role: "user", content: task },
+              ],
+              registry,
+              ctx: subCtx,
+              maxIterations: 3,
+            });
+            return { specialist, findings: reply.slice(0, 2000) };
+          }),
+        );
+        return { findings };
+      },
+    },
   ];
 }

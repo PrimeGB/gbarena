@@ -85,6 +85,7 @@ const registry = buildRegistry();
 check("specialist and research tools registered", () => {
   const names = registry.list().map((t) => t.name);
   if (!names.includes("delegate")) throw new Error("delegate tool missing");
+  if (!names.includes("specialist_panel")) throw new Error("specialist_panel tool missing");
   if (!names.includes("web_search")) throw new Error("web_search tool missing");
   if (!names.includes("local_create_task")) throw new Error("local task tool missing");
 });

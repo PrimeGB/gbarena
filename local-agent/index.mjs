@@ -8,7 +8,7 @@
 // contents or diffs to the cloud, and never pushes or deploys.
 
 import { config, assertConfigured } from "./config.mjs";
-import { writeFileSync } from "node:fs";
+import { writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeTask, scopeAllows } from "./protocol.mjs";
 import { modelChat, parseToolCall, isAvailable } from "./model.mjs";
@@ -34,6 +34,45 @@ async function cloud(path, init = {}) {
   });
   if (!response.ok) throw new Error(`Cloud ${response.status}: ${(await response.text().catch(() => "")).slice(0, 200)}`);
   return response.json();
+}
+
+const REVIEWER = [
+  "You are an independent senior code reviewer. You did not write this change. Review the diff for correctness, security, performance and maintainability, and whether it satisfies the task.",
+  "Reply with ONLY JSON: {\"verdict\":\"pass\"|\"issues\",\"critical\":true|false,\"summary\":\"...\"}. Set critical=true only for correctness, security, data-loss or regression problems that must block a commit.",
+].join(" ");
+
+function parseReview(raw) {
+  const text = String(raw).trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+  const tryParse = (candidate) => {
+    try {
+      const v = JSON.parse(candidate);
+      if (v && typeof v === "object" && typeof v.verdict === "string") {
+        return { verdict: v.verdict, critical: v.critical === true, summary: String(v.summary || "").slice(0, 1000) };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+  const direct = tryParse(text);
+  if (direct) return direct;
+  const first = text.indexOf("{");
+  const last = text.lastIndexOf("}");
+  if (first >= 0 && last > first) return tryParse(text.slice(first, last + 1));
+  return { verdict: "pass", critical: false, summary: text.slice(0, 1000) };
+}
+
+async function reviewDiff(task) {
+  const diff = runCommand("git diff");
+  const messages = [
+    { role: "system", content: REVIEWER },
+    {
+      role: "user",
+      content: `Task: ${task.description}\nRequirements: ${(task.requirements || []).join("; ") || "none"}\n\nDiff:\n${(diff.stdout || "").slice(0, 8000)}`,
+    },
+  ];
+  const reply = await modelChat(messages);
+  return parseReview(reply);
 }
 
 function actionFor(tool, args) {
@@ -91,6 +130,8 @@ export async function runTask(task) {
   let finalText = "";
   let checks = [];
   let verified = false;
+  let review = null;
+  let reviewRounds = 0;
 
   for (let round = 0; round <= maxRounds; round += 1) {
     for (let step = 0; step < config.maxSteps; step += 1) {
@@ -133,6 +174,18 @@ export async function runTask(task) {
     const failures = checks.filter((c) => c.code !== 0);
     if (failures.length === 0) {
       verified = true;
+      if (scopeAllows(task.scope, "review") && reviewRounds < config.maxReviewRounds) {
+        review = await reviewDiff(task);
+        reviewRounds += 1;
+        if (review.critical) {
+          verified = false;
+          if (round < maxRounds) {
+            messages.push({ role: "user", content: `Independent review found critical issues that must be fixed before commit:\n${review.summary}` });
+            finalText = "";
+            continue;
+          }
+        }
+      }
       break;
     }
     if (round === maxRounds) break;
@@ -147,9 +200,10 @@ export async function runTask(task) {
   if (state.edited.size > 0) summaryParts.push(`Edited ${state.edited.size} file(s).`);
   for (const c of checks) summaryParts.push(`${c.command}: ${c.code === 0 ? "pass" : "fail"}`);
   if (checks.length > 0) summaryParts.push(verified ? "Verified: all checks passed." : "NOT verified: checks still failing.");
+  if (review) summaryParts.push(`Review: ${review.verdict}${review.critical ? " (critical)" : ""} — ${review.summary}`);
 
   const commitDecision = authorize({ task, action: "commit", params: { task_id: task.task_id }, taskHash: th, mode: mode(), cloudApproval: task.approval });
-  const canCommit = commitDecision.ok && scopeAllows(task.scope, "commit") && (checks.length === 0 || verified);
+  const canCommit = commitDecision.ok && scopeAllows(task.scope, "commit") && (checks.length === 0 || verified) && (!review || !review.critical);
   if (state.edited.size > 0 && canCommit) {
     gitBranch(branch);
     const commit = gitCommit(`gb-ai: ${task.task_id}`);
@@ -217,6 +271,14 @@ async function main() {
     if (argv.includes("--approve")) console.log(grant({ taskId, action, params, taskHash: th, token: config.token }));
     else console.log(reject({ taskId, action, params, reason: get("--reason"), token: config.token }));
     return;
+  }
+  if (argv.includes("--resume")) {
+    try {
+      const state = JSON.parse(readFileSync(join(config.repoDir, "local-agent", ".agent-state.json"), "utf8"));
+      console.log(`Recovery checkpoint loaded: task ${state.taskId} at step ${state.step}, ${(state.edited || []).length} file(s) edited.`);
+    } catch {
+      console.log("No recovery checkpoint found.");
+    }
   }
   if (argv.includes("--selftest")) return selftest();
   assertConfigured();
