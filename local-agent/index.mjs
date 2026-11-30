@@ -124,18 +124,18 @@ export async function runTask(task) {
 }
 
 export async function pollOnce() {
-  const data = await cloud("/api/local-agent/tasks");
+  const data = await cloud("/api/local-agent");
   const tasks = (data.tasks || []).map(normalizeTask).filter(Boolean);
   for (const task of tasks) {
     if (task.status !== "pending") continue;
     try {
-      await cloud("/api/local-agent/tasks", { method: "POST", body: JSON.stringify({ action: "claim", taskId: task.task_id }) });
+      await cloud("/api/local-agent", { method: "POST", body: JSON.stringify({ action: "claim", taskId: task.task_id }) });
       const summary = await runTask(task);
-      await cloud("/api/local-agent/tasks", { method: "POST", body: JSON.stringify({ action: "result", taskId: task.task_id, status: "done", summary }) });
+      await cloud("/api/local-agent", { method: "POST", body: JSON.stringify({ action: "result", taskId: task.task_id, status: "done", summary }) });
       console.log(`[${task.task_id}] done: ${summary.slice(0, 120)}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Task failed.";
-      await cloud("/api/local-agent/tasks", { method: "POST", body: JSON.stringify({ action: "result", taskId: task.task_id, status: "failed", error: message }) }).catch(() => {});
+      await cloud("/api/local-agent", { method: "POST", body: JSON.stringify({ action: "result", taskId: task.task_id, status: "failed", error: message }) }).catch(() => {});
       console.error(`[${task.task_id}] failed: ${message}`);
     }
   }
