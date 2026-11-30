@@ -15,7 +15,7 @@ import { modelChat, parseToolCall, isAvailable } from "./model.mjs";
 import { authorize, grant, reject, taskHash, mode } from "./approval.mjs";
 import {
   repoListFiles, repoRead, repoSearch, repoEdit, repoWrite,
-  runCommand, runChecks, gitBranch, gitCommit,
+  runCommand, runChecks, diffStat, gitBranch, gitCommit,
 } from "./tools.mjs";
 
 const SYSTEM = [
@@ -86,56 +86,83 @@ export async function runTask(task) {
     },
   ];
 
+  const includeBuild = scopeAllows(task.scope, "build");
+  const maxRounds = Math.max(1, config.maxFixRounds);
   let finalText = "";
-  for (let step = 0; step < config.maxSteps; step += 1) {
-    const reply = await modelChat(messages);
-    const call = parseToolCall(reply);
-    if (!call) {
-      finalText = reply.trim();
+  let checks = [];
+  let verified = false;
+
+  for (let round = 0; round <= maxRounds; round += 1) {
+    for (let step = 0; step < config.maxSteps; step += 1) {
+      const reply = await modelChat(messages);
+      const call = parseToolCall(reply);
+      if (!call) {
+        finalText = reply.trim();
+        break;
+      }
+      let result;
+      const { action, params } = actionFor(call.tool, call.args);
+      const decision = authorize({ task, action, params, taskHash: th, mode: mode(), cloudApproval: task.approval });
+      if (!decision.ok) {
+        result = { ok: false, error: decision.reason };
+        if (action === "edit" || action === "commit") {
+          console.log(`Approval required for ${action} on task ${task.task_id}. Grant with: node index.mjs --approve --task ${task.task_id} --action ${action} --params '${JSON.stringify(params)}' --task-hash ${th}`);
+        }
+      } else {
+        try {
+          result = { ok: true, data: executeTool(call.tool, call.args, state) };
+        } catch (error) {
+          result = { ok: false, error: error instanceof Error ? error.message : "Tool failed." };
+        }
+      }
+      messages.push({ role: "assistant", content: reply });
+      messages.push({ role: "user", content: `Tool ${call.tool} ${result.ok ? "succeeded" : "failed"}: ${JSON.stringify(result.data ?? result.error).slice(0, 4000)}` });
+      if (result.ok && (call.tool === "repo_edit" || call.tool === "repo_write")) {
+        messages.push({ role: "user", content: "You edited files. Do not claim success yet; checks will run automatically. Reply with a short plan or continue." });
+      }
+      finalText = "";
+      checkpoint(round * config.maxSteps + step + 1);
+    }
+
+    if (state.edited.size === 0 || !scopeAllows(task.scope, "checks")) {
+      verified = state.edited.size === 0;
       break;
     }
-    let result;
-    const { action, params } = actionFor(call.tool, call.args);
-    const decision = authorize({ task, action, params, taskHash: th, mode: mode(), cloudApproval: task.approval });
-    if (!decision.ok) {
-      result = { ok: false, error: decision.reason };
-      if (action === "edit" || action === "commit") {
-        console.log(`Approval required for ${action} on task ${task.task_id}. Grant with: node index.mjs --approve --task ${task.task_id} --action ${action} --params '${JSON.stringify(params)}' --task-hash ${th}`);
-      }
-    } else {
-      try {
-        result = { ok: true, data: executeTool(call.tool, call.args, state) };
-      } catch (error) {
-        result = { ok: false, error: error instanceof Error ? error.message : "Tool failed." };
-      }
+
+    checks = runChecks(includeBuild);
+    const failures = checks.filter((c) => c.code !== 0);
+    if (failures.length === 0) {
+      verified = true;
+      break;
     }
-    messages.push({ role: "assistant", content: reply });
-    messages.push({ role: "user", content: `Tool ${call.tool} ${result.ok ? "succeeded" : "failed"}: ${JSON.stringify(result.data ?? result.error).slice(0, 4000)}` });
-    if (result.ok && (call.tool === "repo_edit" || call.tool === "repo_write")) {
-      messages.push({ role: "user", content: "You have edited files. Run checks with run_command(\"npx tsc --noEmit\") and run_command(\"npm run lint\"), then reply with a summary." });
-    }
+    if (round === maxRounds) break;
+    const errorText = failures
+      .map((c) => `${c.command} failed (exit ${c.code}):\n${(c.stderr || c.stdout || "").slice(0, 1500)}`)
+      .join("\n\n");
+    messages.push({ role: "user", content: `Checks failed. Diagnose and fix the errors, then stop so checks re-run:\n${errorText}` });
     finalText = "";
-    checkpoint(step + 1);
   }
 
   const summaryParts = [];
-  if (state.edited.size > 0) {
-    summaryParts.push(`Edited ${state.edited.size} file(s).`);
-    if (scopeAllows(task.scope, "checks")) {
-      const checks = runChecks();
-      for (const c of checks) summaryParts.push(`${c.command}: ${c.code === 0 ? "pass" : "fail"}`);
-    }
-    const commitDecision = authorize({ task, action: "commit", params: { task_id: task.task_id }, taskHash: th, mode: mode(), cloudApproval: task.approval });
-    if (commitDecision.ok && scopeAllows(task.scope, "commit")) {
-      gitBranch(branch);
-      const commit = gitCommit(`gb-ai: ${task.task_id}`);
-      summaryParts.push(`Committed on ${branch} (${commit.code === 0 ? "ok" : "failed"}).`);
-    } else if (state.edited.size > 0) {
-      summaryParts.push(`Commit not performed (${commitDecision.reason || "scope disallows commit"}).`);
-    }
+  if (state.edited.size > 0) summaryParts.push(`Edited ${state.edited.size} file(s).`);
+  for (const c of checks) summaryParts.push(`${c.command}: ${c.code === 0 ? "pass" : "fail"}`);
+  if (checks.length > 0) summaryParts.push(verified ? "Verified: all checks passed." : "NOT verified: checks still failing.");
+
+  const commitDecision = authorize({ task, action: "commit", params: { task_id: task.task_id }, taskHash: th, mode: mode(), cloudApproval: task.approval });
+  const canCommit = commitDecision.ok && scopeAllows(task.scope, "commit") && (checks.length === 0 || verified);
+  if (state.edited.size > 0 && canCommit) {
+    gitBranch(branch);
+    const commit = gitCommit(`gb-ai: ${task.task_id}`);
+    const stat = diffStat();
+    summaryParts.push(`Committed on ${branch} (${commit.code === 0 ? "ok" : "failed"}).`);
+    if (stat.code === 0 && stat.stdout.trim()) summaryParts.push(`Diff stat: ${stat.stdout.trim().split("\n").slice(-1)[0]}`);
+  } else if (state.edited.size > 0) {
+    summaryParts.push(`Commit not performed (${commitDecision.reason || (checks.length > 0 && !verified ? "unverified changes" : "scope disallows commit")}).`);
   }
+
   if (finalText) summaryParts.push(finalText.slice(0, 1000));
-  return summaryParts.join(" ") || "No changes were required.";
+  const summary = summaryParts.join(" ") || "No changes were required.";
+  return { summary, ok: state.edited.size === 0 || checks.length === 0 || verified };
 }
 
 export async function pollOnce() {
@@ -145,9 +172,9 @@ export async function pollOnce() {
     if (task.status !== "pending") continue;
     try {
       await cloud("/api/local-agent", { method: "POST", body: JSON.stringify({ action: "claim", taskId: task.task_id }) });
-      const summary = await runTask(task);
-      await cloud("/api/local-agent", { method: "POST", body: JSON.stringify({ action: "result", taskId: task.task_id, status: "done", summary }) });
-      console.log(`[${task.task_id}] done: ${summary.slice(0, 120)}`);
+      const { summary, ok } = await runTask(task);
+      await cloud("/api/local-agent", { method: "POST", body: JSON.stringify({ action: "result", taskId: task.task_id, status: ok ? "done" : "failed", summary }) });
+      console.log(`[${task.task_id}] ${ok ? "done" : "failed"}: ${summary.slice(0, 120)}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Task failed.";
       await cloud("/api/local-agent", { method: "POST", body: JSON.stringify({ action: "result", taskId: task.task_id, status: "failed", error: message }) }).catch(() => {});

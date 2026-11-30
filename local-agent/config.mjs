@@ -11,6 +11,7 @@ export const config = {
   mode: process.env.AGENT_MODE || "auto",
   pollMs: Number(process.env.POLL_MS || 15000),
   maxSteps: Number(process.env.MAX_STEPS || 10),
+  maxFixRounds: Number(process.env.MAX_FIX_ROUNDS || 3),
 };
 
 export function assertConfigured() {

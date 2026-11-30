@@ -38,6 +38,14 @@ It polls the cloud for pending tasks, claims one, plans with the local model,
 edits locally, runs checks, commits to a `gb-ai-<task>` branch when the task
 approval is `commit`/`auto`, and posts back a summary (no code, no diffs).
 
+## Autonomous loop
+Each task runs: investigate → plan → edit → typecheck → lint → test → (build if
+scope includes `build`) → analyze failures → auto-fix → retry (up to
+`MAX_FIX_ROUNDS`, default 3) → self-review via `git diff --stat` → commit only
+when checks pass (or no checks are in scope) → report. It never claims success
+unless checks actually passed. Progress is checkpointed to
+`local-agent/.agent-state.json`.
+
 ## Modes and approvals
 Default mode is **AUTO** (`AGENT_MODE=auto|commit|manual`).
 

@@ -106,12 +106,14 @@ export function runCommand(command) {
   throw new Error(`Command not allowed: ${command}`);
 }
 
-export function runChecks() {
-  const results = [];
-  for (const command of ["npx tsc --noEmit", "npm run lint"]) {
-    results.push({ command, ...runCommand(command) });
-  }
-  return results;
+export function runChecks(includeBuild = false) {
+  const commands = ["npx tsc --noEmit", "npm run lint", "npm test"];
+  if (includeBuild) commands.push("npm run build");
+  return commands.map((command) => ({ command, ...runCommand(command) }));
+}
+
+export function diffStat() {
+  return run("git", ["diff", "--stat"]);
 }
 
 export function gitBranch(name) {
