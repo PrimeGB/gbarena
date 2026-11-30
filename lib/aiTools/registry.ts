@@ -8,6 +8,7 @@ import type {
   ToolMeta,
   ToolResult,
 } from "./types";
+import type { ToolSpec } from "../ai/model";
 import { redactSecrets } from "./security";
 
 /*
@@ -124,6 +125,14 @@ export class ToolRegistry {
     return [...this.tools.values()]
       .map((t) => ({ name: t.name, description: t.description, risk: t.risk, approval: t.approval, permission: t.permission }))
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  specs(): ToolSpec[] {
+    return [...this.tools.values()].map((t) => ({
+      name: t.name,
+      description: t.description,
+      parameters: argSchemaToJson(t.args),
+    }));
   }
 
   async invoke(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
@@ -245,6 +254,30 @@ function sameArgs(a: Record<string, unknown> | null, b: Record<string, unknown>)
 
 export function createRegistry(): ToolRegistry {
   return new ToolRegistry();
+}
+
+function argTypeToJson(type: string | undefined): Record<string, unknown> {
+  switch (type) {
+    case "number":
+      return { type: "number" };
+    case "boolean":
+      return { type: "boolean" };
+    case "string[]":
+      return { type: "array", items: { type: "string" } };
+    case "object":
+      return { type: "object" };
+    default:
+      return { type: "string" };
+  }
+}
+
+export function argSchemaToJson(schema: ArgSchema): Record<string, unknown> {
+  const required = schema.required ?? [];
+  const properties: Record<string, unknown> = {};
+  for (const key of [...required, ...(schema.optional ?? [])]) {
+    properties[key] = argTypeToJson(schema.types?.[key]);
+  }
+  return { type: "object", properties, required };
 }
 
 /*

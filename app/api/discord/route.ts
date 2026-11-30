@@ -1,7 +1,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
-  DISCORD_AI_MODEL, DISCORD_APPLICATION_ID, discordCommandAction, discordMessage,
+  DISCORD_APPLICATION_ID, discordCommandAction, discordMessage,
   discordReply, parseDiscordInteraction, registerDiscordCommands, verifyDiscordSignature,
 } from "@/lib/discord";
 import {
@@ -14,14 +14,16 @@ import {
   type AiKnowledgeResult,
 } from "@/lib/aiMemory";
 import { buildAiSystemPrompt, formatAiReference, formatToolCatalog, AI_AGENT_TOOL_INSTRUCTIONS } from "@/lib/aiPrompt";
-import { runAgent, buildContext, resolveIdentity, createRunController, releaseRun } from "@/lib/aiTools";
+import { createModelClient } from "@/lib/ai/model";
+import { getProjectContext } from "@/lib/ai/projectContext";
+import { runAgentLoop, buildContext, resolveIdentity, createRunController, releaseRun } from "@/lib/aiTools";
 import { redactSecrets } from "@/lib/aiTools/security";
 
 declare global {
   interface CloudflareEnv {
     DISCORD_BOT_TOKEN?: string;
     AI?: {
-      run(model: typeof DISCORD_AI_MODEL, inputs: {
+      run(model: string, inputs: {
         messages: { role: string; content: string }[];
         max_tokens: number;
       }): Promise<{ response?: string }>;
@@ -133,11 +135,10 @@ export async function POST(request: Request) {
   }
   const action = discordCommandAction(interaction);
   if (action.reply) return Response.json(action.reply);
-  if (!action.question || !env.AI || !env.DISCORD_AI_LIMIT) {
-    console.error("GB-AI: AI or rate-limit binding is not configured.");
+  if (!action.question || !env.DISCORD_AI_LIMIT) {
+    console.error("GB-AI: rate-limit binding is not configured.");
     return Response.json(discordReply("AI is not configured yet. Please contact the Founder."));
   }
-  const ai = env.AI;
   const limiter = env.DISCORD_AI_LIMIT;
   const question = action.question;
   const token = interaction.token;
@@ -174,7 +175,7 @@ export async function POST(request: Request) {
         }
         const turns = history
           .filter((m) => m.role === "user" || m.role === "assistant")
-          .map((m) => ({ role: m.role, content: m.content }));
+          .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
 
         const identity = await resolveIdentity({ admin, userClient: null, userId: linkedId, source: "discord" });
         const confirmMatch = /^confirm\s+([A-Za-z0-9_-]{1,64})$/i.exec(question.trim());
@@ -193,17 +194,23 @@ export async function POST(request: Request) {
         });
         createRunController(runId);
 
-        const system = `${buildAiSystemPrompt(referenceText)}\n\n${AI_AGENT_TOOL_INSTRUCTIONS}\n\n${formatToolCatalog(registry.list())}`;
-        const { reply } = await runAgent({
+        const envRecord = { ...process.env, ...(env as unknown as Record<string, unknown>) };
+        const model = createModelClient(envRecord);
+        if (!model.config.configured) {
+          throw new Error(`AI model is not configured. ${model.config.missing.join(" ")}`);
+        }
+        const projectContext = await getProjectContext(envRecord, admin);
+        const system = `${buildAiSystemPrompt(referenceText, projectContext)}\n\n${AI_AGENT_TOOL_INSTRUCTIONS}\n\n${formatToolCatalog(registry.list())}`;
+        const { reply, trace } = await runAgentLoop({
+          model,
           messages: [{ role: "system", content: system }, ...turns, { role: "user", content: question }],
-          runModel: (msgs, maxTokens = 500) =>
-            ai.run(DISCORD_AI_MODEL, { messages: msgs, max_tokens: maxTokens }).then((r) => r.response ?? ""),
           registry,
           ctx: toolCtx,
         });
         releaseRun(runId);
-        if (!reply) throw new Error("Workers AI returned an empty answer.");
-        content = reply;
+        if (!reply) throw new Error("The model returned an empty answer.");
+        const used = trace.filter((t) => t.ok).map((t) => t.name);
+        content = used.length > 0 ? `${reply}\n\n— Tools used: ${used.join(", ")}` : reply;
         if (admin && conversationId && linkedId) {
           try {
             await saveMessage({ conversationId, role: "assistant", content }, admin);
@@ -219,8 +226,8 @@ export async function POST(request: Request) {
         }
       }
     } catch {
-      console.error("GB-AI answer generation failed; check Workers AI and rate-limit bindings.");
-      content = "GB-AI could not generate an answer. Please try again later or contact the Founder.";
+      console.error("GB-AI answer generation failed; check the model provider configuration and rate-limit binding.");
+      content = "GB-AI could not generate an answer. Please try again later.";
     }
     const response = await fetch(
       `https://discord.com/api/v10/webhooks/${DISCORD_APPLICATION_ID}/${encodeURIComponent(token)}/messages/@original`,

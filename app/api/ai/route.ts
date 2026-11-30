@@ -1,6 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { DISCORD_AI_MODEL } from "@/lib/discord";
 import {
   createConversation,
   getConversationContext,
@@ -9,7 +8,9 @@ import {
   saveMessage,
 } from "@/lib/aiMemory";
 import { buildAiSystemPrompt, formatAiReference, formatToolCatalog, AI_AGENT_TOOL_INSTRUCTIONS } from "@/lib/aiPrompt";
-import { runAgent, buildContext, resolveIdentity, createRunController, cancelRun, releaseRun } from "@/lib/aiTools";
+import { createModelClient } from "@/lib/ai/model";
+import { getProjectContext } from "@/lib/ai/projectContext";
+import { runAgentLoop, buildContext, resolveIdentity, createRunController, cancelRun, releaseRun } from "@/lib/aiTools";
 import { redactSecrets } from "@/lib/aiTools/security";
 
 /*
@@ -26,7 +27,7 @@ import { redactSecrets } from "@/lib/aiTools/security";
 declare global {
   interface CloudflareEnv {
     AI?: {
-      run(model: typeof DISCORD_AI_MODEL, inputs: {
+      run(model: string, inputs: {
         messages: { role: string; content: string }[];
         max_tokens: number;
       }): Promise<{ response?: string }>;
@@ -129,10 +130,11 @@ export async function POST(request: Request) {
     }
   }
 
-  const ai = env.AI;
-  if (!ai) {
-    console.error("GB-AI web: AI binding is not configured.");
-    return Response.json({ error: "GB-AI is not configured yet." }, { status: 503 });
+  const envRecord = { ...process.env, ...(env as unknown as Record<string, unknown>) };
+  const model = createModelClient(envRecord);
+  if (!model.config.configured) {
+    console.error("GB-AI web: model not configured.", model.config.missing.join(" "));
+    return Response.json({ error: `GB-AI is not configured. ${model.config.missing.join(" ")}` }, { status: 503 });
   }
 
   const audit = (action: string, detail: Record<string, unknown>) => {
@@ -156,7 +158,7 @@ export async function POST(request: Request) {
 
     const turns = history
       .filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m) => ({ role: m.role, content: m.content }));
+      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
 
     const { registry, ctx: toolCtx } = buildContext({
       identity,
@@ -169,12 +171,12 @@ export async function POST(request: Request) {
     const controller = createRunController(runId);
     toolCtx.signal = controller.signal;
 
-    const system = `${buildAiSystemPrompt(referenceText)}\n\n${AI_AGENT_TOOL_INSTRUCTIONS}\n\n${formatToolCatalog(registry.list())}`;
+    const projectContext = await getProjectContext(envRecord, admin);
+    const system = `${buildAiSystemPrompt(referenceText, projectContext)}\n\n${AI_AGENT_TOOL_INSTRUCTIONS}\n\n${formatToolCatalog(registry.list())}`;
 
-    const { reply, trace } = await runAgent({
+    const { reply, trace } = await runAgentLoop({
+      model,
       messages: [{ role: "system", content: system }, ...turns, { role: "user", content: message }],
-      runModel: (msgs, maxTokens = 500) =>
-        ai.run(DISCORD_AI_MODEL, { messages: msgs, max_tokens: maxTokens }).then((r) => r.response ?? ""),
       registry,
       ctx: toolCtx,
     });
@@ -189,7 +191,12 @@ export async function POST(request: Request) {
       }
     }
 
-    return Response.json({ reply, conversationId, runId });
+    return Response.json({
+      reply,
+      conversationId,
+      runId,
+      trace: trace.map((t) => ({ name: t.name, ok: t.ok, risk: t.risk, error: t.error })),
+    });
   } catch (error) {
     releaseRun(runId);
     console.error("GB-AI web failed:", redactSecrets(error instanceof Error ? error.message : "unknown error"));
