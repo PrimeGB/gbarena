@@ -47,7 +47,7 @@ function GbAiWorkspace({ identity }: { identity: string }) {
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
   const [checking, setChecking] = useState(true);
-  const [workspace, setWorkspace] = useState<"conversation" | "discord" | "site" | "schedule">("conversation");
+  const [workspace, setWorkspace] = useState<"conversation" | "discord" | "site" | "schedule" | "commands">("conversation");
   const [siteView, setSiteView] = useState<"overview" | "competition" | "queues">("overview");
   const [mobileView, setMobileView] = useState<"core" | "chat">("core");
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -175,6 +175,7 @@ function GbAiWorkspace({ identity }: { identity: string }) {
               <button className={workspace === "discord" ? "gai-active" : ""} aria-pressed={workspace === "discord"} onClick={() => { setWorkspace("discord"); setMobileView("core"); }}><span aria-hidden="true">&#9839;</span>Discord</button>
               <button className={workspace === "site" ? "gai-active" : ""} aria-pressed={workspace === "site"} onClick={() => { setWorkspace("site"); setMobileView("core"); }}><span aria-hidden="true">&#9638;</span>Site info</button>
               <button className={workspace === "schedule" ? "gai-active" : ""} aria-pressed={workspace === "schedule"} onClick={() => { setWorkspace("schedule"); setMobileView("core"); }}><span aria-hidden="true">&#9719;</span>Schedule</button>
+              <button className={workspace === "commands" ? "gai-active" : ""} aria-pressed={workspace === "commands"} onClick={() => { setWorkspace("commands"); setMobileView("core"); }}><span aria-hidden="true">&#10003;</span>Confirmed commands</button>
             </nav>
             <button className="gai-new-chat" disabled={busy || messages.length === 0} onClick={() => { setMessages([]); setError(""); setDraft(""); setWorkspace("conversation"); }}>+ New conversation</button>
             <div className="gai-sidebar-bottom"><span><span className="gai-indicator" />Cloudflare AI</span><Link href="/staff/dashboard">&larr; Staff area</Link></div>
@@ -186,6 +187,11 @@ function GbAiWorkspace({ identity }: { identity: string }) {
             <AiCore thinking={busy} motionOverride={motionOverride} />
             {workspace === "discord" ? <section className="gai-context-panel" aria-label="Discord workspace"><h2>Discord</h2><div className="gai-discord-links"><a href="https://discord.com/channels/1508229536058183791" target="_blank" rel="noopener noreferrer">Open GameBattles Community &rarr;</a><button onClick={() => { setDraft("Help me plan the next steps for the GameBattles Discord community. Only describe capabilities that are actually connected."); setMobileView("chat"); }}>Discuss Discord with GB-AI</button></div><p>Use /gb ping in Discord to check the bot. This chat does not read or send Discord messages.</p></section>
               : workspace === "schedule" ? <SchedulePanel key={identity} identity={identity} />
+                : workspace === "commands" ? <section className="gai-context-panel gai-schedule" aria-label="Confirmed commands">
+                    <header><h2>Confirmed commands</h2><span>No automation connected</span></header>
+                    <p>Active commands and their verified run status will appear here when automation is connected. Schedule entries are plans only.</p>
+                    <div className="gai-schedule-items"><article><div><strong>Example only: Daily news draft</strong><span>Not active &middot; No automation is running for this example</span></div></article></div>
+                  </section>
                 : workspace === "site" ? <section className="gai-context-panel" aria-label="Site information"><div className="gai-context-tabs">{(["overview", "competition", "queues"] as const).map((tab) => <button key={tab} aria-pressed={siteView === tab} onClick={() => setSiteView(tab)}>{tab === "queues" ? "Work queues" : tab}</button>)}</div><dl>{metrics.map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{context ? context[key].toLocaleString() : "--"}</dd></div>)}</dl></section>
                 : <div className="gai-core-bottom"><span>AI CORE / {busy ? "PROCESSING" : "STANDBY"}</span><span>Conversation &amp; site context</span></div>}
           </section>
