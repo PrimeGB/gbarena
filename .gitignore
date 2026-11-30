@@ -49,3 +49,4 @@ supabase/.temp/
 # Local agent approval state and logs (never commit)
 local-agent/.approvals.json
 local-agent/.approvals.log
+local-agent/.agent-state.json

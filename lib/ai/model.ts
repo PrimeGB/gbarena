@@ -1,20 +1,21 @@
 /*
-  GameBattles AI — configurable model provider.
+  GameBattles AI — configurable model provider (intelligence upgrade).
 
-  One central place decides which model answers and how it is called. The web and
-  Discord surfaces both build a client from the same env, so switching provider or
-  model is an env change, never a code change.
+  Central place that decides which model answers and how it is called. Supports:
+    - openai / openrouter : OpenAI-compatible Chat Completions OR the OpenAI
+      Responses API (default for `openai`) with native function calling and
+      configurable reasoning effort.
+    - anthropic           : Anthropic Messages API with native tool use.
+    - cloudflare          : env.AI Workers AI binding (JSON tool fallback).
 
-  Supported providers (set AI_PROVIDER, or infer from the key present):
-    - openai      (OpenAI or any OpenAI-compatible endpoint via AI_BASE_URL)
-    - openrouter  (OpenRouter, OpenAI-compatible)
-    - anthropic   (Anthropic Messages API, native tool use)
-    - cloudflare  (env.AI Workers AI binding; JSON tool protocol fallback)
-
-  Required env per provider (never invented here — missing values are reported):
-    openai/openrouter: AI_API_KEY (or OPENAI_API_KEY / OPENROUTER_API_KEY), AI_MODEL
-    anthropic:         AI_API_KEY (or ANTHROPIC_API_KEY), AI_MODEL
-    cloudflare:        env.AI binding, AI_MODEL (defaults to the Llama model)
+  Env (never invented; missing values are reported):
+    AI_PROVIDER   openai | openrouter | anthropic | cloudflare
+    AI_API_KEY    (or OPENAI_API_KEY / OPENROUTER_API_KEY / ANTHROPIC_API_KEY)
+    AI_MODEL      model id; if unset for openai, the strongest available model
+                  is discovered from the account (see discoverStrongestModel).
+    AI_BASE_URL   optional override
+    AI_REASONING_EFFORT  low | medium | high (Responses API only)
+    AI_USE_RESPONSES     "0" to force Chat Completions for openai
 */
 
 export type AiProvider = "openai" | "openrouter" | "anthropic" | "cloudflare";
@@ -24,8 +25,8 @@ export interface ModelConfig {
   model: string;
   apiKey: string | null;
   baseUrl: string;
+  reasoningEffort: string;
   configured: boolean;
-  /** Human-readable list of exactly what is missing to enable this provider. */
   missing: string[];
 }
 
@@ -59,7 +60,7 @@ export interface ModelClient {
 }
 
 const DEFAULT_MODELS: Record<AiProvider, string> = {
-  openai: "gpt-4o",
+  openai: "gpt-5.1",
   openrouter: "anthropic/claude-3.5-sonnet",
   anthropic: "claude-3-5-sonnet-latest",
   cloudflare: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
@@ -71,6 +72,9 @@ const DEFAULT_BASE: Record<AiProvider, string> = {
   anthropic: "https://api.anthropic.com/v1",
   cloudflare: "",
 };
+
+// Preference order used when discovering the strongest available OpenAI model.
+const MODEL_PREFERENCE = ["gpt-5.1", "gpt-5", "o3", "o4-mini", "gpt-4.1", "gpt-4o"];
 
 function str(env: Record<string, unknown>, ...keys: string[]): string | null {
   for (const key of keys) {
@@ -92,8 +96,7 @@ function inferProvider(env: Record<string, unknown>): AiProvider {
   if (str(env, "OPENROUTER_API_KEY")) return "openrouter";
   if (str(env, "AI_API_KEY") || str(env, "OPENAI_API_KEY")) return "openai";
   // Never silently fall back to Cloudflare on Vercel: only use the Workers AI
-  // binding when it actually exists. Otherwise default to OpenAI so the error
-  // names the missing AI_API_KEY instead of a missing Cloudflare binding.
+  // binding when it actually exists.
   if (env.AI) return "cloudflare";
   return "openai";
 }
@@ -102,6 +105,7 @@ export function getModelConfig(env: Record<string, unknown>): ModelConfig {
   const provider = inferProvider(env);
   const model = str(env, "AI_MODEL") ?? DEFAULT_MODELS[provider];
   const baseUrl = str(env, "AI_BASE_URL") ?? DEFAULT_BASE[provider];
+  const reasoningEffort = (str(env, "AI_REASONING_EFFORT") ?? "medium").toLowerCase();
   const apiKey =
     provider === "anthropic"
       ? str(env, "ANTHROPIC_API_KEY", "AI_API_KEY")
@@ -121,12 +125,43 @@ export function getModelConfig(env: Record<string, unknown>): ModelConfig {
   }
   if (provider !== "cloudflare" && !baseUrl) missing.push("AI_BASE_URL is not set.");
 
-  return { provider, model, apiKey, baseUrl, configured: missing.length === 0, missing };
+  return { provider, model, apiKey, baseUrl, reasoningEffort, configured: missing.length === 0, missing };
 }
 
 export function describeModelConfig(config: ModelConfig): string {
   if (config.configured) return `${config.provider}:${config.model}`;
   return `${config.provider}:${config.model} (unconfigured — ${config.missing.join(" ")})`;
+}
+
+// Discover the strongest model the account can actually use. Falls back to the
+// configured/default model when the listing is unavailable.
+export async function discoverStrongestModel(env: Record<string, unknown>): Promise<string> {
+  const config = getModelConfig(env);
+  if (config.provider !== "openai" || !config.apiKey) return config.model;
+  try {
+    const response = await fetch(`${config.baseUrl}/models`, {
+      headers: { Authorization: `Bearer ${config.apiKey}` },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) return config.model;
+    const data = (await response.json()) as { data?: { id: string }[] };
+    const ids = new Set((data.data ?? []).map((m) => m.id));
+    for (const candidate of MODEL_PREFERENCE) {
+      if (ids.has(candidate)) return candidate;
+    }
+    return config.model;
+  } catch {
+    return config.model;
+  }
+}
+
+function parseArgs(raw: string): Record<string, unknown> {
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
 }
 
 function toOpenAiMessages(messages: ModelMessage[]): Record<string, unknown>[] {
@@ -142,33 +177,18 @@ function toOpenAiMessages(messages: ModelMessage[]): Record<string, unknown>[] {
         })),
       };
     }
-    if (m.role === "tool") {
-      return { role: "tool", tool_call_id: m.tool_call_id, content: m.content };
-    }
+    if (m.role === "tool") return { role: "tool", tool_call_id: m.tool_call_id, content: m.content };
     return { role: m.role, content: m.content };
   });
 }
 
-function parseArgs(raw: string): Record<string, unknown> {
-  try {
-    const value = JSON.parse(raw) as unknown;
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
-async function openAiCompatibleChat(
+async function openAiChat(
   config: ModelConfig,
   messages: ModelMessage[],
   tools: ToolSpec[],
   maxTokens: number,
 ): Promise<ModelReply> {
-  const body: Record<string, unknown> = {
-    model: config.model,
-    messages: toOpenAiMessages(messages),
-    max_tokens: maxTokens,
-  };
+  const body: Record<string, unknown> = { model: config.model, messages: toOpenAiMessages(messages), max_tokens: maxTokens };
   if (tools.length > 0) {
     body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
     body.tool_choice = "auto";
@@ -181,7 +201,7 @@ async function openAiCompatibleChat(
       ...(config.provider === "openrouter" ? { "HTTP-Referer": "https://gamebattles.app", "X-Title": "GameBattles GB-AI" } : {}),
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(90000),
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
@@ -191,12 +211,61 @@ async function openAiCompatibleChat(
     choices?: { message?: { content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[];
   };
   const message = data.choices?.[0]?.message;
-  const toolCalls = (message?.tool_calls ?? []).map((c) => ({
-    id: c.id,
-    name: c.function.name,
-    args: parseArgs(c.function.arguments),
-  }));
+  const toolCalls = (message?.tool_calls ?? []).map((c) => ({ id: c.id, name: c.function.name, args: parseArgs(c.function.arguments) }));
   return { text: message?.content ?? "", toolCalls };
+}
+
+// OpenAI Responses API: native function calling + reasoning effort.
+async function openAiResponses(
+  config: ModelConfig,
+  messages: ModelMessage[],
+  tools: ToolSpec[],
+  maxTokens: number,
+): Promise<ModelReply> {
+  const input: Record<string, unknown>[] = [];
+  for (const m of messages) {
+    if (m.role === "system") input.push({ role: "system", content: m.content });
+    else if (m.role === "user") input.push({ role: "user", content: m.content });
+    else if (m.role === "tool") input.push({ type: "function_call_output", call_id: m.tool_call_id, output: m.content });
+    else if (m.role === "assistant" && m.tool_calls && m.tool_calls.length > 0) {
+      if (m.content) input.push({ role: "assistant", content: m.content });
+      for (const c of m.tool_calls) input.push({ type: "function_call", call_id: c.id, name: c.name, arguments: JSON.stringify(c.args) });
+    } else if (m.role === "assistant") input.push({ role: "assistant", content: m.content });
+  }
+  const body: Record<string, unknown> = {
+    model: config.model,
+    input,
+    max_output_tokens: maxTokens,
+    store: false,
+  };
+  if (tools.length > 0) {
+    body.tools = tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.parameters }));
+  }
+  if (config.provider === "openai") body.reasoning = { effort: config.reasoningEffort };
+
+  const response = await fetch(`${config.baseUrl}/responses`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(120000),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`Model provider openai (responses) returned ${response.status}: ${detail.slice(0, 300)}`);
+  }
+  const data = (await response.json()) as {
+    output?: { type: string; content?: { type: string; text?: string }[]; call_id?: string; name?: string; arguments?: string }[];
+  };
+  let text = "";
+  const toolCalls: ModelToolCall[] = [];
+  for (const item of data.output ?? []) {
+    if (item.type === "function_call" && item.call_id && item.name) {
+      toolCalls.push({ id: item.call_id, name: item.name, args: parseArgs(item.arguments ?? "{}") });
+    } else if (item.type === "message" && item.content) {
+      for (const block of item.content) if (block.type === "output_text" && block.text) text += block.text;
+    }
+  }
+  return { text, toolCalls };
 }
 
 function toAnthropicMessages(messages: ModelMessage[]): { system: string; messages: Record<string, unknown>[] } {
@@ -205,20 +274,16 @@ function toAnthropicMessages(messages: ModelMessage[]): { system: string; messag
   for (const m of messages) {
     if (m.role === "system") {
       system += (system ? "\n\n" : "") + m.content;
-      continue;
-    }
-    if (m.role === "tool") {
+    } else if (m.role === "tool") {
       out.push({ role: "user", content: [{ type: "tool_result", tool_use_id: m.tool_call_id, content: m.content }] });
-      continue;
-    }
-    if (m.role === "assistant" && m.tool_calls && m.tool_calls.length > 0) {
+    } else if (m.role === "assistant" && m.tool_calls && m.tool_calls.length > 0) {
       const blocks: Record<string, unknown>[] = [];
       if (m.content) blocks.push({ type: "text", text: m.content });
       for (const c of m.tool_calls) blocks.push({ type: "tool_use", id: c.id, name: c.name, input: c.args });
       out.push({ role: "assistant", content: blocks });
-      continue;
+    } else {
+      out.push({ role: m.role, content: m.content });
     }
-    out.push({ role: m.role, content: m.content });
   }
   return { system, messages: out };
 }
@@ -230,24 +295,14 @@ async function anthropicChat(
   maxTokens: number,
 ): Promise<ModelReply> {
   const { system, messages: converted } = toAnthropicMessages(messages);
-  const body: Record<string, unknown> = {
-    model: config.model,
-    max_tokens: maxTokens,
-    messages: converted,
-  };
+  const body: Record<string, unknown> = { model: config.model, max_tokens: maxTokens, messages: converted };
   if (system) body.system = system;
-  if (tools.length > 0) {
-    body.tools = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
-  }
+  if (tools.length > 0) body.tools = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
   const response = await fetch(`${config.baseUrl}/messages`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": config.apiKey ?? "",
-      "anthropic-version": "2023-06-01",
-    },
+    headers: { "Content-Type": "application/json", "x-api-key": config.apiKey ?? "", "anthropic-version": "2023-06-01" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(120000),
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
@@ -258,9 +313,7 @@ async function anthropicChat(
   const toolCalls: ModelToolCall[] = [];
   for (const block of data.content ?? []) {
     if (block.type === "text" && block.text) text += block.text;
-    if (block.type === "tool_use" && block.id && block.name) {
-      toolCalls.push({ id: block.id, name: block.name, args: block.input ?? {} });
-    }
+    if (block.type === "tool_use" && block.id && block.name) toolCalls.push({ id: block.id, name: block.name, args: block.input ?? {} });
   }
   return { text, toolCalls };
 }
@@ -285,13 +338,14 @@ export function createModelClient(env: Record<string, unknown>): ModelClient {
   return {
     config,
     async chat(messages, tools, opts) {
-      const maxTokens = opts?.maxTokens ?? 1200;
-      if (!config.configured) {
-        throw new Error(`AI model is not configured. ${config.missing.join(" ")}`);
-      }
+      const maxTokens = opts?.maxTokens ?? 1500;
+      if (!config.configured) throw new Error(`AI model is not configured. ${config.missing.join(" ")}`);
       if (config.provider === "anthropic") return anthropicChat(config, messages, tools, maxTokens);
       if (config.provider === "cloudflare") return cloudflareChat(env, config, messages, maxTokens);
-      return openAiCompatibleChat(config, messages, tools, maxTokens);
+      if (config.provider === "openai" && str(env, "AI_USE_RESPONSES") !== "0") {
+        return openAiResponses(config, messages, tools, maxTokens);
+      }
+      return openAiChat(config, messages, tools, maxTokens);
     },
   };
 }

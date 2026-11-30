@@ -8,6 +8,8 @@
 // contents or diffs to the cloud, and never pushes or deploys.
 
 import { config, assertConfigured } from "./config.mjs";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { normalizeTask, scopeAllows } from "./protocol.mjs";
 import { modelChat, parseToolCall, isAvailable } from "./model.mjs";
 import { authorize, grant, reject, taskHash, mode } from "./approval.mjs";
@@ -64,6 +66,18 @@ export async function runTask(task) {
   const state = { edited: new Set() };
   const th = taskHash(task);
   const branch = `${config.branchPrefix}-${task.task_id}`;
+  const checkpoint = (step) => {
+    try {
+      writeFileSync(
+        join(config.repoDir, "local-agent", ".agent-state.json"),
+        JSON.stringify({ taskId: task.task_id, step, edited: [...state.edited], at: new Date().toISOString() }),
+        "utf8",
+      );
+    } catch {
+      /* checkpoint is best-effort */
+    }
+  };
+  checkpoint(0);
   const messages = [
     { role: "system", content: SYSTEM },
     {
@@ -101,6 +115,7 @@ export async function runTask(task) {
       messages.push({ role: "user", content: "You have edited files. Run checks with run_command(\"npx tsc --noEmit\") and run_command(\"npm run lint\"), then reply with a summary." });
     }
     finalText = "";
+    checkpoint(step + 1);
   }
 
   const summaryParts = [];

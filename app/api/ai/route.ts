@@ -137,6 +137,10 @@ export async function POST(request: Request) {
   }
 
   const envRecord = { ...process.env, ...(env as unknown as Record<string, unknown>) };
+  if (!envRecord.AI_MODEL) {
+    const { discoverStrongestModel } = await import("@/lib/ai/model");
+    envRecord.AI_MODEL = await discoverStrongestModel(envRecord);
+  }
   const model = createModelClient(envRecord);
   if (!model.config.configured) {
     console.error("GB-AI web: model not configured.", model.config.missing.join(" "));

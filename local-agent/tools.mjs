@@ -101,6 +101,7 @@ export function runCommand(command) {
   }
   if (bin === "npx" && (args[0] === "tsc" || args[0] === "eslint")) return run("npx", args);
   if (bin === "npm" && (args[0] === "run" || args[0] === "test")) return run("npm", args);
+  if (bin === "npm" && args[0] === "install") return run("npm", args, 300000);
   if (bin === "node" && args[0] && args[0].startsWith("tests/")) return run("node", args);
   throw new Error(`Command not allowed: ${command}`);
 }

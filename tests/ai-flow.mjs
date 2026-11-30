@@ -82,6 +82,12 @@ const toolName = "read_local_file";
 const toolArgs = { path: "package.json" };
 
 const registry = buildRegistry();
+check("specialist and research tools registered", () => {
+  const names = registry.list().map((t) => t.name);
+  if (!names.includes("delegate")) throw new Error("delegate tool missing");
+  if (!names.includes("web_search")) throw new Error("web_search tool missing");
+  if (!names.includes("local_create_task")) throw new Error("local task tool missing");
+});
 registry.register({
   name: "read_local_file",
   description: "Read a local repository file (test fallback).",

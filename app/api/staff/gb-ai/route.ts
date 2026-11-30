@@ -73,6 +73,10 @@ async function handle(request: Request) {
       /* not on Cloudflare (Vercel-native): process.env is the runtime env */
     }
     const envRecord = env;
+    if (!envRecord.AI_MODEL) {
+      const { discoverStrongestModel } = await import("@/lib/ai/model");
+      envRecord.AI_MODEL = await discoverStrongestModel(envRecord);
+    }
     const model = createModelClient(envRecord);
     const admin = adminClient();
 
