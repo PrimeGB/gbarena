@@ -80,6 +80,7 @@ async function walk(root: string, relative: string, out: ProjectIndexEntry[]): P
       continue;
     }
     if (!entry.isFile()) continue;
+    if (entry.name === ".agent-state.json" || entry.name === ".DS_Store" || entry.name.endsWith(".log")) continue;
     const ext = path.extname(entry.name).toLowerCase();
     if (SKIP_EXTENSIONS.has(ext)) continue;
     if (entry.name.startsWith(".env") || entry.name.endsWith(".pem") || entry.name.endsWith(".key")) continue;
@@ -102,9 +103,20 @@ async function walk(root: string, relative: string, out: ProjectIndexEntry[]): P
 
 export async function scanProject(root = process.cwd()): Promise<ProjectIndexEntry[]> {
   const out: ProjectIndexEntry[] = [];
-  const roots = ["app", "components", "lib", "supabase/migrations", "local-agent", "tests", "scripts"];
+  const roots = ["app", "components", "lib", "public", "supabase/migrations", "local-agent", "tests", "scripts"];
   for (const dir of roots) await walk(root, dir, out);
-  for (const file of ["package.json", "tsconfig.json", "wrangler.jsonc", "next.config.ts", "AGENTS.md"]) {
+  for (const file of [
+    "package.json",
+    "tsconfig.json",
+    "wrangler.jsonc",
+    "next.config.ts",
+    "open-next.config.ts",
+    "cloudflare-env.d.ts",
+    "eslint.config.mjs",
+    "postcss.config.mjs",
+    "AGENTS.md",
+    "README.md",
+  ]) {
     try {
       const content = await readFile(path.join(root, file), "utf8");
       out.push({

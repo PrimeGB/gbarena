@@ -55,6 +55,8 @@ await check("index includes migrations and AI tools", async () => {
   const paths = new Set(entries.map((entry) => entry.path));
   if (!paths.has("supabase/migrations/20261129190000_ai_brain_memory.sql")) throw new Error("memory migration not indexed");
   if (!paths.has("lib/aiTools/registry.ts")) throw new Error("registry not indexed");
+  if (!paths.has("open-next.config.ts")) throw new Error("Cloudflare config not indexed");
+  if (!paths.has("public/sw.js")) throw new Error("public service worker not indexed");
 });
 
 await check("index excludes dependencies and secrets", async () => {
