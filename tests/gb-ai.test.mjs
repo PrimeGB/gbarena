@@ -54,6 +54,9 @@ test("chat sends on Enter but preserves Shift+Enter and IME composition", () => 
   };
   const textarea = findTextarea(tree);
   assert.ok(textarea);
+  assert.equal(textarea.props.placeholder, "Chat...");
+  assert.equal(textarea.props.enterKeyHint, "send");
+  assert.equal(textarea.props["aria-describedby"], "gai-message-help");
   for (const [key, shiftKey, isComposing, shouldSend] of [
     ["Enter", false, false, true], ["Enter", true, false, false],
     ["Enter", false, true, false], ["a", false, false, false],

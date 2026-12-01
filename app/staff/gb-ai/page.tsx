@@ -148,7 +148,6 @@ function GbAiWorkspace({ identity }: { identity: string }) {
               <button className={workspace === "schedule" ? "gai-active" : ""} aria-pressed={workspace === "schedule"} onClick={() => { setWorkspace("schedule"); setMobileView("core"); }}><span aria-hidden="true">&#9719;</span>Schedule</button>
               <button className={workspace === "commands" ? "gai-active" : ""} aria-pressed={workspace === "commands"} onClick={() => { setWorkspace("commands"); setMobileView("core"); }}><span aria-hidden="true">&#10003;</span>Confirmed commands</button>
             </nav>
-            <button className="gai-new-chat" disabled={busy || messages.length === 0} onClick={() => { setMessages([]); setError(""); setDraft(""); setWorkspace("conversation"); }}>+ New conversation</button>
             <div className="gai-sidebar-bottom"><span><span className="gai-indicator" />GB-AI model</span><Link href="/staff/dashboard">&larr; Staff area</Link></div>
             <div className="gai-mobile-switch"><button aria-pressed={mobileView === "core"} onClick={() => setMobileView("core")}>AI Core</button><button aria-pressed={mobileView === "chat"} onClick={() => setMobileView("chat")}>Chat</button></div>
           </aside>
@@ -166,7 +165,6 @@ function GbAiWorkspace({ identity }: { identity: string }) {
                 : <div className="gai-core-bottom"><span>AI CORE / {busy ? "PROCESSING" : "STANDBY"}</span></div>}
           </section>
           <section className="gai-chat" aria-label="Private conversation">
-            <header><h2>Conversation</h2><span className="gai-private">GB-AI</span></header>
             <div className="gai-transcript" role="log" aria-label="Conversation history" aria-live="polite" aria-relevant="additions">
               {messages.length === 0 && <div className="gai-welcome"><span className="gai-mini-orb" /><h3>What are we working on?</h3></div>}
               {messages.map((message, index) => <article className={`gai-message gai-message-${message.role}`} key={index}><h3>{message.role === "user" ? "You" : "GB-AI"}</h3><p>{message.content}</p></article>)}
@@ -177,13 +175,13 @@ function GbAiWorkspace({ identity }: { identity: string }) {
             <form onSubmit={send} className="gai-composer">
               {error && <p className="gai-error" role="alert">{error}</p>}
               <label className="gai-sr-only" htmlFor="gai-message">Your message</label>
-              <textarea id="gai-message" placeholder="Talk to GB-AI..." value={draft} maxLength={2000} disabled={busy} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => {
+              <span id="gai-message-help" className="gai-sr-only">Press Enter to send, or Shift+Enter for a new line.</span>
+              <textarea id="gai-message" aria-describedby="gai-message-help" enterKeyHint="send" placeholder="Chat..." value={draft} maxLength={2000} disabled={busy} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
                   event.currentTarget.form?.requestSubmit();
                 }
               }} rows={3} />
-              <div><span>{draft.length}/2,000</span><button type="submit" disabled={busy || !draft.trim()}>{busy ? "Thinking..." : "Send message"} <span aria-hidden="true">&rarr;</span></button></div>
               <p>Private session &middot; Tools enabled &middot; Destructive actions need Founder confirmation</p>
             </form>
           </section>
