@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@/lib/useUser";
-import { isRecord, parseGbAiContext, type GbAiContext, type GbAiMessage } from "@/lib/gbAi";
+import { buildGbAiConversation, isRecord, parseGbAiContext, readGbAiStream, type GbAiContext, type GbAiMessage, type GbAiProgress } from "@/lib/gbAi";
 import AiCore from "./AiCore";
 import SchedulePanel from "./SchedulePanel";
 import "./gb-ai.css";
@@ -15,17 +15,19 @@ const shortcuts = [
   ["Draft an update", "Draft a short plain-language community update. Ask me what has actually shipped before making claims."],
 ];
 
-async function requestAi(method: "GET" | "POST", signal: AbortSignal, messages?: GbAiMessage[]) {
+async function requestAi(method: "GET" | "POST", signal: AbortSignal, messages?: GbAiMessage[], onProgress?: (progress: GbAiProgress) => void) {
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session) throw new Error("Sign in again to use GB-AI.");
   const response = await fetch("/api/staff/gb-ai", {
     method,
-    headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json", ...(onProgress ? { Accept: "application/x-ndjson" } : {}) },
     body: messages ? JSON.stringify({ messages }) : undefined,
     signal,
     cache: "no-store",
   });
-  const payload: unknown = await response.json();
+  const payload: unknown = response.ok && response.headers.get("content-type")?.includes("application/x-ndjson") && onProgress
+    ? await readGbAiStream(response, onProgress)
+    : await response.json();
   if (!isRecord(payload)) throw new Error("GB-AI returned an invalid response.");
   if (!response.ok) throw new Error(typeof payload.error === "string" ? payload.error : "GB-AI is unavailable.");
   return payload;
@@ -45,7 +47,9 @@ function GbAiWorkspace({ identity }: { identity: string }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [trace, setTrace] = useState<{ name: string; ok: boolean; risk?: string; error?: string }[]>([]);
+  const [progress, setProgress] = useState<string[]>([]);
+  const [pendingQuestion, setPendingQuestion] = useState("");
+  const [progressHistory, setProgressHistory] = useState<string[][]>([]);
   const [connected, setConnected] = useState(false);
   const [checking, setChecking] = useState(true);
   const [workspace, setWorkspace] = useState<"conversation" | "discord" | "site" | "schedule" | "commands">("conversation");
@@ -53,6 +57,7 @@ function GbAiWorkspace({ identity }: { identity: string }) {
   const [mobileView, setMobileView] = useState<"core" | "chat">("core");
   const end = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController | null>(null);
+  const progressSteps = useRef<string[]>([]);
   const allowed = access?.identity === identity && access.allowed;
 
   useEffect(() => {
@@ -91,7 +96,7 @@ function GbAiWorkspace({ identity }: { identity: string }) {
     return () => controller.abort();
   }, [allowed]);
 
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages, busy]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages, busy, progress]);
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -99,25 +104,40 @@ function GbAiWorkspace({ identity }: { identity: string }) {
     if (!question || busy || !allowed) return;
     const controller = new AbortController();
     pending.current = controller;
-    const conversation: GbAiMessage[] = [...messages.slice(-10), { role: "user", content: question }];
+    const conversation = buildGbAiConversation(messages, question);
     setBusy(true);
+    setPendingQuestion(question);
+    progressSteps.current = [];
+    setProgress([]);
     setError("");
     try {
-      const payload = await requestAi("POST", controller.signal, conversation);
+      const payload = await requestAi("POST", controller.signal, conversation, (event) => {
+        if (controller.signal.aborted || event.type === "started") return;
+        const name = event.name.replace(/_/g, " ");
+        const text = event.type === "tool_started"
+          ? `Running ${name}...`
+          : event.needsApproval ? `${name} needs confirmation.` : event.ok ? `Finished ${name}.` : `${name} could not be completed.`;
+        progressSteps.current = [...progressSteps.current, text].slice(-16);
+        setProgress(progressSteps.current);
+      });
       const answer = payload.answer;
       if (typeof answer !== "string" || !answer.trim()) throw new Error("GB-AI returned no answer.");
       const snapshot = parseGbAiContext(payload.context);
       if (!snapshot) throw new Error("GB-AI returned an incomplete site snapshot.");
       if (controller.signal.aborted) return;
       setMessages((previous) => [...previous, { role: "user", content: question }, { role: "assistant", content: answer }]);
-      setTrace(Array.isArray(payload.trace) ? (payload.trace as { name: string; ok: boolean; risk?: string; error?: string }[]) : []);
+      setProgressHistory((previous) => [...previous, progressSteps.current]);
       setContext(snapshot);
       setConnected(true);
       setDraft("");
     } catch (reason: unknown) {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "GB-AI could not respond.");
     } finally {
-      if (!controller.signal.aborted) setBusy(false);
+      if (!controller.signal.aborted) {
+        setBusy(false);
+        setPendingQuestion("");
+        setProgress([]);
+      }
     }
   }
 
@@ -166,10 +186,10 @@ function GbAiWorkspace({ identity }: { identity: string }) {
           </section>
           <section className="gai-chat" aria-label="Private conversation">
             <div className="gai-transcript" role="log" aria-label="Conversation history" aria-live="polite" aria-relevant="additions">
-              {messages.length === 0 && <div className="gai-welcome"><span className="gai-mini-orb" /><h3>What are we working on?</h3></div>}
-              {messages.map((message, index) => <article className={`gai-message gai-message-${message.role}`} key={index}><h3>{message.role === "user" ? "You" : "GB-AI"}</h3><p>{message.content}</p></article>)}
-              {trace.length > 0 && <p className="gai-working" role="status">Tools used: {trace.map((t) => `${t.name}${t.ok ? "" : " (failed)"}`).join(", ")}</p>}
-              {busy && <p className="gai-working" role="status">GB-AI is thinking<span>...</span></p>}
+              {messages.length === 0 && !pendingQuestion && <div className="gai-welcome"><span className="gai-mini-orb" /><h3>What are we working on?</h3></div>}
+              {messages.map((message, index) => <div key={index}>{message.role === "assistant" && progressHistory[Math.floor(index / 2)]?.length > 0 && <div className="gai-working">{progressHistory[Math.floor(index / 2)].map((step, stepIndex) => <p key={stepIndex}>{step}</p>)}</div>}<article className={`gai-message gai-message-${message.role}`}><h3>{message.role === "user" ? "You" : "GB-AI"}</h3><p>{message.content}</p></article></div>)}
+              {pendingQuestion && <article className="gai-message gai-message-user"><h3>You</h3><p>{pendingQuestion}</p></article>}
+              {busy && <div className="gai-working" role="status">{progress.length ? progress.map((step, index) => <p key={index}>{step}</p>) : "GB-AI is working..."}</div>}
               <div ref={end} />
             </div>
             <form onSubmit={send} className="gai-composer">

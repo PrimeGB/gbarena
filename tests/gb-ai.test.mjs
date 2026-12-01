@@ -20,8 +20,8 @@ const snapshot = Object.fromEntries(helpers.GB_AI_CONTEXT_FIELDS.map((field) => 
 
 test("chat sends on Enter but preserves Shift+Enter and IME composition", () => {
   const states = [
-    { identity: "founder", allowed: true, error: "" }, null, [], "hello", false, "", false, false,
-    "conversation", "overview", "core", false, false, "",
+    { identity: "founder", allowed: true, error: "" }, null, [], "hello", false, "", [], "", [], false, false,
+    "conversation", "overview", "core",
   ];
   let stateIndex = 0;
   const jsx = (type, props) => ({ type, props });
@@ -90,7 +90,7 @@ test("planner rejects corrupt saved items, duplicate identities and excessive st
   ]) assert.throws(() => parseGbAiSchedule(value), /saved schedule is invalid/);
 });
 
-function harness({ role = "owner", portal = true, limited = false, aiError = false } = {}) {
+function harness({ role = "owner", portal = true, limited = false, aiError = false, progress = [] } = {}) {
   const calls = [];
   const modelCalls = [];
   const route = load("app/api/staff/gb-ai/route.ts", {
@@ -113,7 +113,8 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
       AI_AGENT_TOOL_INSTRUCTIONS: "",
     },
     "@/lib/aiTools": {
-      runAgentLoop: async ({ model, messages }) => {
+      runAgentLoop: async ({ model, messages, onProgress }) => {
+        for (const event of progress) onProgress?.(event);
         const reply = await model.chat(messages);
         return { reply: reply.text, trace: [] };
       },
@@ -177,6 +178,99 @@ test("AI receives only whitelisted live counts and bounded conversation; returns
   assert.match(inputs[0].content, /GB-AI system prompt/);
 });
 
+test("streamed chat reports real tool progress and a validated final answer", async () => {
+  const progress = [
+    { type: "tool_started", name: "inspect_team" },
+    { type: "tool_finished", name: "inspect_team", ok: true, needsApproval: false },
+  ];
+  const h = harness({ progress });
+  const req = request();
+  req.headers.set("Accept", "application/x-ndjson");
+  const response = await h.route.POST(req);
+  assert.match(response.headers.get("content-type"), /application\/x-ndjson/);
+  const events = [];
+  const result = await helpers.readGbAiStream(response, (event) => events.push(event));
+  assert.deepEqual(events, [{ type: "started" }, ...progress]);
+  assert.equal(result.answer, "Here is your site briefing.");
+  assert.deepEqual(result.context, snapshot);
+  const denied = request();
+  denied.headers.set("Accept", "application/x-ndjson");
+  assert.equal((await harness({ role: "admin" }).route.POST(denied)).status, 403);
+});
+
+test("stream parser handles split UTF-8 messages and rejects incomplete or failed replies", async () => {
+  const encoder = new TextEncoder();
+  const bytes = encoder.encode('{"type":"tool_started","name":"inspect_team"}\n{"type":"result","answer":"Café"}\n');
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+      controller.close();
+    },
+  }));
+  const events = [];
+  assert.equal((await helpers.readGbAiStream(response, (event) => events.push(event))).answer, "Café");
+  assert.deepEqual(events, [{ type: "tool_started", name: "inspect_team" }]);
+  for (const [body, message] of [
+    ['{"type":"started"}\n', /stopped before returning/],
+    ['{"type":"error","error":"Model unavailable"}\n', /Model unavailable/],
+    ['{"type":"tool_started","name":"invalid name"}\n', /invalid progress/],
+    [`{"type":"result","answer":"${"x".repeat(65536)}"}\n`, /oversized progress/],
+  ]) await assert.rejects(helpers.readGbAiStream(new Response(body), () => {}), message);
+});
+
+test("follow-up conversation keeps complete recent turns within the server limit", () => {
+  const history = Array.from({ length: 10 }, (_, index) => ({
+    role: index % 2 ? "assistant" : "user",
+    content: index % 2 ? "a".repeat(8000) : "q".repeat(2000),
+  }));
+  const conversation = helpers.buildGbAiConversation(history, "follow-up");
+  assert.equal(conversation.length, 5);
+  assert.deepEqual(helpers.parseGbAiMessages(conversation), conversation);
+  assert.equal(helpers.parseGbAiMessages([{ role: "user", content: "q" }, { role: "assistant", content: "a".repeat(8001) }, { role: "user", content: "q" }]), null);
+});
+
+test("streamed model failures surface as errors instead of successful replies", async () => {
+  const req = request();
+  req.headers.set("Accept", "application/x-ndjson");
+  const response = await harness({ aiError: true }).route.POST(req);
+  await assert.rejects(helpers.readGbAiStream(response, () => {}), /GB-AI could not respond/);
+});
+
+test("agent progress reflects actual tool execution and exhausted runs do not report success", async () => {
+  const { runAgentLoop } = load("lib/aiTools/agentLoop.ts");
+  const events = [];
+  const registry = {
+    specs: () => [],
+    invoke: async (name) => ({ name, ok: true, summary: "checked" }),
+  };
+  let turn = 0;
+  const model = {
+    config: { provider: "openai" },
+    chat: async () => ++turn === 1
+      ? { text: "", toolCalls: [{ id: "1", name: "inspect_team", args: {} }] }
+      : { text: "Checked.", toolCalls: [] },
+  };
+  const ctx = { signal: new AbortController().signal };
+  const result = await runAgentLoop({ model, messages: [], registry, ctx, onProgress: (event) => events.push(event) });
+  assert.equal(result.reply, "Checked.");
+  assert.deepEqual(events, [
+    { type: "tool_started", name: "inspect_team" },
+    { type: "tool_finished", name: "inspect_team", ok: true, needsApproval: false },
+  ]);
+  const exhausted = await runAgentLoop({
+    model: { config: { provider: "openai" }, chat: async () => ({ text: "All done.", toolCalls: [{ id: "1", name: "inspect_team", args: {} }] }) },
+    messages: [], registry, ctx, maxIterations: 1,
+  });
+  assert.match(exhausted.reply, /could not complete/);
+});
+
+test("development tasks report an unconfigured local agent instead of silently queuing work", async () => {
+  const { localTools } = load("lib/aiTools/adapters/local.ts");
+  const create = localTools().find((tool) => tool.name === "local_create_task");
+  assert.ok(create);
+  await assert.rejects(create.handler({ env: {}, admin: null }, { description: "Fix a page" }), /local coding agent is not configured/);
+});
+
 test("rate limits and AI failures are explicit errors, not invented successful replies", async () => {
   const limited = harness({ limited: true });
   assert.equal((await limited.route.POST(request())).status, 429);
@@ -213,6 +307,34 @@ test("Vercel relays to the fixed Worker endpoint without forwarding browser cook
     const h = harness();
     assert.equal((await (await h.route.POST(request())).json()).answer, "Real Worker answer");
     assert.equal(h.calls.length, 0);
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = previousEnv;
+    if (previousWorker === undefined) delete process.env.GB_AI_USE_WORKER;
+    else process.env.GB_AI_USE_WORKER = previousWorker;
+  }
+});
+
+test("Vercel forwards progress streams from the Worker", async () => {
+  const previousEnv = process.env.VERCEL_ENV;
+  const previousWorker = process.env.GB_AI_USE_WORKER;
+  const previousFetch = globalThis.fetch;
+  process.env.VERCEL_ENV = "production";
+  process.env.GB_AI_USE_WORKER = "1";
+  try {
+    globalThis.fetch = async (_url, options) => {
+      assert.equal(options.headers.Accept, "application/x-ndjson");
+      return new Response('{"type":"started"}\n{"type":"result","answer":"Worker reply"}\n', {
+        headers: { "Content-Type": "application/x-ndjson" },
+      });
+    };
+    const req = request();
+    req.headers.set("Accept", "application/x-ndjson");
+    const response = await harness().route.POST(req);
+    const progress = [];
+    assert.equal((await helpers.readGbAiStream(response, (event) => progress.push(event))).answer, "Worker reply");
+    assert.deepEqual(progress, [{ type: "started" }]);
   } finally {
     globalThis.fetch = previousFetch;
     if (previousEnv === undefined) delete process.env.VERCEL_ENV;

@@ -5,6 +5,7 @@ import { createModelClient } from "@/lib/ai/model";
 import { getProjectContext } from "@/lib/ai/projectContext";
 import { buildAiSystemPrompt, formatToolCatalog, AI_AGENT_TOOL_INSTRUCTIONS } from "@/lib/aiPrompt";
 import { runAgentLoop, buildContext, resolveIdentity } from "@/lib/aiTools";
+import type { AgentProgress } from "@/lib/aiTools/agentLoop";
 import { logAiActivity } from "@/lib/aiMemory";
 
 export const dynamic = "force-dynamic";
@@ -26,18 +27,24 @@ async function handle(request: Request) {
   if (!authorization || !/^Bearer [\w.-]+$/.test(authorization)) {
     return failure("Sign in to use GB-AI.", 401);
   }
+  const wantsStream = request.method === "POST" && request.headers.get("accept")?.includes("application/x-ndjson");
   try {
     // The main site can run the Brain directly on Vercel. Set GB_AI_USE_WORKER=1
     // only when the Cloudflare Worker should handle inference instead.
     if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1") {
       const response = await fetch(WORKER_ENDPOINT, {
         method: request.method,
-        headers: { Authorization: authorization, "Content-Type": "application/json" },
+        headers: { Authorization: authorization, "Content-Type": "application/json", ...(wantsStream ? { Accept: "application/x-ndjson" } : {}) },
         body: request.method === "POST" ? await readBody(request) : undefined,
         redirect: "error",
         signal: AbortSignal.timeout(55000),
         cache: "no-store",
       });
+      if (wantsStream && response.headers.get("content-type")?.includes("application/x-ndjson")) {
+        return new Response(response.body, {
+          status: response.status, headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" },
+        });
+      }
       const payload: unknown = await response.json();
       if (!isRecord(payload)) throw new Error("Invalid GB-AI upstream response.");
       return Response.json(payload, {
@@ -129,20 +136,58 @@ async function handle(request: Request) {
     const system = `${buildAiSystemPrompt("", projectContext)}\n\n${AI_AGENT_TOOL_INSTRUCTIONS}\n\n${formatToolCatalog(registry.list())}`;
     const turns = messages.map((m) => ({ role: m.role, content: m.content }));
 
-    const { reply, trace } = await runAgentLoop({
-      model,
-      messages: [{ role: "system", content: system }, ...turns],
-      registry,
-      ctx: toolCtx,
-    });
-    const answer = reply.trim();
-    if (!answer) throw new Error("The model returned no answer.");
+    const run = async (onProgress?: (progress: AgentProgress) => void) => {
+      const { reply, trace } = await runAgentLoop({
+        model,
+        messages: [{ role: "system", content: system }, ...turns],
+        registry,
+        ctx: toolCtx,
+        onProgress,
+      });
+      const answer = reply.trim();
+      if (!answer) throw new Error("The model returned no answer.");
+      return {
+        answer: answer.slice(0, 8000),
+        context,
+        trace: trace.map((t) => ({ name: t.name, ok: t.ok, risk: t.risk, error: t.error })),
+      };
+    };
 
-    return Response.json({
-      answer: answer.slice(0, 8000),
-      context,
-      trace: trace.map((t) => ({ name: t.name, ok: t.ok, risk: t.risk, error: t.error })),
-    }, { headers: { "Cache-Control": "no-store" } });
+    if (!wantsStream) return Response.json(await run(), { headers: { "Cache-Control": "no-store" } });
+
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (request.signal.aborted) abort();
+    else request.signal.addEventListener("abort", abort, { once: true });
+    toolCtx.signal = controller.signal;
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      start(streamController) {
+        const emit = (event: object) => {
+          if (!controller.signal.aborted) streamController.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        };
+        void (async () => {
+          try {
+            emit({ type: "started" });
+            const result = await run(emit);
+            emit({ type: "result", ...result });
+          } catch (error: unknown) {
+            if (!controller.signal.aborted) {
+              console.error("GB-AI streaming request failed.", error instanceof Error ? error.name : "UnknownError");
+              emit({ type: "error", error: "GB-AI could not respond. Please retry or check the model configuration." });
+            }
+          } finally {
+            request.signal.removeEventListener("abort", abort);
+            if (streamController.desiredSize !== null) streamController.close();
+          }
+        })();
+      },
+      cancel() {
+        abort();
+        request.signal.removeEventListener("abort", abort);
+      },
+    });
+    return new Response(stream, { headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" } });
   } catch (error: unknown) {
     if (error instanceof RangeError) return failure("The conversation request is too large.", 413);
     console.error("GB-AI request failed.", error instanceof Error ? error.name : "UnknownError");

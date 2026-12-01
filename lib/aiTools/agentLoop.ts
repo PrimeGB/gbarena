@@ -43,6 +43,10 @@ export interface AgentLoopResult {
   trace: ToolResult[];
 }
 
+export type AgentProgress =
+  | { type: "tool_started"; name: string }
+  | { type: "tool_finished"; name: string; ok: boolean; needsApproval: boolean };
+
 export async function runAgentLoop(options: {
   model: ModelClient;
   messages: ModelMessage[];
@@ -50,18 +54,16 @@ export async function runAgentLoop(options: {
   ctx: ToolContext;
   maxIterations?: number;
   maxTokens?: number;
+  onProgress?: (progress: AgentProgress) => void;
 }): Promise<AgentLoopResult> {
   const iterations = Math.min(Math.max(options.maxIterations ?? MAX_ITERATIONS, 1), 12);
   const messages: ModelMessage[] = [...options.messages];
   const trace: ToolResult[] = [];
   const specs = options.registry.specs();
-  let last = "";
 
   for (let i = 0; i < iterations; i += 1) {
     if (options.ctx.signal.aborted) throw new Error("Run cancelled.");
     const reply = await options.model.chat(messages, specs, { maxTokens: options.maxTokens ?? 1200 });
-    last = reply.text;
-
     let calls = reply.toolCalls;
     if (calls.length === 0 && options.model.config.provider === "cloudflare" && reply.text.trim().startsWith("{")) {
       const fallback = parseJsonTool(reply.text);
@@ -73,7 +75,10 @@ export async function runAgentLoop(options: {
 
     messages.push({ role: "assistant", content: reply.text, tool_calls: calls });
     for (const call of calls) {
+      if (options.ctx.signal.aborted) throw new Error("Run cancelled.");
+      options.onProgress?.({ type: "tool_started", name: call.name });
       const result = await options.registry.invoke(call.name, call.args, options.ctx);
+      options.onProgress?.({ type: "tool_finished", name: result.name, ok: result.ok, needsApproval: result.needsApproval === true });
       trace.push(result);
       const payload = result.needsApproval
         ? { needsApproval: true, requestId: result.requestId, error: result.error }
@@ -90,5 +95,5 @@ export async function runAgentLoop(options: {
     }
   }
 
-  return { reply: last.trim() || "I could not complete that task within the step budget.", trace };
+  return { reply: "I could not complete that task within the step budget. Please review the completed checks and try again.", trace };
 }

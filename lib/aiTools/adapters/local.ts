@@ -34,6 +34,9 @@ export function localTools(): ToolDefinition[] {
         types: { description: "string", requirements: "string[]", priority: "string", scope: "string", approval: "string", plan: "string" },
       },
       handler: async (ctx, args) => {
+        if (typeof ctx.env.LOCAL_AGENT_TOKEN !== "string" || !ctx.env.LOCAL_AGENT_TOKEN.trim()) {
+          throw new Error("The private local coding agent is not configured. Connect it before creating development tasks.");
+        }
         const admin = requireAdmin(ctx);
         const description = String(args.description).trim().slice(0, 4000);
         if (!description) throw new Error("A task description is required.");
