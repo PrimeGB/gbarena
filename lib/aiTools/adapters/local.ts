@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ToolContext, ToolDefinition } from "../types";
+import { nextVersion } from "../../localAgentVersion";
 
 /*
   Cloud <-> local coordination tools (CLOUD side).
@@ -131,7 +132,8 @@ export function localTools(): ToolDefinition[] {
           ? (args.outstanding as string[]).slice(0, 200).map((item) => String(item).slice(0, 500))
           : undefined;
         const owner = typeof args.owner === "string" ? args.owner.trim().slice(0, 64) : null;
-        const version = typeof args.version === "number" && Number.isFinite(args.version) ? args.version : null;
+        const version = typeof args.version === "number" && Number.isSafeInteger(args.version) && args.version >= 1 ? args.version : null;
+        if (!owner || version === null) throw new Error("An active worker owner and version are required.");
         const entry = { at: new Date().toISOString(), completed: completed ?? [], outstanding: outstanding ?? [] };
         for (let attempt = 0; attempt < 3; attempt += 1) {
           const { data: current, error: readError } = await admin
@@ -146,7 +148,8 @@ export function localTools(): ToolDefinition[] {
             typeof current.lease_expires_at === "string" &&
             Boolean(current.lease_owner) &&
             new Date(current.lease_expires_at).getTime() > Date.now();
-          if (leaseActive && current.lease_owner !== owner) {
+          if (!leaseActive) throw new Error("The worker lease has expired; acquire a new lease before checkpointing.");
+          if (current.lease_owner !== owner) {
             throw new Error("Task is leased by the local worker; checkpoints must come from that worker.");
           }
           if (owner && current.lease_owner !== owner) throw new Error("Lease owner mismatch.");
@@ -167,6 +170,9 @@ export function localTools(): ToolDefinition[] {
             .eq("task_id", taskId)
             .eq("checkpoint_count", current.checkpoint_count ?? 0)
             .eq("version", current.version ?? 0)
+            .eq("status", "running")
+            .eq("lease_owner", owner)
+            .gt("lease_expires_at", entry.at)
             .select("task_id")
             .maybeSingle();
           if (error) throw new Error("Checkpoint update failed.");
@@ -175,6 +181,34 @@ export function localTools(): ToolDefinition[] {
           }
         }
         throw new Error("Checkpoint conflict; retry.");
+      },
+    },
+    {
+      name: "local_cancel_task",
+      description: "Cancel a pending or active local task at its expected version. Completed tasks cannot be reopened.",
+      risk: "write",
+      approval: "none",
+      permission: "founder",
+      args: { required: ["task_id", "version"], types: { task_id: "string", version: "number" } },
+      handler: async (ctx, args) => {
+        const version = typeof args.version === "number" ? args.version : -1;
+        const updatedVersion = nextVersion(version, version);
+        if (updatedVersion === null) throw new Error("A valid expected task version is required.");
+        const admin = requireAdmin(ctx);
+        const { data, error } = await admin.from("ai_dev_tasks").update({
+          status: "cancelled",
+          version: updatedVersion,
+          lease_owner: null,
+          lease_expires_at: null,
+          failure_reason: "Cancelled by Founder.",
+          updated_at: new Date().toISOString(),
+        }).eq("task_id", String(args.task_id))
+          .eq("version", version)
+          .in("status", ["pending", "claimed", "running"])
+          .select("task_id, status, version").maybeSingle();
+        if (error) throw new Error("Cancellation failed. Ensure the task cancellation migration is applied.");
+        if (!data) throw new Error("Task is terminal or its version changed; cancellation was not applied.");
+        return data;
       },
     },
   ];

@@ -1,76 +1,137 @@
-# GameBattles Private Local Agent
+# Private local agent: security
 
-A separate development agent that runs on the Founder's Windows PC next to the
-repository. It keeps **all source-code processing local** and exchanges only narrow
-task records with the cloud AI Brain.
+Use only a dedicated, sanitized development checkout, never the main checkout,
+a production environment, a Git worktree sharing another checkout's `.git`, or
+a workspace containing credentials. The workspace must be clean at task start.
+The host supervisor requires a separately provisioned marker at
+`.git/gb-agent-workspace` containing exactly `gb-agent-dedicated-workspace-v1`
+followed by a newline. This is an operator assertion, not proof that the
+workspace contains no secrets. Do not copy production secrets into it.
 
-## What it does
-- Reads and searches the real local repository.
-- Inspects code before editing and edits complete files.
-- Creates a development branch and commits to it when authorized.
-- Runs TypeScript, ESLint and the test suite; reports results.
-- Never pushes and never deploys.
+The supervisor rejects obvious credential names, hard links and Git attributes
+throughout the checkout. Symlinks are rejected except beneath the top-level
+`node_modules`, where every resolved target must remain inside that directory.
+File tools still deny all access to `node_modules`. The supervisor protects
+agent implementation, state, configuration and package lifecycle files from
+model edits. Tests and ordinary scripts can be edited. These checks are defense
+in depth: names cannot identify every secret, and concurrent external writers
+are unsupported. Approval and worker state must be stored outside the checkout.
 
-## Requirements
-- Node.js 18+.
-- A local model runtime such as [Ollama](https://ollama.com) (not assumed installed).
-  Any Ollama-compatible model works; set `OLLAMA_MODEL`.
+## Executor provisioning
 
-## Configure (PowerShell)
+The host supervisor uses the local Docker daemon and a separately built image.
+Only provision it from a base image you have independently trusted. With the
+pre-existing `gbarena-local-agent:test` base, build offline:
+
 ```powershell
-$env:LOCAL_AGENT_TOKEN = "<same token as the cloud LOCAL_AGENT_TOKEN>"
-$env:CLOUD_URL = "https://gamebattles.app"
-$env:REPO_DIR = "C:\Users\Kyle\OneDrive\Desktop\gbarena"
-$env:OLLAMA_URL = "http://127.0.0.1:11434"
-$env:OLLAMA_MODEL = "qwen2.5-coder:7b"
+docker build --network none --pull=false --target executor --tag gbarena-local-agent-executor:stage4 local-agent
 ```
 
-## Verify local tools (no cloud, no model needed)
+The image tag is an operator-controlled trust anchor; do not let untrusted
+users rebuild or retag it or control the Docker daemon. An absent or invalid
+image fails closed. For a dedicated checkout at `$env:REPO_DIR`, after checking
+that it is clean and contains no credentials, provision the marker:
+
 ```powershell
-node index.mjs --selftest
+[IO.File]::WriteAllText((Join-Path $env:REPO_DIR '.git\gb-agent-workspace'), "gb-agent-dedicated-workspace-v1`n", [Text.UTF8Encoding]::new($false))
 ```
 
-## Run
+Provision Linux-compatible dependencies separately using a trusted process;
+the executor never downloads packages. The typecheck uses the workspace's
+`node_modules/typescript/bin/tsc`, not `npx` fetching. Lint, test and build run
+the exact named npm scripts with pre/post lifecycle scripts disabled. The
+workspace is read-only during checks. Build output is an ephemeral `.next`
+tmpfs; provision an empty `.next` directory in the dedicated checkout first.
+Scripts needing other workspace writes will fail rather than modify the host.
+Incremental compiler output is explicitly disabled for typechecks. This
+project uses `.next-build`, not `.next`; its full build is not yet supported
+by the isolated output mount. Fixture checks do not prove full-project builds.
+
+For a **fresh dedicated snapshot only**, an operator can provision from a
+pre-vetted npm cache without network or lifecycle scripts. This deletes any
+existing `node_modules` in the snapshot. The cache must contain all locked
+packages and no credentials, and `.next` must already exist:
+
 ```powershell
-node index.mjs
+$cache = 'C:\trusted\offline-npm-cache'
+docker --host npipe:////./pipe/docker_engine --config "$env:REPO_DIR\.git\gb-agent-no-docker-config" run --rm --pull=never --network=none --cap-drop=ALL --security-opt=no-new-privileges --read-only --user=1000:1000 --pids-limit=128 --memory=1g --cpus=1 --mount "type=bind,src=$env:REPO_DIR,dst=/workspace" --mount "type=bind,src=$cache,dst=/cache,readonly" --workdir=/workspace --env=HOME=/workspace --env=TMPDIR=/workspace/.next --env=npm_config_cache=/cache --env=npm_config_logs_max=0 gbarena-local-agent-executor:stage4 node /usr/local/lib/node_modules/npm/bin/npm-cli.js ci --offline --ignore-scripts --no-audit --fund=false
 ```
-It polls the cloud for pending tasks, claims one, plans with the local model,
-edits locally, runs checks, commits to a `gb-ai-<task>` branch when the task
-approval is `commit`/`auto`, and posts back a summary (no code, no diffs).
 
-## Autonomous loop
-Each task runs: investigate → plan → edit → typecheck → lint → test → (build if
-scope includes `build`) → analyze failures → auto-fix → retry (up to
-`MAX_FIX_ROUNDS`, default 3) → self-review via `git diff --stat` → commit only
-when checks pass (or no checks are in scope) → report. It never claims success
-unless checks actually passed. Progress is checkpointed to
-`local-agent/.agent-state.json`.
+The absent Docker config path prevents inheriting user proxy settings. Native
+dependencies normally installed by lifecycle scripts must be independently
+pre-provisioned. Provisioning does **not** guarantee the snapshot passes the
+scanner: dependencies can include Git attributes or files with
+credential-like names. The current policy rejects those, including some
+legitimate package source filenames; do not silently delete functional source
+files or weaken checks to make an installation appear successful.
 
-## Modes and approvals
-Default mode is **AUTO** (`AGENT_MODE=auto|commit|manual`).
+Each check runs in a fresh non-root container with no network, no Docker socket,
+no inherited host environment or token, a read-only root and workspace, hidden
+`.git` (empty read-only tmpfs) and worker directories, dropped capabilities, no-new-privileges,
+resource limits, bounded output and a timeout. Git operations use a separate
+container with a writable dedicated workspace, hooks disabled and attributes
+forbidden. The worker creates a task branch before edits, rejects a dirty
+baseline and unrelated/staged changes, stages only recorded edited paths and
+uses the Copilot co-author trailer. Pushing and deployment are never allowed.
 
-- **AUTO** (default): read/search, investigate, run allowlisted checks, create dev
-  branches, edit files on dev branches, report. Cannot commit.
-- **COMMIT**: AUTO + commit to dev branches. Never pushes.
-- **MANUAL**: explicit Founder approval before every file modification and commit.
+The supervisor must control a trusted local Docker daemon. This boundary does
+not defend against a malicious Docker administrator, hostile kernel or a
+workspace modified concurrently by another process. Model-generated tests can
+read the sanitized checkout and print its contents, so do not treat output
+filtering or lack of network as protection for secrets in the checkout.
 
-Always require explicit Founder approval (disabled in the agent): opening PRs,
-deleting/destructive changes, production DB/migrations, credential changes,
-permission/security changes, git push, production deploy.
+## Worker container and model bridge
 
-Grant or reject an approval (authenticated with `LOCAL_AGENT_TOKEN`):
-```powershell
-node index.mjs --approve --task <taskId> --action edit --params '{\"path\":\"app/x.ts\"}' --task-hash <hash>
-node index.mjs --reject --task <taskId> --action edit --params '{\"path\":\"app/x.ts\"}' --reason "no"
-```
-Approval is bound to the exact task, action and parameters and to the task version;
-any task change invalidates it. The cloud `approval` field is advisory only and
-never authorizes anything. Every approval, rejection and execution result is logged
-to `local-agent/.approvals.log`.
+The compose file uses a dedicated Docker volume rather than a host checkout.
+It runs as non-root with dropped capabilities, a read-only root and resource
+limits. The volume is initially empty. **It does not mount the Docker socket**:
+this compose worker cannot launch the separate executor, and is not a
+production-ready persistent supervisor. Do not add a Docker socket or mount the
+host repository, home directory or production secrets into it.
 
-## Security boundaries
-- The cloud token (`LOCAL_AGENT_TOKEN`) must match on both sides.
-- `git push` and any deploy command are refused by the agent.
-- Source code, file contents and diffs never leave this PC.
-- The cloud task table stores only description, requirements, priority, scope,
-  approval and status.
+The worker holds the cloud token and has network access. The Ollama bridge
+`host.docker.internal:11434` reaches a host service; the worker container is
+therefore not a sandbox for model-generated code. Run checks only through the
+separate no-network executor above, never in the worker.
+
+## Approval
+
+`AGENT_MODE=auto|commit|manual` controls local approval, not isolation. Manual
+grants require the local token and bind the exact task hash, action and parameters;
+grants are single-use. Cloud approval fields do not authorize actions. Unknown
+actions and modes are refused, and push, deploy and other sensitive operations
+remain disabled. Protect the local token.
+
+## Lifecycle and configuration
+
+Set `REPO_DIR` explicitly to the dedicated snapshot and set
+`LOCAL_AGENT_STATE_DIR`, `APPROVAL_FILE` and `APPROVAL_LOG` outside it. There
+is no default checkout. The default private checkpoint directory is
+`$HOME\.gbarena-agent`. The supervisor needs `LOCAL_AGENT_TOKEN`, matching the
+running cloud deployment, plus `CLOUD_URL` (HTTPS except loopback),
+`OLLAMA_URL` and `OLLAMA_MODEL`. Do not put these in the development snapshot.
+Use `node local-agent/index.mjs --check-connection` to authenticate without
+claiming work. Windows user environment changes require a fresh process or an
+explicit process-environment assignment; updating Vercel variables requires a
+new deployment.
+
+Claims, heartbeats, checkpoints, cancellation and completion fence the owner,
+running status, lease expiry and version. Checkpoints use a separate counter
+for compare-and-set updates within a lease version. Claims, recovery and
+terminal transitions increment the version. Recovery runs on every poll and
+does not reclaim terminal tasks. Lost result delivery leaves a running task
+recoverable rather than falsely reporting a failed commit. Recovery recognizes
+existing task commits and only reuses a clean same-HEAD development branch.
+It never force-resets divergent branches or discards edits.
+
+The worker verifies a live lease immediately before Git commit; the database
+and local Git are not one atomic transaction. Cancellation can race that final
+local operation. Commits are private development-only and never pushed.
+Tasks without a successful repository action cannot report completion.
+Cloud reports contain bounded generated status, not freeform model output;
+private model details remain in the local checkpoint.
+
+Run the focused checks from the repository root with
+`node local-agent/security.test.mjs` and `node local-agent/approval.test.mjs`.
+The security fixture copies the already-installed local TypeScript distribution
+and verifies that a genuine type error fails inside the executor.

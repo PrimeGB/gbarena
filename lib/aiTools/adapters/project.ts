@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import path from "node:path";
 import type { ToolContext, ToolDefinition } from "../types";
 import {
   projectArchitecture,
@@ -25,7 +26,8 @@ export function projectTools(): ToolDefinition[] {
       args: { optional: ["root"], types: { root: "string" } },
       handler: async (ctx, args) => {
         const root = typeof args.root === "string" && args.root.trim() ? args.root.trim() : process.cwd();
-        return refreshProjectIndex(requireAdmin(ctx), root);
+        if (path.resolve(root) !== path.resolve(process.cwd())) throw new Error("Only the authorized project root can be indexed.");
+        return refreshProjectIndex(requireAdmin(ctx), process.cwd());
       },
     },
     {

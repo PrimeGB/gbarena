@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { claimAllowed, nextVersion } from "@/lib/localAgentVersion";
 
 /*
   Local-agent coordination endpoint (CLOUD side).
@@ -14,7 +15,9 @@ import { createClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
 
-const LEASE_MS = Number(process.env.LOCAL_AGENT_LEASE_MS) || 10 * 60 * 1000;
+const configuredLease = Number(process.env.LOCAL_AGENT_LEASE_MS);
+const LEASE_MS = Number.isFinite(configuredLease) && configuredLease >= 30000
+  ? Math.min(configuredLease, 30 * 60 * 1000) : 10 * 60 * 1000;
 
 function admin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -36,7 +39,6 @@ function authorized(request: Request): boolean {
 
 const TASK_FIELDS =
   "task_id, description, requirements, priority, scope, approval, status, plan, specialist_findings, completed_steps, outstanding_steps, recovery_count, checkpoint_count, version, failure_reason, lease_owner, lease_expires_at, created_at, updated_at";
-const LEGACY_TASK_FIELDS = "task_id, description, requirements, priority, scope, approval, status, created_at";
 
 function withRecoveryDefaults(task: Record<string, unknown>) {
   return {
@@ -74,21 +76,9 @@ export async function GET(request: Request) {
     .order("created_at", { ascending: true })
     .limit(20);
   if (error) {
-    const fallback = await client
-      .from("ai_dev_tasks")
-      .select(LEGACY_TASK_FIELDS)
-      .in("status", ["pending", "claimed", "running"])
-      .order("created_at", { ascending: true })
-      .limit(20);
-    if (fallback.error) {
-      return Response.json(
-        { error: "Task storage unavailable. Apply migration 20261130010000_ai_dev_tasks before enabling recovery." },
-        { status: 503 },
-      );
-    }
     return Response.json(
-      { tasks: (fallback.data ?? []).map((task) => withRecoveryDefaults(task as Record<string, unknown>)) },
-      { headers: { "Cache-Control": "no-store" } },
+      { error: "Task storage unavailable. Apply migration 20261130010000_ai_dev_tasks before enabling recovery." },
+      { status: 503 },
     );
   }
   return Response.json({ tasks: data ?? [] }, { headers: { "Cache-Control": "no-store" } });
@@ -101,14 +91,18 @@ export async function POST(request: Request) {
 
   let body: Record<string, unknown>;
   try {
-    body = JSON.parse(await request.text()) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(await request.text());
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return Response.json({ error: "A JSON object is required." }, { status: 400 });
+    }
+    body = parsed as Record<string, unknown>;
   } catch {
     return Response.json({ error: "Invalid JSON." }, { status: 400 });
   }
   const taskId = typeof body.taskId === "string" ? body.taskId.slice(0, 64) : "";
   if (!taskId) return Response.json({ error: "taskId is required." }, { status: 400 });
   const owner = typeof body.owner === "string" ? body.owner.trim().slice(0, 64) : "";
-  const version = typeof body.version === "number" && Number.isFinite(body.version) ? body.version : null;
+  const version = typeof body.version === "number" && Number.isSafeInteger(body.version) && body.version >= 0 ? body.version : null;
 
   if (body.action === "claim" || body.action === "lease") {
     if (!owner) return Response.json({ error: "owner is required." }, { status: 400 });
@@ -127,6 +121,9 @@ export async function POST(request: Request) {
       );
     }
     if (!current) return Response.json({ error: "Task not found." }, { status: 404 });
+    if (!claimAllowed(current.status, recover)) {
+      return Response.json({ error: "Task is not claimable." }, { status: 409 });
+    }
     const active = leaseIsActive(current as Record<string, unknown>, now.getTime());
     if (active && current.lease_owner === owner) {
       return Response.json({ task: withRecoveryDefaults(current as Record<string, unknown>) });
@@ -134,27 +131,27 @@ export async function POST(request: Request) {
     if (active && current.lease_owner !== owner) {
       return Response.json({ error: "Task is leased by another worker." }, { status: 409 });
     }
-    if (current.status === "done" || current.status === "failed") {
-      return Response.json({ error: "Task is not claimable." }, { status: 409 });
-    }
-    if (current.status !== "pending" && !recover) {
-      return Response.json({ error: "Task is not pending." }, { status: 409 });
-    }
-    const { data, error } = await client
+    const currentVersion = typeof current.version === "number" && Number.isFinite(current.version) ? current.version : 0;
+    const claimedVersion = nextVersion(current.version, currentVersion);
+    if (claimedVersion === null) return Response.json({ error: "Task changed during claim." }, { status: 409 });
+    let update = client
       .from("ai_dev_tasks")
       .update({
         status: "running",
         lease_owner: owner,
         lease_expires_at: expires,
-        version: (current.version ?? 0) + 1,
+        version: claimedVersion,
         recovery_count: (current.recovery_count ?? 0) + (recover && current.status !== "pending" ? 1 : 0),
         updated_at: now.toISOString(),
       })
       .eq("task_id", taskId)
       .eq("version", current.version ?? 0)
-      .eq("status", current.status)
-      .select(TASK_FIELDS)
-      .maybeSingle();
+      .eq("status", current.status);
+    // Fence recovery against a heartbeat that renewed the expired lease after our read.
+    update = current.lease_expires_at
+      ? update.eq("lease_expires_at", current.lease_expires_at)
+      : update.is("lease_expires_at", null);
+    const { data, error } = await update.select(TASK_FIELDS).maybeSingle();
     if (error) return Response.json({ error: "Claim failed." }, { status: 500 });
     if (!data) return Response.json({ error: "Task changed during claim." }, { status: 409 });
     return Response.json({ task: data });
@@ -180,6 +177,8 @@ export async function POST(request: Request) {
       .eq("task_id", taskId)
       .eq("lease_owner", owner)
       .eq("version", version)
+      .eq("status", "running")
+      .gt("lease_expires_at", now.toISOString())
       .select("task_id")
       .maybeSingle();
     if (error) return Response.json({ error: "Heartbeat failed." }, { status: 500 });
@@ -238,6 +237,8 @@ export async function POST(request: Request) {
         .eq("task_id", taskId)
         .eq("lease_owner", owner)
         .eq("version", version)
+        .eq("status", "running")
+        .gt("lease_expires_at", now.toISOString())
         .eq("checkpoint_count", current.checkpoint_count ?? 0)
         .select("task_id")
         .maybeSingle();
@@ -246,10 +247,15 @@ export async function POST(request: Request) {
       return Response.json({ ok: true, checkpoint: entry });
     }
 
-    const status = body.status === "done" ? "done" : "failed";
+    if (body.status !== "done" && body.status !== "failed") {
+      return Response.json({ error: "Result status must be done or failed." }, { status: 400 });
+    }
+    const status = body.status;
     const summary = typeof body.summary === "string" ? body.summary.slice(0, 4000) : "";
     const errorText = typeof body.error === "string" ? body.error.slice(0, 2000) : null;
     const failure = status === "failed" ? errorText ?? summary.slice(0, 2000) : null;
+    const resultVersion = nextVersion(current.version, version);
+    if (resultVersion === null) return Response.json({ error: "Result rejected: version changed." }, { status: 409 });
     const { data: updated, error } = await client
       .from("ai_dev_tasks")
       .update({
@@ -262,12 +268,14 @@ export async function POST(request: Request) {
           : undefined,
         lease_owner: null,
         lease_expires_at: null,
-        version: (current.version ?? 0) + 1,
+        version: resultVersion,
         updated_at: now.toISOString(),
       })
       .eq("task_id", taskId)
       .eq("lease_owner", owner)
       .eq("version", version)
+      .eq("status", "running")
+      .gt("lease_expires_at", now.toISOString())
       .select("task_id")
       .maybeSingle();
     if (error) {

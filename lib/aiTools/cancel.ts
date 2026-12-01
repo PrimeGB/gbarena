@@ -6,6 +6,7 @@
 const controllers = new Map<string, AbortController>();
 
 export function createRunController(runId: string): AbortController {
+  controllers.get(runId)?.abort();
   const controller = new AbortController();
   controllers.set(runId, controller);
   return controller;
@@ -19,6 +20,7 @@ export function cancelRun(runId: string): boolean {
   return true;
 }
 
-export function releaseRun(runId: string): void {
+export function releaseRun(runId: string, expected?: AbortController): void {
+  if (expected && controllers.get(runId) !== expected) return;
   controllers.delete(runId);
 }

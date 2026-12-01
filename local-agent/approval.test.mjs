@@ -1,15 +1,14 @@
 // Approval system tests. Run: node local-agent/approval.test.mjs
 import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const dir = mkdtempSync(join(tmpdir(), "gb-approval-"));
+const dir = mkdtempSync(join(process.cwd(), ".gb-approval-"));
 process.env.APPROVAL_FILE = join(dir, ".approvals.json");
 process.env.APPROVAL_LOG = join(dir, ".approvals.log");
 process.env.LOCAL_AGENT_TOKEN = "secret-token";
 process.env.AGENT_MODE = "auto";
 
-const { authorize, grant, taskHash, paramsHash } = await import("./approval.mjs");
+const { authorize, grant, reject, taskHash, paramsHash } = await import("./approval.mjs");
 
 let failures = 0;
 function check(name, fn) {
@@ -87,6 +86,23 @@ check("log records approvals and refusals", () => {
 });
 check("paramsHash is stable", () => {
   if (paramsHash({ a: 1, b: 2 }) !== paramsHash({ b: 2, a: 1 })) throw new Error("unstable hash");
+  if (paramsHash({ a: "x|b=1" }) === paramsHash({ a: "x", b: 1 })) throw new Error("ambiguous parameter encoding");
+  if (paramsHash({ a: { x: 1, y: 2 } }) !== paramsHash({ a: { y: 2, x: 1 } })) throw new Error("nested hash unstable");
+});
+check("unknown action and mode fail closed", () => {
+  if (authorize({ task, action: "destroy", mode: "auto" }).ok) throw new Error("unknown action allowed");
+  if (authorize({ task, action: "read", mode: "invalid" }).ok) throw new Error("unknown mode allowed");
+});
+check("missing task hashes cannot authorize", () => {
+  let threw = false;
+  try { grant({ taskId: "t1", action: "edit", params: editParams, token: "secret-token" }); } catch { threw = true; }
+  if (!threw) throw new Error("unbound grant allowed");
+  grant({ taskId: "t1", action: "edit", params: editParams, taskHash: th, token: "secret-token" });
+  if (authorize({ task, action: "edit", params: editParams, mode: "manual" }).ok) throw new Error("missing task hash accepted");
+});
+check("rejection revokes a matching grant", () => {
+  reject({ taskId: "t1", action: "edit", params: editParams, token: "secret-token" });
+  if (authorize({ task, action: "edit", params: editParams, taskHash: th, mode: "manual" }).ok) throw new Error("rejected grant remained valid");
 });
 
 rmSync(dir, { recursive: true, force: true });

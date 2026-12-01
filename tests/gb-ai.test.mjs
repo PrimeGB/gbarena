@@ -277,7 +277,9 @@ test("agent progress reflects actual tool execution and exhausted runs do not re
 });
 
 test("development tasks report an unconfigured local agent instead of silently queuing work", async () => {
-  const { localTools } = load("lib/aiTools/adapters/local.ts");
+  const { localTools } = load("lib/aiTools/adapters/local.ts", {
+    "../../localAgentVersion": load("lib/localAgentVersion.ts"),
+  });
   const create = localTools().find((tool) => tool.name === "local_create_task");
   assert.ok(create);
   await assert.rejects(create.handler({ env: {}, admin: null }, { description: "Fix a page" }), /local coding agent is not configured/);

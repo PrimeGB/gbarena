@@ -21,6 +21,10 @@
     "test:e2e": "node local-agent/e2e.test.mjs",
     "test:recovery": "node local-agent/recovery.test.mjs",
     "test:recover-path": "node local-agent/recover.test.mjs",
+    "test:stage4": "node local-agent/stage4.test.mjs",
+    "test:local-security": "node local-agent/security.test.mjs",
+    "test:research": "node --test tests/ai-research-memory.test.mjs",
+    "test:prompt": "node tests/ai-prompt.test.mjs",
     "test:links": "node scripts/check-links.mjs"
   },
   "dependencies": {

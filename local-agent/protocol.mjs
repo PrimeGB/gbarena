@@ -32,7 +32,7 @@ export function normalizeTask(raw) {
     description,
     requirements: Array.isArray(raw.requirements) ? raw.requirements.filter((r) => typeof r === "string") : [],
     priority: ["low", "normal", "high", "urgent"].includes(raw.priority) ? raw.priority : "normal",
-    scope: typeof raw.scope === "string" ? raw.scope : "read, edit, branch, checks, commit-to-dev",
+    scope: typeof raw.scope === "string" ? raw.scope : "",
     approval: ["auto", "commit", "manual"].includes(raw.approval) ? raw.approval : "manual",
     status: typeof raw.status === "string" ? raw.status : "pending",
     plan: typeof raw.plan === "string" ? raw.plan : null,
@@ -50,7 +50,8 @@ export function normalizeTask(raw) {
 }
 
 export function scopeAllows(scope, capability) {
-  const s = String(scope).toLowerCase();
-  if (capability === "push" || capability === "deploy") return false; // never allowed
-  return s.includes(capability) || s.includes("all");
+  const allowed = new Set(["read", "edit", "branch", "checks", "commit", "build", "review"]);
+  if (!allowed.has(capability)) return false;
+  const tokens = String(scope || "").toLowerCase().split(/[\s,]+/).filter(Boolean);
+  return tokens.includes(capability) || (capability === "commit" && tokens.includes("commit-to-dev"));
 }

@@ -35,8 +35,14 @@ export function hash(value) {
 }
 
 export function paramsHash(params) {
-  const stable = Object.keys(params || {}).sort().map((k) => `${k}=${JSON.stringify(params[k])}`).join("|");
-  return hash(stable);
+  const stable = (value) => {
+    if (Array.isArray(value)) return value.map(stable);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.keys(value).sort().map((k) => [k, stable(value[k])]));
+    }
+    return value;
+  };
+  return hash(JSON.stringify(stable(params || {})));
 }
 
 export function taskHash(task) {
@@ -77,6 +83,7 @@ function key(taskId, action, ph) {
 // Founder-only grant (authenticated by LOCAL_AGENT_TOKEN).
 export function grant({ taskId, action, params, taskHash: th, token }) {
   if (!token || token !== config.token) throw new Error("Unauthorized: invalid local agent token.");
+  if (!taskId || !th) throw new Error("Task ID and task hash are required.");
   const ph = paramsHash(params);
   const store = load();
   store.approvals[key(taskId, action, ph)] = {
@@ -96,6 +103,9 @@ export function grant({ taskId, action, params, taskHash: th, token }) {
 export function reject({ taskId, action, params, reason, token }) {
   if (!token || token !== config.token) throw new Error("Unauthorized: invalid local agent token.");
   const ph = paramsHash(params);
+  const store = load();
+  delete store.approvals[key(taskId, action, ph)];
+  save(store);
   log({ event: "approval_rejected", taskId, action, paramsHash: ph, reason: reason || "rejected" });
   return { ok: true };
 }
@@ -109,7 +119,7 @@ export function check({ taskId, action, params, taskHash: th }) {
     log({ event: "approval_missing", taskId, action, paramsHash: ph });
     return { ok: false, reason: "no matching Founder approval" };
   }
-  if (rec.taskHash && th && rec.taskHash !== th) {
+  if (!rec.taskHash || !th || rec.taskHash !== th) {
     log({ event: "approval_invalidated", taskId, action, reason: "task changed after approval" });
     return { ok: false, reason: "task changed after approval; approval invalidated" };
   }
@@ -125,6 +135,8 @@ export function check({ taskId, action, params, taskHash: th }) {
 export function authorize({ task, action, params, taskHash: th, mode, cloudApproval }) {
   void cloudApproval; // explicitly ignored: cloud fields are not human authorization
   const m = String(mode || config.mode || "auto").toLowerCase();
+
+  if (!["auto", "commit", "manual"].includes(m)) return { ok: false, reason: "Unknown approval mode." };
 
   if (ALWAYS_APPROVAL.includes(action)) {
     log({ event: "execution_refused", taskId: task.task_id, action, reason: "always requires explicit Founder approval" });
@@ -143,8 +155,8 @@ export function authorize({ task, action, params, taskHash: th, mode, cloudAppro
     return check({ taskId: task.task_id, action, params, taskHash: th });
   }
 
-  // read, search, checks, branch, report: allowed in every mode.
-  return { ok: true };
+  if (["read", "search", "checks", "branch", "report"].includes(action)) return { ok: true };
+  return { ok: false, reason: "Unknown action." };
 }
 
 export function mode() {

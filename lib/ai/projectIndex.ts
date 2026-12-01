@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
-import { readFile, readdir, stat } from "node:fs/promises";
+import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertSafePath } from "../aiTools/security";
@@ -51,15 +51,8 @@ function kindFor(file: string): string {
   return "source";
 }
 
-function summarize(content: string): string {
-  return content
-    .replace(/\r/g, "")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("//") && !line.startsWith("/*") && !line.startsWith("*"))
-    .slice(0, 8)
-    .join(" ")
-    .slice(0, 600);
+function summarize(file: string): string {
+  return `${kindFor(file)}: ${file.replace(/\\/g, "/")}`.slice(0, 600);
 }
 
 async function walk(root: string, relative: string, out: ProjectIndexEntry[]): Promise<void> {
@@ -85,13 +78,14 @@ async function walk(root: string, relative: string, out: ProjectIndexEntry[]): P
     if (SKIP_EXTENSIONS.has(ext)) continue;
     if (entry.name.startsWith(".env") || entry.name.endsWith(".pem") || entry.name.endsWith(".key")) continue;
     try {
+      assertSafePath(childRelative, { forWrite: false });
       const info = await stat(path.join(root, childRelative));
       if (info.size > MAX_FILE_BYTES) continue;
       const content = await readFile(path.join(root, childRelative), "utf8");
       out.push({
         path: childRelative.replace(/\\/g, "/"),
         kind: kindFor(childRelative),
-        summary: summarize(content),
+        summary: summarize(childRelative),
         contentHash: createHash("sha256").update(content).digest("hex"),
         sizeBytes: info.size,
       });
@@ -122,7 +116,7 @@ export async function scanProject(root = process.cwd()): Promise<ProjectIndexEnt
       out.push({
         path: file,
         kind: kindFor(file),
-        summary: summarize(content),
+        summary: summarize(file),
         contentHash: createHash("sha256").update(content).digest("hex"),
         sizeBytes: content.length,
       });
@@ -137,7 +131,7 @@ export async function refreshProjectIndex(admin: SupabaseClient, root = process.
   const entries = await scanProject(root);
   const commit = await currentCommit(root);
   for (const entry of entries) {
-    await admin.from("ai_project_index").upsert(
+    const { error } = await admin.from("ai_project_index").upsert(
       {
         path: entry.path,
         kind: entry.kind,
@@ -149,6 +143,7 @@ export async function refreshProjectIndex(admin: SupabaseClient, root = process.
       },
       { onConflict: "path" },
     );
+    if (error) throw new Error("Project index refresh failed.");
   }
   return { indexed: entries.length, commit };
 }
@@ -170,6 +165,13 @@ export async function readProjectFile(root: string, file: string): Promise<unkno
   const safe = assertSafePath(file, { forWrite: false });
   if (safe.startsWith(".git/") || safe.startsWith("node_modules/")) throw new Error("That path is not indexable.");
   const absolute = path.join(root, safe);
+  const resolvedRoot = await realpath(root);
+  const resolved = await realpath(absolute);
+  const relative = path.relative(resolvedRoot, resolved);
+  if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error("That path is outside the project.");
+  }
+  assertSafePath(relative, { forWrite: false });
   const info = await stat(absolute);
   if (info.size > MAX_FILE_BYTES) throw new Error("File is too large.");
   const content = await readFile(absolute, "utf8");

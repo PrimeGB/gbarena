@@ -1,13 +1,21 @@
 // Recovery regression: an interrupted task whose commit already exists must not
 // be committed twice. Run: node local-agent/recovery.test.mjs
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { cpSync, mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 
 const repo = mkdtempSync(join(tmpdir(), "gb-recovery-"));
+const state = mkdtempSync(join(tmpdir(), "gb-recovery-state-"));
 mkdirSync(join(repo, "app"), { recursive: true });
-writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "recovery", version: "0.0.0" }));
+writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "recovery", version: "0.0.0",
+  scripts: { lint: "node --check app/verify.cjs", test: "node --test app/verify.cjs" } }));
+writeFileSync(join(repo, ".gitignore"), "node_modules\n");
+writeFileSync(join(repo, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true }, include: ["app/**/*.ts"] }));
+writeFileSync(join(repo, "app", "keep.ts"), "export const keep: string = 'keep';\n");
+writeFileSync(join(repo, "app", "verify.cjs"), "require('node:assert/strict').equal(require('node:fs').readFileSync('app/third.txt','utf8'),'third');\n");
+cpSync(new URL("../node_modules/typescript", import.meta.url), join(repo, "node_modules", "typescript"), { recursive: true });
 writeFileSync(join(repo, "app", "keep.txt"), "keep");
 const git = (args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
 git(["init", "-q"]);
@@ -15,6 +23,7 @@ git(["config", "user.email", "recovery@test.local"]);
 git(["config", "user.name", "Recovery"]);
 git(["add", "-A"]);
 git(["commit", "-q", "-m", "init"]);
+writeFileSync(join(repo, ".git", "gb-agent-workspace"), "gb-agent-dedicated-workspace-v1\n");
 const base = git(["branch", "--show-current"]).trim();
 git(["checkout", "-q", "-b", "gb-ai-rec-1"]);
 writeFileSync(join(repo, "app", "first.txt"), "first");
@@ -22,13 +31,23 @@ git(["add", "-A"]);
 git(["commit", "-q", "-m", "gb-ai: rec-1"]);
 git(["checkout", "-q", base]);
 const before = git(["rev-list", "--count", "HEAD"]).trim();
+const server = createServer((req, res) => {
+  req.resume();
+  req.on("end", () => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: true }));
+  });
+});
+server.keepAliveTimeout = 60000;
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 
 process.env.LOCAL_AGENT_TOKEN = "test-token";
-process.env.CLOUD_URL = "http://127.0.0.1:1";
+process.env.CLOUD_URL = `http://127.0.0.1:${server.address().port}`;
 process.env.REPO_DIR = repo;
 process.env.AGENT_MODE = "commit";
-process.env.APPROVAL_FILE = join(repo, ".approvals.json");
-process.env.APPROVAL_LOG = join(repo, ".approvals.log");
+process.env.LOCAL_AGENT_STATE_DIR = state;
+process.env.APPROVAL_FILE = join(state, "approvals.json");
+process.env.APPROVAL_LOG = join(state, "approvals.log");
 process.env.LOCAL_AGENT_SCRIPT = JSON.stringify([
   { tool: "repo_write", args: { path: "app/second.txt", content: "second" } },
   "Done.",
@@ -42,9 +61,11 @@ const task = {
   description: "Resume an interrupted task without duplicating the commit",
   requirements: [],
   priority: "normal",
-  scope: "read, edit, branch, commit-to-dev",
+  scope: "read, edit, branch, checks, commit-to-dev",
   approval: "auto",
   status: "running",
+  lease_owner: "recovery-owner",
+  version: 1,
   checkpoints: [{ at: "2026-11-30T00:00:00Z", completed: ["edited app/first.txt"], outstanding: [] }],
   completed_steps: ["edited app/first.txt"],
   outstanding_steps: [],
@@ -64,9 +85,11 @@ const task2 = {
   description: "Resume after a crash between branch creation and commit",
   requirements: [],
   priority: "normal",
-  scope: "read, edit, branch, commit-to-dev",
+  scope: "read, edit, branch, checks, commit-to-dev",
   approval: "auto",
   status: "running",
+  lease_owner: "recovery-owner",
+  version: 2,
   completed_steps: [],
   outstanding_steps: ["prior outstanding work"],
 };
@@ -98,11 +121,13 @@ check("branch without a commit is not treated as committed", () => {
   if (!result2.summary.includes("Committed")) throw new Error(`summary: ${result2.summary}`);
   if (!branch2Log.toLowerCase().includes("gb-ai: rec-2")) throw new Error(`branch log: ${branch2Log}`);
 });
-check("outstanding work survives when checks are not run", () => {
-  if (!result2.outstanding.includes("prior outstanding work")) throw new Error(`outstanding: ${JSON.stringify(result2.outstanding)}`);
+check("verified recovery clears the completed outstanding work", () => {
+  if (!result2.ok || result2.outstanding.length !== 0) throw new Error(`outstanding: ${JSON.stringify(result2.outstanding)}`);
 });
 
+server.close();
 rmSync(repo, { recursive: true, force: true });
+rmSync(state, { recursive: true, force: true });
 if (failures > 0) {
   console.error(`\n${failures} recovery check(s) failed.`);
   process.exit(1);

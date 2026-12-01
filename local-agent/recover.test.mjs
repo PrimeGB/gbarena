@@ -2,14 +2,21 @@
 // resumes with its context, checkpoints, and posts a status-only result.
 // Run: node local-agent/recover.test.mjs
 import { createServer } from "node:http";
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 
 const repo = mkdtempSync(join(tmpdir(), "gb-recover-"));
+const state = mkdtempSync(join(tmpdir(), "gb-recover-state-"));
 mkdirSync(join(repo, "app"), { recursive: true });
-writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "recover", version: "0.0.0" }));
+writeFileSync(join(repo, "package.json"), JSON.stringify({ name: "recover", version: "0.0.0",
+  scripts: { lint: "node --check app/verify.cjs", test: "node --test app/verify.cjs" } }));
+writeFileSync(join(repo, ".gitignore"), "node_modules\n");
+writeFileSync(join(repo, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true }, include: ["app/**/*.ts"] }));
+writeFileSync(join(repo, "app", "keep.ts"), "export const keep: string = 'keep';\n");
+writeFileSync(join(repo, "app", "verify.cjs"), "require('node:assert/strict').equal(require('node:fs').readFileSync('app/cloud.txt','utf8'),'recovered');\n");
+cpSync(new URL("../node_modules/typescript", import.meta.url), join(repo, "node_modules", "typescript"), { recursive: true });
 writeFileSync(join(repo, "app", "keep.txt"), "keep");
 const git = (args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
 git(["init", "-q"]);
@@ -17,13 +24,14 @@ git(["config", "user.email", "recover@test.local"]);
 git(["config", "user.name", "Recover"]);
 git(["add", "-A"]);
 git(["commit", "-q", "-m", "init"]);
+writeFileSync(join(repo, ".git", "gb-agent-workspace"), "gb-agent-dedicated-workspace-v1\n");
 
 const task = {
   task_id: "cloud-1",
   description: "Recover a cloud task with durable context",
   requirements: ["create app/cloud.txt"],
   priority: "high",
-  scope: "read, edit, branch, commit-to-dev",
+  scope: "read, edit, branch, checks, commit-to-dev",
   approval: "auto",
   status: "running",
   plan: "create the file, then stop",
@@ -65,6 +73,7 @@ const server = createServer((req, res) => {
     send({ error: "bad action" });
   });
 });
+server.keepAliveTimeout = 60000;
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const port = server.address().port;
 
@@ -72,8 +81,9 @@ process.env.LOCAL_AGENT_TOKEN = "test-token";
 process.env.CLOUD_URL = `http://127.0.0.1:${port}`;
 process.env.REPO_DIR = repo;
 process.env.AGENT_MODE = "commit";
-process.env.APPROVAL_FILE = join(repo, ".approvals.json");
-process.env.APPROVAL_LOG = join(repo, ".approvals.log");
+process.env.LOCAL_AGENT_STATE_DIR = state;
+process.env.APPROVAL_FILE = join(state, "approvals.json");
+process.env.APPROVAL_LOG = join(state, "approvals.log");
 process.env.LOCAL_AGENT_SCRIPT = JSON.stringify([
   { tool: "repo_write", args: { path: "app/cloud.txt", content: "recovered" } },
   "Done.",
@@ -126,6 +136,7 @@ check("recovery reported one recovered task", () => {
 
 server.close();
 rmSync(repo, { recursive: true, force: true });
+rmSync(state, { recursive: true, force: true });
 if (failures > 0) {
   console.error(`\n${failures} recovery-path check(s) failed.`);
   process.exit(1);

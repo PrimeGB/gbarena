@@ -21,8 +21,9 @@ import { buildToolSpecs } from "@/lib/ai/ai-tools";
   authoritative account, builds the central tool registry, and runs the agent loop.
   Every tool invocation is permission-checked, approval-gated, argument-validated,
   timeout-bounded, sanitized and audited inside the registry. Founder-only and
-  double-confirm actions are enforced server-side. Requires the Cloudflare Workers
-  runtime and env.AI; not compatible with the Vercel (Node) runtime.
+  double-confirm actions are enforced server-side. The shared model client supports
+  Vercel configuration and optional Cloudflare bindings. Run cancellation is
+  cooperative and scoped to the authenticated user within the serving instance.
 */
 
 declare global {
@@ -69,14 +70,9 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  // Cancellation of an in-flight run (separate call).
-  if (typeof payload.cancelRunId === "string" && payload.cancelRunId.length > 0) {
-    const cancelled = cancelRun(payload.cancelRunId.slice(0, 64));
-    return Response.json({ cancelled });
-  }
-
+  const cancelling = typeof payload.cancelRunId === "string" && payload.cancelRunId.length > 0;
   const message = typeof payload.message === "string" ? payload.message.trim() : "";
-  if (!message || message.length > MAX_MESSAGE_LENGTH) {
+  if (!cancelling && (!message || message.length > MAX_MESSAGE_LENGTH)) {
     return Response.json({ error: `Enter a message between 1 and ${MAX_MESSAGE_LENGTH} characters.` }, { status: 400 });
   }
   const requestedConversation =
@@ -116,13 +112,20 @@ export async function POST(request: Request) {
 
   const identity = await resolveIdentity({ admin, userClient: client, userId: user.id, source: "web" });
   if (!identity.isStaff) return Response.json({ error: "GB-AI is limited to staff." }, { status: 403 });
+  if (cancelling) {
+    if (typeof payload.cancelRunId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(payload.cancelRunId)) {
+      return Response.json({ error: "Invalid run id." }, { status: 400 });
+    }
+    return Response.json({ cancelled: cancelRun(`web:${user.id}:${payload.cancelRunId}`) });
+  }
+  const runKey = `web:${user.id}:${runId}`;
 
   let env: Record<string, unknown> = process.env;
   try {
     const context = getCloudflareContext();
     env = { ...process.env, ...(context.env as unknown as Record<string, unknown>) };
   } catch {
-    /* Vercel-native: process.env is the runtime env */
+      /* Vercel-native: process.env is the runtime env */
   }
   const limiter = (env as { DISCORD_AI_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> } }).DISCORD_AI_LIMIT;
   if (limiter) {
@@ -152,6 +155,7 @@ export async function POST(request: Request) {
     if (admin) logAiActivity(admin, { actorId: user.id, source: "web", action, detail }).catch(() => {});
   };
 
+  let controller: AbortController | undefined;
   try {
     let conversationId = requestedConversation;
     if (conversationId) {
@@ -179,7 +183,7 @@ export async function POST(request: Request) {
       confirmedRequestId: confirmRequestId,
       audit,
     });
-    const controller = createRunController(runId);
+    controller = createRunController(runKey);
     toolCtx.signal = controller.signal;
 
     const projectContext = await getProjectContext(envRecord, admin);
@@ -192,7 +196,7 @@ export async function POST(request: Request) {
       registry,
       ctx: toolCtx,
     });
-    releaseRun(runId);
+    releaseRun(runKey, controller);
 
     if (admin) {
       try {
@@ -211,7 +215,7 @@ export async function POST(request: Request) {
       toolCount: toolSpecs.length,
     });
   } catch (error) {
-    releaseRun(runId);
+    if (controller) releaseRun(runKey, controller);
     console.error("GB-AI web failed:", redactSecrets(error instanceof Error ? error.message : "unknown error"));
     return Response.json({ error: "GB-AI could not complete that. Please try again later." }, { status: 500 });
   }

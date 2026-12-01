@@ -96,6 +96,7 @@ async function findOrCreateDiscordConversation(
       .select("id")
       .eq("source", "discord")
       .eq("channel_id", channelId)
+      .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -180,7 +181,7 @@ export async function POST(request: Request) {
         const identity = await resolveIdentity({ admin, userClient: null, userId: linkedId, source: "discord" });
         const confirmMatch = /^confirm\s+([A-Za-z0-9_-]{1,64})$/i.exec(question.trim());
         const confirmedRequestId = confirmMatch ? confirmMatch[1] : null;
-        const runId = (channelId ? `dc-${channelId}` : `dc-${userId}`).slice(0, 64);
+        const runId = `dc-${userId}-${channelId ?? "direct"}`;
         const audit = (actionName: string, detail: Record<string, unknown>) => {
           if (admin) logAiActivity(admin, { actorId: linkedId, source: "discord", action: actionName, detail }).catch(() => {});
         };
@@ -192,7 +193,6 @@ export async function POST(request: Request) {
           confirmedRequestId,
           audit,
         });
-        createRunController(runId);
 
         const envRecord = { ...process.env, ...(env as unknown as Record<string, unknown>) };
         const model = createModelClient(envRecord);
@@ -201,13 +201,14 @@ export async function POST(request: Request) {
         }
         const projectContext = await getProjectContext(envRecord, admin);
         const system = `${buildAiSystemPrompt(referenceText, projectContext)}\n\n${AI_AGENT_TOOL_INSTRUCTIONS}\n\n${formatToolCatalog(registry.list())}`;
+        const controller = createRunController(runId);
+        toolCtx.signal = controller.signal;
         const { reply, trace } = await runAgentLoop({
           model,
           messages: [{ role: "system", content: system }, ...turns, { role: "user", content: question }],
           registry,
           ctx: toolCtx,
-        });
-        releaseRun(runId);
+        }).finally(() => releaseRun(runId, controller));
         if (!reply) throw new Error("The model returned an empty answer.");
         const used = trace.filter((t) => t.ok).map((t) => t.name);
         content = used.length > 0 ? `${reply}\n\n— Tools used: ${used.join(", ")}` : reply;

@@ -174,7 +174,9 @@ function requestPinned(
         request.destroy(new Error("Request aborted."));
         return;
       }
-      signal.addEventListener("abort", () => request.destroy(new Error("Request aborted.")), { once: true });
+      const onAbort = () => request.destroy(new Error("Request aborted."));
+      signal.addEventListener("abort", onAbort, { once: true });
+      request.once("close", () => signal.removeEventListener("abort", onAbort));
     }
     const body = init.body;
     if (body != null && typeof body !== "string" && !(body instanceof Buffer) && !(body instanceof Uint8Array)) {
@@ -196,6 +198,7 @@ async function robotsAllows(ctx: ToolContext, url: URL): Promise<boolean> {
   try {
     response = await fetchPublicText(ctx, robotsUrl.toString(), { headers: { "User-Agent": "GB-AI" } }, { checkRobots: false });
   } catch {
+    if (ctx.signal?.aborted) throw new Error("Request aborted.");
     return true;
   }
   if (response.status < 200 || response.status >= 300) return true;
@@ -231,10 +234,10 @@ export async function fetchPublicText(
   opts: { checkRobots?: boolean } = {},
 ): Promise<{ url: string; status: number; contentType: string; body: Buffer }> {
   let current = assertPublicHostname(raw);
-  if (opts.checkRobots !== false && !(await robotsAllows(ctx, current))) {
-    throw new Error("Robots policy disallows fetching this path.");
-  }
   for (let hop = 0; hop < MAX_PUBLIC_REDIRECTS; hop += 1) {
+    if (opts.checkRobots !== false && !(await robotsAllows(ctx, current))) {
+      throw new Error("Robots policy disallows fetching this path.");
+    }
     const pinned = await resolvePublicAddress(current.toString());
     const response = await requestPinned(current, pinned, { method: "GET", ...init }, MAX_PUBLIC_BYTES, PUBLIC_TIMEOUT_MS, ctx.signal);
     if (response.status >= 300 && response.status < 400) {

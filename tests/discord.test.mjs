@@ -86,6 +86,28 @@ const routeCode = ts.transpileModule(readFileSync("app/api/discord/route.ts", "u
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText;
 
+function sharedAiModules(name, inference) {
+  if (name === "@supabase/supabase-js") return { createClient: () => { throw new Error("No database configured in this fixture"); } };
+  if (name === "@/lib/aiMemory") return {};
+  if (name === "@/lib/aiPrompt") return {
+    buildAiSystemPrompt: () => "Shared system prompt", formatAiReference: () => "",
+    formatToolCatalog: () => "", AI_AGENT_TOOL_INSTRUCTIONS: "",
+  };
+  if (name === "@/lib/ai/projectContext") return { getProjectContext: async () => "" };
+  if (name === "@/lib/ai/model") return { createModelClient: () => ({ config: { configured: true }, chat: inference }) };
+  if (name === "@/lib/aiTools") return {
+    resolveIdentity: async () => ({ isStaff: true }),
+    buildContext: () => ({ registry: { list: () => [] }, ctx: {} }),
+    createRunController: () => new AbortController(), releaseRun: () => {},
+    runAgentLoop: async ({ model, messages, ctx }) => {
+      assert.equal(ctx.signal.aborted, false);
+      return { reply: await model.chat(messages), trace: [] };
+    },
+  };
+  if (name === "@/lib/aiTools/security") return { redactSecrets: (value) => value };
+  throw new Error(`Unexpected module: ${name}`);
+}
+
 test("AI interactions acknowledge privately before inference and deliver bounded answers without private context", async () => {
   const pending = [];
   const delivered = [];
@@ -100,7 +122,10 @@ test("AI interactions acknowledge privately before inference and deliver bounded
     if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () =>
       ({ env, ctx: { waitUntil: (promise) => pending.push(promise) } }) };
     if (name === "@/lib/discord") return { ...exports, verifyDiscordSignature: () => true };
-    throw new Error(`Unexpected module: ${name}`);
+    return sharedAiModules(name, async (messages) => {
+      inference = { inputs: { messages } };
+      return "Answer";
+    });
   }, route, async (url, init) => {
     delivered.push({ url, body: JSON.parse(init.body) });
     return new Response("{}", { status: 200 });
@@ -133,7 +158,7 @@ test("rate-limited AI interactions do not call the model and report the limit in
       ctx: { waitUntil: (promise) => pending.push(promise) },
     }) };
     if (name === "@/lib/discord") return { ...exports, verifyDiscordSignature: () => true };
-    throw new Error(`Unexpected module: ${name}`);
+    return sharedAiModules(name, async () => { calls++; return "Unexpected"; });
   }, route, async (url, init) => {
     message = JSON.parse(init.body);
     return new Response("{}", { status: 200 });
