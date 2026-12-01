@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import ReactMarkdown from "react-markdown";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@/lib/useUser";
 import { buildGbAiConversation, isRecord, parseGbAiContext, readGbAiStream, type GbAiContext, type GbAiMessage, type GbAiProgress } from "@/lib/gbAi";
@@ -187,7 +188,7 @@ function GbAiWorkspace({ identity }: { identity: string }) {
           <section className="gai-chat" aria-label="Private conversation">
             <div className="gai-transcript" role="log" aria-label="Conversation history" aria-live="polite" aria-relevant="additions">
               {messages.length === 0 && !pendingQuestion && <div className="gai-welcome"><span className="gai-mini-orb" /><h3>What are we working on?</h3></div>}
-              {messages.map((message, index) => <div key={index}>{message.role === "assistant" && progressHistory[Math.floor(index / 2)]?.length > 0 && <div className="gai-working">{progressHistory[Math.floor(index / 2)].map((step, stepIndex) => <p key={stepIndex}>{step}</p>)}</div>}<article className={`gai-message gai-message-${message.role}`}><h3>{message.role === "user" ? "You" : "GB-AI"}</h3><p>{message.content}</p></article></div>)}
+              {messages.map((message, index) => <div key={index}>{message.role === "assistant" && progressHistory[Math.floor(index / 2)]?.length > 0 && <div className="gai-working">{progressHistory[Math.floor(index / 2)].map((step, stepIndex) => <p key={stepIndex}>{step}</p>)}</div>}<article className={`gai-message gai-message-${message.role}`}><h3>{message.role === "user" ? "You" : "GB-AI"}</h3>{message.role === "assistant" ? <div className="gai-markdown"><ReactMarkdown>{message.content}</ReactMarkdown></div> : <p>{message.content}</p>}</article></div>)}
               {pendingQuestion && <article className="gai-message gai-message-user"><h3>You</h3><p>{pendingQuestion}</p></article>}
               {busy && <div className="gai-working" role="status">{progress.length ? progress.map((step, index) => <p key={index}>{step}</p>) : "GB-AI is working..."}</div>}
               <div ref={end} />

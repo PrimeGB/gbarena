@@ -19,7 +19,7 @@ const SCHEMAS: Record<string, { required?: string[]; optional?: string[]; types:
 
 const DESCRIPTIONS: Record<string, string> = {
   inspect_games: "List distinct games, platforms and ladders sampled from teams, matches and accounts.",
-  list_tournaments: "List tournaments (optionally filtered by status).",
+  list_tournaments: "List tournaments (optionally filtered by status). Omit status or use all for all statuses; count is the number returned, not necessarily the total.",
   inspect_tournament: "Inspect one tournament and its registration counts.",
   inspect_match: "Inspect one match, participants and proof count.",
   inspect_team: "Inspect one team and its members.",

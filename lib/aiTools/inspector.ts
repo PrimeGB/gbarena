@@ -129,11 +129,12 @@ async function listTournaments(ctx: InspectorContext, args: Record<string, unkno
   const client = ctx.client!;
   const limit = clampLimit(args.limit);
   let query = client.from("tournaments").select(TOURNAMENT_COLUMNS).order("starts_at", { ascending: false }).limit(limit);
-  const status = asString(args.status);
+  const requestedStatus = asString(args.status);
+  const status = requestedStatus?.toLowerCase() === "all" ? null : requestedStatus;
   if (status) query = query.eq("status", status);
   const { data, error } = await query;
   if (error) throw error;
-  return { count: data?.length ?? 0, tournaments: data ?? [] };
+  return { count: data?.length ?? 0, limit, status: status ?? "all", tournaments: data ?? [] };
 }
 
 async function inspectTournament(ctx: InspectorContext, args: Record<string, unknown>) {

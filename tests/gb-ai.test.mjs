@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ReactMarkdown from "react-markdown";
 import ts from "typescript";
 
 function load(path, modules = {}) {
@@ -18,6 +21,14 @@ const helpers = load("lib/gbAi.ts");
 const { parseGbAiSchedule } = load("lib/gbAiSchedule.ts");
 const snapshot = Object.fromEntries(helpers.GB_AI_CONTEXT_FIELDS.map((field) => [field, 3]));
 
+test("assistant Markdown renders readable formatting without executing unsafe HTML or links", () => {
+  const content = "**Checked**\n\n- One\n- Two\n\n<script>alert(1)</script>\n\n[bad](javascript:alert(1))";
+  const html = renderToStaticMarkup(React.createElement(ReactMarkdown, null, content));
+  assert.match(html, /<strong>Checked<\/strong>/);
+  assert.match(html, /<li>One<\/li>/);
+  assert.doesNotMatch(html, /<script>|href="javascript:/i);
+});
+
 test("chat sends on Enter but preserves Shift+Enter and IME composition", () => {
   const states = [
     { identity: "founder", allowed: true, error: "" }, null, [], "hello", false, "", [], "", [], false, false,
@@ -33,6 +44,7 @@ test("chat sends on Enter but preserves Shift+Enter and IME composition", () => 
     },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "next/link": {},
+    "react-markdown": {},
     "@/lib/supabase": {},
     "@/lib/useUser": { useUser: () => ({ user: { id: "founder" }, loading: false }) },
     "@/lib/gbAi": helpers,
@@ -269,6 +281,26 @@ test("development tasks report an unconfigured local agent instead of silently q
   const create = localTools().find((tool) => tool.name === "local_create_task");
   assert.ok(create);
   await assert.rejects(create.handler({ env: {}, admin: null }, { description: "Fix a page" }), /local coding agent is not configured/);
+});
+
+test("tournament checks treat all as unfiltered and report the actual result limit", async () => {
+  const { runInspectorTool } = load("lib/aiTools/inspector.ts");
+  const filters = [];
+  const query = {
+    select() { return this; },
+    order() { return this; },
+    limit(value) { this.appliedLimit = value; return this; },
+    eq(field, value) { filters.push([field, value]); return this; },
+    then(resolve) { resolve({ data: [{ id: "event" }], error: null }); },
+  };
+  const ctx = { client: { from: () => query }, isStaff: true, isFounder: true, audit: () => {} };
+  const all = await runInspectorTool("list_tournaments", { status: "all", limit: 50 }, ctx);
+  assert.equal(all.ok, true);
+  assert.deepEqual(filters, []);
+  assert.equal(all.summary.limit, 25);
+  assert.equal(all.summary.status, "all");
+  await runInspectorTool("list_tournaments", { status: "upcoming" }, ctx);
+  assert.deepEqual(filters, [["status", "upcoming"]]);
 });
 
 test("rate limits and AI failures are explicit errors, not invented successful replies", async () => {
