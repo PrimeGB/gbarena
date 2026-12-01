@@ -10,11 +10,14 @@ const TEXT_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|json|css|md|sql|txt|yml|yaml|toml|htm
 const MAX_FILE = 1024 * 1024;
 const MAX_OUTPUT = 128 * 1024;
 const SECRET = /(^|[._-])(secret|secrets|credential|credentials|password|token|key|keys)([._-]|$)|^id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|keystore)$/i;
-const SECRET_DIRECTORY = /^(secrets?|credentials?|passwords?|tokens?|keys?|private[-_]?keys?)$/i;
 const PROTECTED = /(^|\/)(local-agent|\.github)(\/|$)|^(app\/api\/local-agent\/|lib\/aiTools\/adapters\/(local|http)\.|lib\/localAgent(?:Version|Research)\.)|(^|\/)(dockerfile|docker-compose[^/]*|makefile|package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|config\.[^/]+|[^/]*\.config\.[^/]+|tsconfig[^/]*\.json)$/i;
 const IMAGE = "gbarena-local-agent-executor:stage4";
 const MARKER = "gb-agent-dedicated-workspace-v1\n";
 let workspace = null;
+
+function sensitiveName(name, directory = false) {
+  return SECRET.test(name) && !(directory && name.toLowerCase() === "reset-password");
+}
 
 function root() {
   const path = resolve(config.repoDir);
@@ -35,7 +38,7 @@ function pathParts(path, directory = false) {
   const parts = path.replace(/\\/g, "/").split("/");
   if (parts.some((part, index) => !part || part === "." || part === ".." || part.startsWith(".") ||
     part.toLowerCase() === "node_modules" ||
-    (directory || index < parts.length - 1 ? SECRET_DIRECTORY : SECRET).test(part))) throw new Error("Protected repository path.");
+    sensitiveName(part, directory || index < parts.length - 1))) throw new Error("Protected repository path.");
   return parts;
 }
 
@@ -210,7 +213,7 @@ function inspectWorkspace() {
       if (++count > 300000) throw new Error("Workspace is too large to validate.");
       const name = entry.name;
       if (/^(\.gitattributes$|\.env($|[._-])|\.npmrc$|\.yarnrc|\.netrc$|\.pypirc$|\.aws$|\.ssh$|\.vercel$)/i.test(name) ||
-          (entry.isDirectory() ? SECRET_DIRECTORY : SECRET).test(name)) {
+          sensitiveName(name, entry.isDirectory())) {
         throw new Error("Workspace contains a possible credential; use a sanitized snapshot.");
       }
       const full = join(dir, name);

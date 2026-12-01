@@ -46,6 +46,15 @@ export function workerEnvironment(settings, token, host = process.env) {
     AUTONOMY_PROFILE: "research-proposals", POLL_MS: "15000", HEARTBEAT_MS: "30000" };
 }
 
+export function appendWorkerLog(path, text, maxBytes = 2 * 1024 * 1024) {
+  if (existsSync(path) && statSync(path).size + Buffer.byteLength(text) > maxBytes) {
+    const previous = `${path}.previous`;
+    if (existsSync(previous)) unlinkSync(previous);
+    renameSync(path, previous);
+  }
+  appendFileSync(path, text);
+}
+
 async function main() {
   const index = process.argv.indexOf("--config");
   if (index < 0 || !process.argv[index + 1]) throw new Error("--config must name the nonsecret worker settings file.");
@@ -77,11 +86,6 @@ async function main() {
         { encoding: "utf8", windowsHide: true, timeout: 15000, maxBuffer: 8192 }).trim()
         : process.env.LOCAL_AGENT_TOKEN;
       const env = workerEnvironment(settings, token);
-      if (existsSync(log) && statSync(log).size > 2 * 1024 * 1024) {
-        const previous = `${log}.previous`;
-        if (existsSync(previous)) unlinkSync(previous);
-        renameSync(log, previous);
-      }
       const started = Date.now();
       const child = spawn(process.execPath, [fileURLToPath(new URL("./index.mjs", import.meta.url))], {
         env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
@@ -93,7 +97,7 @@ async function main() {
         while ((boundary = buffers[stream].indexOf("\n")) >= 0) {
           const line = buffers[stream].slice(0, boundary + 1);
           buffers[stream] = buffers[stream].slice(boundary + 1);
-          appendFileSync(log, `${new Date().toISOString()} ${line.split(token).join("[REDACTED]")}`);
+          appendWorkerLog(log, `${new Date().toISOString()} ${line.split(token).join("[REDACTED]")}`);
         }
         if (buffers[stream].length > 32768) buffers[stream] = "[oversized local log line omitted]\n";
       });
@@ -101,7 +105,7 @@ async function main() {
         child.once("error", reject);
         child.once("exit", resolveExit);
       });
-      appendFileSync(log, `${new Date().toISOString()} Worker exited (${code}); supervisor checking restart policy.\n`);
+      appendWorkerLog(log, `${new Date().toISOString()} Worker exited (${code}); supervisor checking restart policy.\n`);
       if (stopping || existsSync(stop)) break;
       delay = Date.now() - started > 60000 || code === 75 ? 1000 : Math.min(delay * 2, 60000);
       await sleep(delay);

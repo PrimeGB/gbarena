@@ -1,11 +1,11 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RESEARCH_SOURCES, researchProposal } from "../lib/localAgentResearch.mjs";
-import { processLock, workerEnvironment } from "./service.mjs";
+import { processLock, workerEnvironment, appendWorkerLog } from "./service.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "gb-autonomy-"));
 const repo = join(root, "repo");
@@ -63,10 +63,21 @@ test("singleton refuses an active process and releases only its own lock", () =>
   releaseAgain();
 });
 
+test("continuous logs rotate during a long-running process, retaining only one previous file", () => {
+  const path = join(state, "fixture.log");
+  appendWorkerLog(path, "first entry\n", 20);
+  appendWorkerLog(path, "second entry\n", 20);
+  assert.equal(readFileSync(`${path}.previous`, "utf8"), "first entry\n");
+  appendWorkerLog(path, "third entry\n", 20);
+  assert.equal(readFileSync(`${path}.previous`, "utf8"), "second entry\n");
+  assert.equal(readFileSync(path, "utf8"), "third entry\n");
+});
+
 test("ordinary reset-password source routes remain readable without allowing credential folders", () => {
   assert.match(repoRead("app/login/reset-password/page.tsx").content, /Page/);
   assert.ok(repoListFiles().paths.includes("app/login/reset-password/page.tsx"));
-  for (const path of ["credentials/private.ts", "passwords/file.ts", "../other.ts", ".env.local"]) assert.throws(() => repoRead(path));
+  for (const path of ["credentials/private.ts", "passwords/file.ts", "prod-secrets/file.ts",
+    "private-keys/file.ts", "../other.ts", ".env.local"]) assert.throws(() => repoRead(path));
 });
 
 test("unsafe scopes remain unclaimed and cannot be executed even in auto mode", async () => {
