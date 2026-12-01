@@ -23,6 +23,22 @@ const APPROVALS = new Set(["auto", "commit", "manual"]);
 export function localTools(): ToolDefinition[] {
   return [
     {
+      name: "local_agent_status",
+      description: "Check actual private research-worker heartbeats, online status and its read-only autonomy profile. An online worker does not imply coding or deployment permission.",
+      risk: "read",
+      approval: "none",
+      permission: "founder",
+      args: {},
+      handler: async (ctx) => {
+        const { data, error } = await requireAdmin(ctx).from("ai_local_agent_workers")
+          .select("worker_id, profile, state, heartbeat_at").order("heartbeat_at", { ascending: false }).limit(5);
+        if (error) throw new Error("Worker status unavailable. Apply the continuous research worker migration.");
+        return { workers: (data ?? []).map(row => ({ ...row,
+          online: row.state !== "offline" && Date.now() - new Date(row.heartbeat_at).getTime() < 120000,
+        })), autonomousChanges: false, dailyResearchLimit: 3 };
+      },
+    },
+    {
       name: "local_create_task",
       description:
         "Create a development task for the private local agent (runs on the Founder's PC). Provide a clear description, requirements, priority and permission scope. The local agent does the coding; the cloud never sees source code.",
@@ -79,7 +95,7 @@ export function localTools(): ToolDefinition[] {
       handler: async (ctx, args) => {
         const admin = requireAdmin(ctx);
         const limit = Math.min(50, Math.max(1, Number(args.limit) || 10));
-        let query = admin.from("ai_dev_tasks").select("task_id, description, priority, status, result_summary, created_at").order("created_at", { ascending: false }).limit(limit);
+        let query = admin.from("ai_dev_tasks").select("task_id, description, priority, status, result_summary, specialist_findings, created_at").order("created_at", { ascending: false }).limit(limit);
         if (typeof args.status === "string" && args.status.trim()) query = query.eq("status", args.status.trim());
         const { data, error } = await query;
         if (error) throw new Error("Failed to list local tasks.");

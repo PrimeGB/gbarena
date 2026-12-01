@@ -128,6 +128,16 @@ function publicLinks(html: string, pageUrl: string): { url: string; text: string
   return links;
 }
 
+export async function fetchWebPage(ctx: Pick<ToolContext, "signal">, url: string, maxChars = 6000) {
+  const result = await fetchPublicText(ctx, url, {}, { checkRobots: true });
+  const body = result.body.toString("utf8");
+  const text = plainText(body.match(/<main\b[^>]*>([\s\S]*?)<\/main\s*>/i)?.[1] ?? body);
+  const links = /^(?:text\/html|application\/xhtml\+xml)(?:;|$)/i.test(result.contentType)
+    ? publicLinks(body, result.url) : [];
+  return { url: result.url, status: result.status, content_type: result.contentType,
+    text: text.slice(0, Math.min(12000, Math.max(500, maxChars))), links };
+}
+
 export function webTools(): ToolDefinition[] {
   return [
     {
@@ -139,12 +149,7 @@ export function webTools(): ToolDefinition[] {
       args: { required: ["url"], optional: ["max_chars"], types: { url: "string", max_chars: "number" } },
       handler: async (ctx, args) => {
         const maxChars = Math.min(12000, Math.max(500, Number(args.max_chars) || 6000));
-        const result = await fetchPublicText(ctx, String(args.url), {}, { checkRobots: true });
-        const body = result.body.toString("utf8");
-        const text = plainText(body);
-        const links = /^(?:text\/html|application\/xhtml\+xml)(?:;|$)/i.test(result.contentType)
-          ? publicLinks(body, result.url) : [];
-        return { url: result.url, status: result.status, content_type: result.contentType, text: text.slice(0, maxChars), links };
+        return fetchWebPage(ctx, String(args.url), maxChars);
       },
     },
     {

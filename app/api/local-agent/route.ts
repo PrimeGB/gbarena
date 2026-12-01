@@ -1,5 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { claimAllowed, nextVersion } from "@/lib/localAgentVersion";
+import { RESEARCH_SOURCES, researchProposal, researchFinding } from "@/lib/localAgentResearch.mjs";
+import { fetchWebPage } from "@/lib/aiTools/adapters/web";
 
 /*
   Local-agent coordination endpoint (CLOUD side).
@@ -14,6 +16,7 @@ import { claimAllowed, nextVersion } from "@/lib/localAgentVersion";
 */
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const configuredLease = Number(process.env.LOCAL_AGENT_LEASE_MS);
 const LEASE_MS = Number.isFinite(configuredLease) && configuredLease >= 30000
@@ -69,12 +72,16 @@ export async function GET(request: Request) {
   if (!authorized(request)) return Response.json({ error: "Unauthorized." }, { status: 401 });
   const client = admin();
   if (!client) return Response.json({ error: "Coordination backend unavailable." }, { status: 503 });
-  const { data, error } = await client
+  const profile = new URL(request.url).searchParams.get("profile");
+  if (profile && profile !== "research-proposals") return Response.json({ error: "Unknown worker profile." }, { status: 400 });
+  let query = client
     .from("ai_dev_tasks")
     .select(TASK_FIELDS)
     .in("status", ["pending", "claimed", "running"])
     .order("created_at", { ascending: true })
     .limit(20);
+  if (profile) query = query.eq("scope", "read");
+  const { data, error } = await query;
   if (error) {
     return Response.json(
       { error: "Task storage unavailable. Apply migration 20261130010000_ai_dev_tasks before enabling recovery." },
@@ -99,6 +106,20 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "Invalid JSON." }, { status: 400 });
   }
+  if (body.action === "pulse") {
+    const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+    if (typeof body.workerId !== "string" || !uuid.test(body.workerId) ||
+        typeof body.sessionId !== "string" || !uuid.test(body.sessionId) ||
+        !["idle", "busy", "blocked", "offline"].includes(String(body.state))) {
+      return Response.json({ error: "A valid worker, session and state are required." }, { status: 400 });
+    }
+    const { data, error } = await client.rpc("gb_local_agent_pulse", {
+      p_worker: body.workerId, p_session: body.sessionId, p_state: body.state,
+    });
+    if (error || !data) return Response.json({ error: "Worker storage unavailable. Apply the continuous research worker migration." }, { status: 503 });
+    if (data.conflict) return Response.json({ error: "Another worker session is still active." }, { status: 409 });
+    return Response.json(data, { headers: { "Cache-Control": "no-store" } });
+  }
   const taskId = typeof body.taskId === "string" ? body.taskId.slice(0, 64) : "";
   if (!taskId) return Response.json({ error: "taskId is required." }, { status: 400 });
   const owner = typeof body.owner === "string" ? body.owner.trim().slice(0, 64) : "";
@@ -106,6 +127,9 @@ export async function POST(request: Request) {
 
   if (body.action === "claim" || body.action === "lease") {
     if (!owner) return Response.json({ error: "owner is required." }, { status: 400 });
+    if (body.profile !== undefined && body.profile !== "research-proposals") {
+      return Response.json({ error: "Unknown worker profile." }, { status: 400 });
+    }
     const recover = body.action === "lease" || body.recover === true;
     const now = new Date();
     const expires = new Date(now.getTime() + LEASE_MS).toISOString();
@@ -121,6 +145,9 @@ export async function POST(request: Request) {
       );
     }
     if (!current) return Response.json({ error: "Task not found." }, { status: 404 });
+    if (body.profile === "research-proposals" && current.scope !== "read") {
+      return Response.json({ error: "Research workers cannot claim a task with mutation permissions." }, { status: 409 });
+    }
     if (!claimAllowed(current.status, recover)) {
       return Response.json({ error: "Task is not claimable." }, { status: 409 });
     }
@@ -147,6 +174,7 @@ export async function POST(request: Request) {
       .eq("task_id", taskId)
       .eq("version", current.version ?? 0)
       .eq("status", current.status);
+    if (body.profile === "research-proposals") update = update.eq("scope", "read");
     // Fence recovery against a heartbeat that renewed the expired lease after our read.
     update = current.lease_expires_at
       ? update.eq("lease_expires_at", current.lease_expires_at)
@@ -186,7 +214,7 @@ export async function POST(request: Request) {
     return Response.json({ ok: true, lease_expires_at: expires });
   }
 
-  if (body.action === "checkpoint" || body.action === "result") {
+  if (body.action === "checkpoint" || body.action === "result" || body.action === "research") {
     if (!owner || version === null) return Response.json({ error: "owner and version are required." }, { status: 400 });
     const now = new Date();
     const { data: current, error: readError } = await client
@@ -203,6 +231,18 @@ export async function POST(request: Request) {
       !leaseIsActive(current as Record<string, unknown>, now.getTime())
     ) {
       return Response.json({ error: "Lease is not owned by this worker." }, { status: 409 });
+    }
+    if (body.action === "research") {
+      if (!/^auto-research-\d{8}-[1-3]$/.test(taskId) ||
+          typeof body.url !== "string" || !RESEARCH_SOURCES.includes(body.url)) {
+        return Response.json({ error: "Unattended research is limited to the approved public references." }, { status: 400 });
+      }
+      try {
+        return Response.json(await fetchWebPage({ signal: AbortSignal.timeout(25000) }, body.url, 6000));
+      } catch {
+        console.error("Local-agent public reference retrieval failed.");
+        return Response.json({ error: "The public reference could not be retrieved." }, { status: 502 });
+      }
     }
 
     if (body.action === "checkpoint") {
@@ -251,6 +291,11 @@ export async function POST(request: Request) {
       return Response.json({ error: "Result status must be done or failed." }, { status: 400 });
     }
     const status = body.status;
+    const autonomous = /^auto-research-\d{8}-[1-3]$/.test(taskId);
+    const proposal = autonomous && status === "done" ? researchProposal(body.proposal) : null;
+    if (autonomous && status === "done" && !proposal) {
+      return Response.json({ error: "Autonomous completion requires a structured research proposal." }, { status: 400 });
+    }
     const summary = typeof body.summary === "string" ? body.summary.slice(0, 4000) : "";
     const errorText = typeof body.error === "string" ? body.error.slice(0, 2000) : null;
     const failure = status === "failed" ? errorText ?? summary.slice(0, 2000) : null;
@@ -263,6 +308,7 @@ export async function POST(request: Request) {
         result_summary: summary,
         error: errorText,
         failure_reason: failure,
+        specialist_findings: proposal ? [researchFinding(proposal)] : undefined,
         outstanding_steps: status === "failed" && Array.isArray(body.outstanding)
           ? (body.outstanding as unknown[]).slice(0, 200).map((item) => String(item).slice(0, 500))
           : undefined,

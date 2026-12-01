@@ -10,7 +10,8 @@ const TEXT_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|json|css|md|sql|txt|yml|yaml|toml|htm
 const MAX_FILE = 1024 * 1024;
 const MAX_OUTPUT = 128 * 1024;
 const SECRET = /(^|[._-])(secret|secrets|credential|credentials|password|token|key|keys)([._-]|$)|^id_(rsa|dsa|ecdsa|ed25519)|\.(pem|key|p12|pfx|keystore)$/i;
-const PROTECTED = /(^|\/)(local-agent|\.github)(\/|$)|^(app\/api\/local-agent\/|lib\/aiTools\/adapters\/(local|http)\.|lib\/localAgentVersion\.)|(^|\/)(dockerfile|docker-compose[^/]*|makefile|package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|config\.[^/]+|[^/]*\.config\.[^/]+|tsconfig[^/]*\.json)$/i;
+const SECRET_DIRECTORY = /^(secrets?|credentials?|passwords?|tokens?|keys?|private[-_]?keys?)$/i;
+const PROTECTED = /(^|\/)(local-agent|\.github)(\/|$)|^(app\/api\/local-agent\/|lib\/aiTools\/adapters\/(local|http)\.|lib\/localAgent(?:Version|Research)\.)|(^|\/)(dockerfile|docker-compose[^/]*|makefile|package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|config\.[^/]+|[^/]*\.config\.[^/]+|tsconfig[^/]*\.json)$/i;
 const IMAGE = "gbarena-local-agent-executor:stage4";
 const MARKER = "gb-agent-dedicated-workspace-v1\n";
 let workspace = null;
@@ -29,10 +30,12 @@ function root() {
   return path;
 }
 
-function pathParts(path) {
+function pathParts(path, directory = false) {
   if (typeof path !== "string" || !path || path.includes("\0") || isAbsolute(path) || /^[a-z]:/i.test(path)) throw new Error("Invalid repository path.");
   const parts = path.replace(/\\/g, "/").split("/");
-  if (parts.some((part) => !part || part === "." || part === ".." || part.startsWith(".") || part.toLowerCase() === "node_modules" || SECRET.test(part))) throw new Error("Protected repository path.");
+  if (parts.some((part, index) => !part || part === "." || part === ".." || part.startsWith(".") ||
+    part.toLowerCase() === "node_modules" ||
+    (directory || index < parts.length - 1 ? SECRET_DIRECTORY : SECRET).test(part))) throw new Error("Protected repository path.");
   return parts;
 }
 
@@ -73,7 +76,7 @@ function allFiles() {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name;
       try {
-        pathParts(path);
+        pathParts(path, entry.isDirectory());
         if (path.toLowerCase().split("/").includes("local-agent") || ["node_modules", ".next"].includes(entry.name.toLowerCase())) continue;
         if (entry.isSymbolicLink()) continue;
         if (entry.isDirectory()) walk(join(dir, entry.name), path);
@@ -206,7 +209,8 @@ function inspectWorkspace() {
       if (first && entry.name === ".git") continue;
       if (++count > 300000) throw new Error("Workspace is too large to validate.");
       const name = entry.name;
-      if (/^(\.gitattributes$|\.env($|[._-])|\.npmrc$|\.yarnrc|\.netrc$|\.pypirc$|\.aws$|\.ssh$|\.vercel$)/i.test(name) || SECRET.test(name)) {
+      if (/^(\.gitattributes$|\.env($|[._-])|\.npmrc$|\.yarnrc|\.netrc$|\.pypirc$|\.aws$|\.ssh$|\.vercel$)/i.test(name) ||
+          (entry.isDirectory() ? SECRET_DIRECTORY : SECRET).test(name)) {
         throw new Error("Workspace contains a possible credential; use a sanitized snapshot.");
       }
       const full = join(dir, name);

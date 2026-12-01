@@ -1,5 +1,46 @@
 # Private local agent: security
 
+## Continuous research and proposals
+
+`node local-agent/service.mjs --config C:\path\worker.json` supervises the
+read-only worker, restarts failures with bounded backoff and retrieves the
+existing `LOCAL_AGENT_TOKEN` directly from the Windows user environment on each
+restart. The settings file contains only `repoDir`, `stateDir`, a stable UUID
+`workerId`, and optionally `model`; never put credentials in it. The launcher
+passes a minimal environment, not production keys or Node injection hooks.
+
+Apply `20261201233000_continuous_research_worker.sql` before activation. Cloud
+heartbeats fence concurrent sessions for the same worker identity. An atomic,
+service-role-only scheduler creates at most three investigations per UTC day,
+at least eight hours apart, with at most one unfinished autonomous investigation.
+The worker processes only exact `read` scopes and cannot edit files, run
+commands, branch, commit, push or deploy, even with an approval grant.
+
+Investigations use the local model to read sanitized project source and retrieve
+an allowlisted official reference through the cloud's existing public-DNS,
+robots, redirect, size and timeout protections. The cloud token is never sent
+to the destination. Only validated path/line/category/reference metadata is
+published as an **unverified proposal requiring Founder approval**; private
+model prose and source stay local. These are review suggestions, not confirmed
+bugs or automatically applied fixes. General internet search still requires
+a configured search provider; this worker does not claim that search is connected.
+
+Founder chat can use `local_agent_status` for actual cloud heartbeat freshness
+and `local_list_tasks` / `local_task_status` for saved proposals. A heartbeat
+older than two minutes is offline, regardless of the previous state.
+`worker-status.json` and bounded local logs are kept outside the snapshot.
+Use the same service command with `--restart`, `--stop`, or `--resume`.
+Control requests are honored between bounded investigations, not by forcibly
+terminating a model call. Interrupted work is recovered only after its task lease
+expires; terminal tasks are never resurrected.
+
+On Windows, register this command as a current-user, limited, interactive
+at-logon scheduled task with restart-on-failure and no execution time limit.
+Do not store a password or request elevation. The PC must remain on, the user
+must be logged in, and Ollama must be running; this is not an always-on cloud
+host. Research uses no Docker commands; separately authorized coding still
+requires the isolated executor and has the limitations documented below.
+
 Use only a dedicated, sanitized development checkout, never the main checkout,
 a production environment, a Git worktree sharing another checkout's `.git`, or
 a workspace containing credentials. The workspace must be clean at task start.

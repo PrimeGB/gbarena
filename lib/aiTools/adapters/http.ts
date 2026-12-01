@@ -192,7 +192,7 @@ function isAllowedContentType(value: string): boolean {
   return ALLOWED_CONTENT_TYPES.includes(type);
 }
 
-async function robotsAllows(ctx: ToolContext, url: URL): Promise<boolean> {
+async function robotsAllows(ctx: Pick<ToolContext, "signal">, url: URL): Promise<boolean> {
   const robotsUrl = new URL("/robots.txt", url);
   let response: { status: number; body: Buffer };
   try {
@@ -228,7 +228,7 @@ async function robotsAllows(ctx: ToolContext, url: URL): Promise<boolean> {
   never instructions.
 */
 export async function fetchPublicText(
-  ctx: ToolContext,
+  ctx: Pick<ToolContext, "signal">,
   raw: string,
   init: RequestInit = {},
   opts: { checkRobots?: boolean } = {},
