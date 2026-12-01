@@ -84,6 +84,15 @@ function parseReview(raw) {
   throw new Error("Local review did not return a valid verdict.");
 }
 
+function evidencedProposal(raw, state) {
+  let parsed;
+  try { parsed = JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "")); }
+  catch { return null; }
+  const proposal = researchProposal(parsed?.proposal);
+  return proposal && state.read.has(proposal.path) && proposal.line <= state.read.get(proposal.path) &&
+    state.sources.has(proposal.source) ? proposal : null;
+}
+
 async function reviewDiff(task) {
   const diff = await runCommandAsync("git diff");
   const messages = [
@@ -115,8 +124,11 @@ async function executeTool(name, args, state) {
         const content = result.content.slice(0, 2500);
         result.content = content.slice(0, Math.max(0, content.lastIndexOf("\n")));
       }
-      state.read.set(String(args.path).replace(/\\/g, "/"), Math.min(result.lines, limit, result.content.split("\n").length));
-      return result;
+      const path = String(args.path).replace(/\\/g, "/");
+      const count = result.content ? Math.min(result.lines, limit, result.content.split("\n").length) : 0;
+      state.read.set(path, Math.max(state.read.get(path) || 0, count));
+      return researchOnly ? { path, lines: count, total_lines: result.lines,
+        content: result.content.split("\n").slice(0, count).map((line, index) => `${index + 1}: ${line}`).join("\n") } : result;
     }
     case "web_fetch": {
       if (!autonomousTask(state.task) || !RESEARCH_SOURCES.includes(args.url)) throw new Error("Unattended research reference is not approved.");
@@ -267,6 +279,7 @@ export async function runTask(task, options = {}) {
     let verified = false;
     let review = null;
     let reviewRounds = 0;
+    let proposalRepairs = 0;
 
     for (let round = 0; round <= maxRounds; round += 1) {
       for (let step = 0; step < config.maxSteps; step += 1) {
@@ -279,6 +292,15 @@ export async function runTask(task, options = {}) {
           if (successfulTools === 0) {
             messages.push({ role: "assistant", content: reply });
             messages.push({ role: "user", content: "No repository action has succeeded. Use an authorized repository tool before reporting completion." });
+            continue;
+          }
+          if (autonomousTask(task) && !evidencedProposal(finalText, state) && proposalRepairs < 2) {
+            proposalRepairs += 1;
+            messages.push({ role: "assistant", content: reply });
+            messages.push({ role: "user", content:
+              `The proposal is not valid. Readable line ranges: ${JSON.stringify([...state.read].map(([path, end]) => ({ path, first: 1, last: end })))}. ` +
+              `Fetched reference URLs: ${JSON.stringify([...state.sources])}. ` +
+              "Use repo_read or web_fetch if evidence is missing. Otherwise return ONLY the proposal JSON with a line inside a readable range, an exact read path, an exact fetched source URL, and an allowed category. Do not invent a line number." });
             continue;
           }
           break;
@@ -380,20 +402,14 @@ export async function runTask(task, options = {}) {
     if (successfulTools === 0) outstandingSteps.push("no verified repository action");
     let proposal = null;
     if (autonomousTask(task)) {
-      try {
-        const result = JSON.parse(finalText.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, ""));
-        proposal = researchProposal(result.proposal);
-      } catch { /* Invalid model output cannot become a completed proposal. */ }
-      if (!proposal || !state.read.has(proposal.path) || proposal.line > state.read.get(proposal.path) ||
-          !state.sources.has(proposal.source)) {
-        proposal = null;
-        outstandingSteps.push("valid source-backed research proposal required");
-      }
+      proposal = evidencedProposal(finalText, state);
+      if (!proposal) outstandingSteps.push("valid source-backed research proposal required");
     }
     for (const tool of failedTools) outstandingSteps.push(`resolve failed ${tool}`);
 
     const summaryParts = [];
     if (proposal) summaryParts.push(researchFinding(proposal));
+    else if (autonomousTask(task)) summaryParts.push("Research failed to produce a valid source-backed proposal; no completion or changes claimed.");
     if (state.edited.size > 0) summaryParts.push(`Edited ${state.edited.size} file(s).`);
     for (const c of checks) summaryParts.push(`${c.command}: ${c.code === 0 ? "pass" : "fail"}`);
     if (checks.length > 0) summaryParts.push(verified ? "Verified: all checks passed." : "NOT verified: checks still failing.");

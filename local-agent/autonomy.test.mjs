@@ -119,6 +119,13 @@ test("research profile refuses model edits and commands despite auto approval", 
   }
 });
 
+test("invalid proposal lines receive bounded corrective feedback without weakening evidence checks", async () => {
+  script([read, fetch, JSON.stringify({ proposal: { ...proposal, line: 100 } }), JSON.stringify({ proposal })]);
+  const result = await runTask(task);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.proposal, proposal);
+});
+
 test("proposal parser rejects traversal, arbitrary text, unsupported sources and invalid lines", () => {
   for (const invalid of [{ path: "../secret.ts" }, { path: "source code: do stuff.ts" },
     { source: "https://example.com" }, { category: "arbitrary model prose" }, { line: 0 }, { line: 1.5 }]) {
