@@ -663,7 +663,6 @@ async function main() {
   }
   if (argv.includes("--recover")) {
     assertConfigured();
-    if (researchOnly && !argv.includes("--check-connection")) return continuousResearch();
     if (!(await isAvailable())) {
       console.error(`Local model runtime not reachable at ${config.ollamaUrl}.`);
       process.exit(1);
@@ -683,6 +682,7 @@ async function main() {
   }
   if (argv.includes("--selftest")) return selftest();
   assertConfigured();
+  if (researchOnly && !argv.includes("--check-connection")) return continuousResearch();
   const connection = await cloud("/api/local-agent");
   if (!Array.isArray(connection.tasks)) throw new Error("Cloud did not return a valid task listing.");
   if (argv.includes("--check-connection")) {

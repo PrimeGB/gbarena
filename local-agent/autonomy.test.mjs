@@ -1,7 +1,9 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, unlinkSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RESEARCH_SOURCES, researchProposal } from "../lib/localAgentResearch.mjs";
@@ -24,7 +26,9 @@ const server = createServer((request, response) => {
     const body = raw ? JSON.parse(raw) : null;
     calls.push(body);
     response.setHeader("Content-Type", "application/json");
-    response.end(JSON.stringify(body?.action === "research" ? { text: "Public reference", url: body.url } : { ok: true }));
+    response.end(JSON.stringify(request.method === "GET" ? { tasks: [] }
+      : body?.action === "research" ? { text: "Public reference", url: body.url }
+      : { ok: true, heartbeat_at: new Date().toISOString(), queued_task: null }));
   });
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -119,5 +123,38 @@ test("proposal parser rejects traversal, arbitrary text, unsupported sources and
   for (const invalid of [{ path: "../secret.ts" }, { path: "source code: do stuff.ts" },
     { source: "https://example.com" }, { category: "arbitrary model prose" }, { line: 0 }, { line: 1.5 }]) {
     assert.equal(researchProposal({ ...proposal, ...invalid }), null);
+  }
+});
+
+test("the real worker entrypoint selects continuous mode, repeats pulses and honors graceful stop", async () => {
+  const before = calls.length;
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./index.mjs", import.meta.url))], {
+    env: { ...process.env, LOCAL_AGENT_SCRIPT: "", OLLAMA_URL: process.env.CLOUD_URL,
+      POLL_MS: "1000", HEARTBEAT_MS: "1000" }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout.on("data", chunk => { output += chunk; });
+  child.stderr.on("data", chunk => { output += chunk; });
+  const exit = new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("exit", resolve);
+  });
+  const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+  try {
+    let deadline = Date.now() + 10000;
+    while (calls.slice(before).filter(call => call?.action === "pulse").length < 3 &&
+           child.exitCode === null && Date.now() < deadline) await wait();
+    assert.match(output, /Continuous research\/proposals only/);
+    assert.ok(calls.slice(before).filter(call => call?.action === "pulse").length >= 3, output);
+    writeFileSync(join(state, "stop.request"), "fixture");
+    deadline = Date.now() + 5000;
+    while (child.exitCode === null && Date.now() < deadline) await wait();
+    assert.equal(child.exitCode, 0, output);
+    assert.equal(calls.slice(before).at(-1).state, "offline");
+    assert.equal(existsSync(join(state, "worker.lock")), false);
+  } finally {
+    if (child.exitCode === null) child.kill();
+    await exit;
+    if (existsSync(join(state, "stop.request"))) unlinkSync(join(state, "stop.request"));
   }
 });
