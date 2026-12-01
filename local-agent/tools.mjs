@@ -3,7 +3,7 @@
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join, resolve, relative } from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { config } from "./config.mjs";
 
 const SKIP = new Set(["node_modules", ".next", ".git", ".tmp-ai-flow", ".tmp-ai-test"]);
@@ -106,6 +106,58 @@ export function runCommand(command) {
   throw new Error(`Command not allowed: ${command}`);
 }
 
+export function runCommandAsync(command, timeout = 180000) {
+  const parts = String(command).trim().split(/\s+/);
+  const [bin, ...args] = parts;
+  if (bin === "git") {
+    const sub = args[0];
+    if (sub === "push") return Promise.resolve({ code: 1, stdout: "", stderr: "Refusing to push." });
+    if (!["status", "diff", "branch", "add", "commit", "checkout"].includes(sub)) {
+      return Promise.resolve({ code: 1, stdout: "", stderr: `Git command not allowed: ${sub}` });
+    }
+  } else if (bin === "npx" && (args[0] === "tsc" || args[0] === "eslint")) {
+    // allowed
+  } else if (bin === "npm" && (args[0] === "run" || args[0] === "test")) {
+    // allowed
+  } else if (bin === "npm" && args[0] === "install") {
+    timeout = 300000;
+  } else if (bin === "node" && args[0] && args[0].startsWith("tests/")) {
+    // allowed
+  } else {
+    return Promise.resolve({ code: 1, stdout: "", stderr: `Command not allowed: ${command}` });
+  }
+  return new Promise((resolve) => {
+    const child = spawn(bin, args, { cwd: process.cwd(), windowsHide: true });
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      finish({ code: 1, stdout, stderr: `${stderr}\nTimed out after ${timeout}ms` });
+    }, timeout);
+    child.stdout.on("data", (chunk) => { stdout += chunk.toString(); });
+    child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
+    child.on("error", (error) => finish({ code: 1, stdout, stderr: `${stderr}\n${error.message}` }));
+    child.on("close", (code) => finish({ code: code ?? 1, stdout, stderr }));
+  });
+}
+
+export async function runChecksAsync(includeBuild = false) {
+  const commands = ["npx tsc --noEmit", "npm run lint", "npm test"];
+  if (includeBuild) commands.push("npm run build");
+  const results = [];
+  for (const command of commands) {
+    results.push({ command, ...(await runCommandAsync(command)) });
+  }
+  return results;
+}
+
 export function runChecks(includeBuild = false) {
   const commands = ["npx tsc --noEmit", "npm run lint", "npm test"];
   if (includeBuild) commands.push("npm run build");
@@ -125,4 +177,21 @@ export function gitBranch(name) {
 export function gitCommit(message) {
   run("git", ["add", "-A"]);
   return run("git", ["commit", "-m", String(message)]);
+}
+
+export function alreadyCommitted(taskId) {
+  const branch = `gb-ai-${String(taskId)}`;
+  const marker = `gb-ai: ${String(taskId)}`.trim().toLowerCase();
+  const branchList = run("git", ["branch", "--list", branch]);
+  const hasBranch = branchList.code === 0 && branchList.stdout.trim().length > 0;
+  const branchLog = hasBranch ? run("git", ["log", branch, "--format=%s", "-50"]) : { code: 1, stdout: "" };
+  const allLog = run("git", ["log", "--all", "--format=%s"]);
+  const hasCommit = [branchLog, allLog].some(
+    (result) =>
+      result.code === 0 &&
+      result.stdout
+        .split(/\r?\n/)
+        .some((line) => line.trim().toLowerCase() === marker),
+  );
+  return { committed: hasCommit, branch, hasBranch, hasCommit };
 }

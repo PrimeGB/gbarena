@@ -30,6 +30,9 @@ const task = {
 
 let claimed = false;
 let posted = null;
+let claimBody = null;
+let heartbeats = 0;
+const checkpoints = [];
 const server = createServer((req, res) => {
   const send = (obj) => {
     res.writeHead(200, { "Content-Type": "application/json" });
@@ -42,7 +45,16 @@ const server = createServer((req, res) => {
     const data = JSON.parse(body || "{}");
     if (data.action === "claim") {
       claimed = true;
-      return send({ task: { ...task, status: "claimed" } });
+      claimBody = data;
+      return send({ task: { ...task, status: "claimed", lease_owner: data.owner, version: 1 } });
+    }
+    if (data.action === "heartbeat") {
+      heartbeats += 1;
+      return send({ ok: true });
+    }
+    if (data.action === "checkpoint") {
+      checkpoints.push(data);
+      return send({ ok: true });
     }
     if (data.action === "result") {
       posted = data;
@@ -87,6 +99,19 @@ await pollOnce();
 check("task was claimed", () => {
   if (!claimed) throw new Error("claim not received");
 });
+check("claim carried a worker owner", () => {
+  if (!claimBody || typeof claimBody.owner !== "string" || claimBody.owner.length === 0) {
+    throw new Error(`claim body: ${JSON.stringify(claimBody)}`);
+  }
+});
+check("heartbeat renewed the lease", () => {
+  if (heartbeats === 0) throw new Error("no heartbeat sent");
+});
+check("result was bound to owner and version", () => {
+  if (!posted || posted.owner !== claimBody.owner || posted.version !== 1) {
+    throw new Error(`result: ${JSON.stringify(posted)}`);
+  }
+});
 check("result returned to cloud", () => {
   if (!posted) throw new Error("no result posted");
   if (posted.status !== "done") throw new Error(`status ${posted.status}`);
@@ -101,6 +126,12 @@ check("no source code transmitted", () => {
   if (serialized.includes("hello from local agent") || serialized.includes('"content"')) {
     throw new Error("source content leaked into the result");
   }
+});
+check("durable checkpoint posted to cloud", () => {
+  if (checkpoints.length === 0) throw new Error("no checkpoint posted");
+  const last = checkpoints[checkpoints.length - 1];
+  if (!Array.isArray(last.completed) || last.completed.length === 0) throw new Error("checkpoint has no completed steps");
+  if (JSON.stringify(last).includes("hello from local agent")) throw new Error("source content leaked into checkpoint");
 });
 check("file exists locally", () => {
   if (readFileSync(join(repo, "app", "new.txt"), "utf8") !== "hello from local agent") throw new Error("file missing");

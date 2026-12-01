@@ -89,9 +89,35 @@ test("planner rejects corrupt saved items, duplicate identities and excessive st
 
 function harness({ role = "owner", portal = true, limited = false, aiError = false } = {}) {
   const calls = [];
+  const modelCalls = [];
   const route = load("app/api/staff/gb-ai/route.ts", {
     "@/lib/gbAi": helpers,
-    "@/lib/discord": { DISCORD_AI_MODEL: "existing-cloudflare-model" },
+    "@/lib/ai/model": {
+      createModelClient: () => ({
+        config: { configured: true, provider: "test", missing: [] },
+        chat: async (messages) => {
+          modelCalls.push(messages);
+          if (aiError) throw new Error("Provider error");
+          return { text: "Here is your site briefing.", toolCalls: [] };
+        },
+      }),
+      discoverStrongestModel: async () => "test-model",
+    },
+    "@/lib/ai/projectContext": { getProjectContext: async () => null },
+    "@/lib/aiPrompt": {
+      buildAiSystemPrompt: () => "GB-AI system prompt",
+      formatToolCatalog: () => "tools: none",
+      AI_AGENT_TOOL_INSTRUCTIONS: "",
+    },
+    "@/lib/aiTools": {
+      runAgentLoop: async ({ model, messages }) => {
+        const reply = await model.chat(messages);
+        return { reply: reply.text, trace: [] };
+      },
+      buildContext: () => ({ registry: { list: () => [], specs: () => [] }, ctx: {} }),
+      resolveIdentity: async () => ({ isStaff: true, isFounder: true }),
+    },
+    "@/lib/aiMemory": { logAiActivity: async () => {} },
     "@supabase/supabase-js": { createClient: () => ({
       auth: { getUser: async () => ({ data: { user: { id: "founder" } }, error: null }) },
       from: () => ({ select: () => ({ eq: () => ({
@@ -101,14 +127,9 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
     }) },
     "@opennextjs/cloudflare": { getCloudflareContext: () => ({ env: {
       DISCORD_AI_LIMIT: { limit: async () => ({ success: !limited }) },
-      AI: { run: async (...args) => {
-        calls.push(args);
-        if (aiError) throw new Error("Provider error");
-        return { response: "Here is your site briefing." };
-      } },
     } }) },
   });
-  return { route, calls };
+  return { route, calls, modelCalls };
 }
 const request = (messages = [{ role: "user", content: "Brief me" }]) =>
   new Request("https://example.test/api/staff/gb-ai", {
@@ -146,12 +167,11 @@ test("AI receives only whitelisted live counts and bounded conversation; returns
   const result = await h.route.POST(request());
   assert.equal(result.status, 200);
   assert.equal(result.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await result.json(), { answer: "Here is your site briefing.", context: snapshot });
-  const inputs = h.calls[0][1];
-  assert.equal(inputs.max_tokens, 800);
-  assert.equal(inputs.messages[1].content, "Brief me");
+  assert.deepEqual(await result.json(), { answer: "Here is your site briefing.", context: snapshot, trace: [] });
+  const inputs = h.modelCalls[0];
+  assert.equal(inputs[1].content, "Brief me");
   assert.ok(!JSON.stringify(inputs).includes("never-send"));
-  assert.match(inputs.messages[0].content, /NO action tools/);
+  assert.match(inputs[0].content, /GB-AI system prompt/);
 });
 
 test("rate limits and AI failures are explicit errors, not invented successful replies", async () => {
@@ -175,8 +195,10 @@ test("streamed body limit applies without a content-length header", async () => 
 
 test("Vercel relays to the fixed Worker endpoint without forwarding browser cookies", async () => {
   const previousEnv = process.env.VERCEL_ENV;
+  const previousWorker = process.env.GB_AI_USE_WORKER;
   const previousFetch = globalThis.fetch;
   process.env.VERCEL_ENV = "production";
+  process.env.GB_AI_USE_WORKER = "1";
   try {
     globalThis.fetch = async (url, options) => {
       assert.equal(url, "https://gbarena.kyle-mccutcheon58.workers.dev/api/staff/gb-ai");
@@ -192,10 +214,12 @@ test("Vercel relays to the fixed Worker endpoint without forwarding browser cook
     globalThis.fetch = previousFetch;
     if (previousEnv === undefined) delete process.env.VERCEL_ENV;
     else process.env.VERCEL_ENV = previousEnv;
+    if (previousWorker === undefined) delete process.env.GB_AI_USE_WORKER;
+    else process.env.GB_AI_USE_WORKER = previousWorker;
   }
 });
 
-test("bright multicolor streaks move through the core, hidden tabs pause painting, and reduced motion/unmount stop the loop", () => {
+test("bright multicolor streaks move through the core, hidden tabs pause painting, and unmount stops the loop", () => {
   const names = ["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver"];
   const originals = Object.fromEntries(names.map((name) => [name, globalThis[name]]));
   const callbacks = new Map();
@@ -204,9 +228,7 @@ test("bright multicolor streaks move through the core, hidden tabs pause paintin
   const streaks = [];
   const lineStarts = [];
   let nextFrame = 0;
-  let listener;
   let disconnected = false;
-  const media = { matches: false, addEventListener: (_, cb) => { listener = cb; }, removeEventListener: () => {} };
   const context = new Proxy({
     createRadialGradient: () => ({ addColorStop: () => {} }),
     createLinearGradient: () => ({ stops: [], addColorStop(offset, color) { this.stops.push([offset, color]); } }),
@@ -217,7 +239,7 @@ test("bright multicolor streaks move through the core, hidden tabs pause paintin
   const element = { getContext: () => context, getBoundingClientRect: () => ({ width: 600, height: 500 }) };
   let ref = 0;
   try {
-    globalThis.window = { matchMedia: () => media, devicePixelRatio: 1 };
+    globalThis.window = { devicePixelRatio: 1 };
     globalThis.document = { hidden: false };
     globalThis.requestAnimationFrame = (cb) => { callbacks.set(++nextFrame, cb); return nextFrame; };
     globalThis.cancelAnimationFrame = (id) => callbacks.delete(id);
@@ -247,10 +269,8 @@ test("bright multicolor streaks move through the core, hidden tabs pause paintin
     callbacks.delete(hiddenId);
     hiddenTick(performance.now() + 200);
     assert.equal(pixels.length, 0);
-    media.matches = true;
-    listener();
-    assert.equal(callbacks.size, 0);
     cleanup.forEach((cb) => cb());
+    assert.equal(callbacks.size, 0);
     assert.equal(disconnected, true);
   } finally {
     for (const name of names) {

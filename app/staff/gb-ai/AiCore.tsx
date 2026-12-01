@@ -6,7 +6,7 @@ export function rgbStreakDistance(time: number, offset: number, length: number, 
   return ((time * 100 + offset * 95) / referenceLength % 1) * length;
 }
 
-export default function AiCore({ thinking, motionOverride = false }: { thinking: boolean; motionOverride?: boolean }) {
+export default function AiCore({ thinking }: { thinking: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const active = useRef(thinking);
   useEffect(() => { active.current = thinking; }, [thinking]);
@@ -18,7 +18,6 @@ export default function AiCore({ thinking, motionOverride = false }: { thinking:
       console.error("GB-AI core: Canvas rendering is unavailable.");
       return;
     }
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
     let last = 0;
     let width = 0;
@@ -175,24 +174,17 @@ export default function AiCore({ thinking, motionOverride = false }: { thinking:
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       draw();
     };
-    const updateMotion = () => {
-      cancelAnimationFrame(frame);
-      last = performance.now();
-      if (!motion.matches || motionOverride) frame = requestAnimationFrame(animate);
-      else draw();
-    };
     const observer = new ResizeObserver(resize);
     observer.observe(element);
-    motion.addEventListener("change", updateMotion);
-    updateMotion();
+    last = performance.now();
+    frame = requestAnimationFrame(animate);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      motion.removeEventListener("change", updateMotion);
     };
-  }, [motionOverride]);
+  }, []);
 
-  return <div className={`gai-fluid-core ${thinking ? "gai-thinking" : ""} ${motionOverride ? "gai-motion-override" : ""}`} aria-hidden="true">
+  return <div className={`gai-fluid-core ${thinking ? "gai-thinking" : ""}`} aria-hidden="true">
     <canvas ref={canvas} />
     <div className="gai-core-plate">
       <svg viewBox="0 0 360 180" preserveAspectRatio="none" focusable="false">

@@ -13,6 +13,7 @@ export const config = {
   maxSteps: Number(process.env.MAX_STEPS || 10),
   maxFixRounds: Number(process.env.MAX_FIX_ROUNDS || 3),
   maxReviewRounds: Number(process.env.MAX_REVIEW_ROUNDS || 2),
+  heartbeatMs: Number(process.env.HEARTBEAT_MS || 60000),
 };
 
 export function assertConfigured() {

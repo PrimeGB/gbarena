@@ -12,6 +12,7 @@ import { createModelClient } from "@/lib/ai/model";
 import { getProjectContext } from "@/lib/ai/projectContext";
 import { runAgentLoop, buildContext, resolveIdentity, createRunController, cancelRun, releaseRun } from "@/lib/aiTools";
 import { redactSecrets } from "@/lib/aiTools/security";
+import { buildToolSpecs } from "@/lib/ai/ai-tools";
 
 /*
   GameBattles AI Agent — web endpoint.
@@ -182,6 +183,7 @@ export async function POST(request: Request) {
     toolCtx.signal = controller.signal;
 
     const projectContext = await getProjectContext(envRecord, admin);
+    const toolSpecs = buildToolSpecs(registry);
     const system = `${buildAiSystemPrompt(referenceText, projectContext)}\n\n${AI_AGENT_TOOL_INSTRUCTIONS}\n\n${formatToolCatalog(registry.list())}`;
 
     const { reply, trace } = await runAgentLoop({
@@ -206,6 +208,7 @@ export async function POST(request: Request) {
       conversationId,
       runId,
       trace: trace.map((t) => ({ name: t.name, ok: t.ok, risk: t.risk, error: t.error })),
+      toolCount: toolSpecs.length,
     });
   } catch (error) {
     releaseRun(runId);

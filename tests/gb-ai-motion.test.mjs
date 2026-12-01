@@ -83,7 +83,7 @@ test("the core paints every visible frame and its grid paths stay smooth across 
   }
 });
 
-test("reduced motion pauses the core unless the page-specific override is enabled", () => {
+test("the RGB core runs even when reduced motion is enabled", () => {
   const names = ["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver"];
   const original = Object.fromEntries(names.map((name) => [name, globalThis[name]]));
   const frames = new Map();
@@ -104,7 +104,8 @@ test("reduced motion pauses the core unless the page-specific override is enable
     const code = ts.transpileModule(readFileSync("app/staff/gb-ai/AiCore.tsx", "utf8"), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
     }).outputText;
-    for (const enabled of [false, true]) {
+    for (const reduced of [false, true]) {
+      media.matches = reduced;
       const effects = [];
       let ref = 0;
       const exports = {};
@@ -113,12 +114,13 @@ test("reduced motion pauses the core unless the page-specific override is enable
         if (name === "react/jsx-runtime") return { jsx: () => null, jsxs: () => null };
         throw new Error(`Unexpected import ${name}`);
       }, exports);
-      exports.default({ thinking: false, motionOverride: enabled });
+      exports.default({ thinking: false });
       const cleanup = effects.map((effect) => effect()).filter(Boolean);
-      assert.equal(frames.size, enabled ? 1 : 0);
+      assert.equal(frames.size, 1);
       cleanup.forEach((dispose) => dispose());
       assert.equal(frames.size, 0);
     }
+    assert.doesNotMatch(readFileSync("app/staff/gb-ai/gb-ai.css", "utf8"), /prefers-reduced-motion/);
   } finally {
     for (const name of names) {
       if (original[name] === undefined) delete globalThis[name];

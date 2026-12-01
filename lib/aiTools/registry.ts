@@ -127,6 +127,10 @@ export class ToolRegistry {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  definitions(): ToolDefinition[] {
+    return [...this.tools.values()];
+  }
+
   specs(): ToolSpec[] {
     return [...this.tools.values()].map((t) => ({
       name: t.name,

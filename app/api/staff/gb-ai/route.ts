@@ -94,6 +94,13 @@ async function handle(request: Request) {
     if (!model.config.configured) {
       return failure(`GB-AI model is not configured. ${model.config.missing.join(" ")}`, 503);
     }
+    const limiter = (envRecord.DISCORD_AI_LIMIT ?? envRecord.AI_LIMIT) as
+      | { limit?: (options: { key: string }) => Promise<{ success: boolean }> }
+      | undefined;
+    if (limiter?.limit) {
+      const { success } = await limiter.limit({ key: user.id });
+      if (!success) return failure("GB-AI is receiving too many requests. Please wait.", 429);
+    }
 
     const body = await readBody(request);
     let payload: unknown;
