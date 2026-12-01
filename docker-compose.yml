@@ -1,0 +1,16 @@
+services:
+  local-agent:
+    build:
+      context: ./local-agent
+    environment:
+      LOCAL_AGENT_TOKEN: ${LOCAL_AGENT_TOKEN}
+      CLOUD_URL: ${CLOUD_URL:-https://gamebattles.app}
+      REPO_DIR: /repo
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder:7b}
+      AGENT_MODE: ${AGENT_MODE:-auto}
+    volumes:
+      - .:/repo
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

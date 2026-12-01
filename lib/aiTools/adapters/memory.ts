@@ -17,6 +17,20 @@ function cleanTerm(value: unknown): string {
   return typeof value === "string" ? value.replace(/[^a-zA-Z0-9 ]/g, " ").trim().slice(0, 60) : "";
 }
 
+async function archiveVersion(
+  admin: SupabaseClient,
+  entry: { id: string; version: number | null; content: string | null; source: string | null },
+  actorId: string | null,
+): Promise<void> {
+  await admin.from("ai_knowledge_versions").insert({
+    knowledge_id: entry.id,
+    version: entry.version ?? 1,
+    content: entry.content ?? "",
+    source: entry.source ?? null,
+    created_by: actorId,
+  });
+}
+
 export function memoryTools(): ToolDefinition[] {
   return [
     {
@@ -66,12 +80,13 @@ export function memoryTools(): ToolDefinition[] {
         const category = String(args.category).slice(0, 40);
         const { data: existing } = await admin
           .from("ai_knowledge")
-          .select("id, version")
+          .select("id, version, content, source")
           .eq("category", category)
           .eq("title", title)
           .eq("is_active", true)
           .maybeSingle();
         if (existing) {
+          await archiveVersion(admin, existing, ctx.identity.userId);
           const { error } = await admin
             .from("ai_knowledge")
             .update({
@@ -117,10 +132,11 @@ export function memoryTools(): ToolDefinition[] {
         if (!content) throw new Error("Content is required.");
         const { data: current } = await admin
           .from("ai_knowledge")
-          .select("id, version")
+          .select("id, version, content, source")
           .eq("id", id)
           .maybeSingle();
         if (!current) throw new Error("Knowledge entry not found.");
+        await archiveVersion(admin, current, ctx.identity.userId);
         const { error } = await admin
           .from("ai_knowledge")
           .update({
@@ -172,6 +188,60 @@ export function memoryTools(): ToolDefinition[] {
         const { data, error } = await query;
         if (error) throw new Error("Failed to list knowledge.");
         return { entries: data ?? [] };
+      },
+    },
+    {
+      name: "memory_history",
+      description: "Read preserved versions of one knowledge entry.",
+      risk: "read",
+      approval: "none",
+      permission: "staff_access",
+      args: { required: ["id"], optional: ["limit"], types: { id: "string", limit: "number" } },
+      handler: async (ctx, args) => {
+        const admin = requireAdmin(ctx);
+        const { data, error } = await admin
+          .from("ai_knowledge_versions")
+          .select("id, version, content, source, created_at")
+          .eq("knowledge_id", String(args.id))
+          .order("version", { ascending: false })
+          .limit(Math.min(50, Math.max(1, Number(args.limit) || 20)));
+        if (error) throw new Error("Failed to read knowledge history.");
+        return { versions: data ?? [] };
+      },
+    },
+    {
+      name: "memory_duplicate_check",
+      description: "Find duplicate or contradictory active knowledge entries by title and category.",
+      risk: "read",
+      approval: "none",
+      permission: "staff_access",
+      args: { optional: ["category", "limit"], types: { category: "string", limit: "number" } },
+      handler: async (ctx, args) => {
+        const admin = requireAdmin(ctx);
+        let query = admin
+          .from("ai_knowledge")
+          .select("id, category, title, content, version, updated_at")
+          .eq("is_active", true)
+          .order("updated_at", { ascending: false })
+          .limit(Math.min(200, Math.max(1, Number(args.limit) || 100)));
+        if (typeof args.category === "string" && args.category.trim()) query = query.eq("category", args.category.trim());
+        const { data, error } = await query;
+        if (error) throw new Error("Failed to check knowledge duplicates.");
+        const groups = new Map<string, { id: string; title: string; content: string; version: number }[]>();
+        for (const row of data ?? []) {
+          const entry = row as { id: string; category: string; title: string; content: string; version: number };
+          const key = `${entry.category}:${entry.title.toLowerCase()}`;
+          groups.set(key, [...(groups.get(key) ?? []), entry]);
+        }
+        const duplicates = [...groups.entries()]
+          .filter(([, entries]) => entries.length > 1)
+          .map(([key, entries]) => ({
+            key,
+            count: entries.length,
+            contradictory: new Set(entries.map((entry) => entry.content)).size > 1,
+            entries,
+          }));
+        return { checked: (data ?? []).length, duplicates };
       },
     },
     {
