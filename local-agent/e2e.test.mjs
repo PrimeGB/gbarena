@@ -176,12 +176,16 @@ check("lost result delivery does not falsely mark committed work failed", () => 
 });
 task.task_id = "e2e-no-action";
 task.scope = "read";
-process.env.LOCAL_AGENT_SCRIPT = JSON.stringify(["Completed without reading anything."]);
+process.env.LOCAL_AGENT_SCRIPT = JSON.stringify([
+  { tool: "PRIVATE_REPOSITORY_TEXT_IN_UNKNOWN_TOOL", args: {} },
+  "Completed without reading anything.",
+]);
 await pollOnce();
 check("unsupported completion claims cannot complete a repository task", () => {
   if (posted?.status !== "failed" || !posted.outstanding.includes("no verified repository action")) {
     throw new Error(`unexpected completion: ${JSON.stringify(posted)}`);
   }
+  if (JSON.stringify(posted).includes("PRIVATE_REPOSITORY_TEXT")) throw new Error("untrusted tool name leaked into cloud status");
 });
 task.task_id = "e2e-checks-only";
 task.scope = "checks";

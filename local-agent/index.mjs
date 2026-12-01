@@ -26,6 +26,10 @@ const SYSTEM = [
   "Tools: repo_list_files(glob), repo_read(path,max_lines), repo_search(query,glob), repo_edit(path,old_string,new_string), repo_write(path,content), run_command(command), git_branch(name), git_commit(message).",
   "Never push and never deploy. Inspect code before editing. Make complete, coherent edits. After editing, run checks. Report exactly what changed and what remains. Never claim success unless a tool confirmed it.",
 ].join(" ");
+const TOOL_NAMES = new Set([
+  "repo_list_files", "repo_read", "repo_search", "repo_edit", "repo_write",
+  "run_command", "git_branch", "git_commit",
+]);
 
 async function cloud(path, init = {}) {
   const response = await fetch(`${config.cloudUrl}${path}`, {
@@ -246,6 +250,7 @@ export async function runTask(task, options = {}) {
           break;
         }
         let result;
+        const toolLabel = TOOL_NAMES.has(call.tool) ? call.tool : "unknown repository tool";
         const { action, params } = actionFor(call.tool, call.args);
         const capability = action === "edit" ? "edit" : action === "checks" ? "checks" : action;
         const decision = ["git_branch", "git_commit"].includes(call.tool)
@@ -278,15 +283,15 @@ export async function runTask(task, options = {}) {
           }
         }
         if (result.ok) {
-          failedTools.delete(call.tool);
+          failedTools.delete(toolLabel);
           successfulTools += 1;
           if (action !== "edit") completedSteps.push(`${call.tool} succeeded`);
         }
-        else failedTools.add(call.tool);
+        else failedTools.add(toolLabel);
         messages.push({ role: "assistant", content: reply });
         messages.push({ role: "user", content: `Tool ${call.tool} ${result.ok ? "succeeded" : "failed"}: ${JSON.stringify(result.data ?? result.error).slice(0, 4000)}` });
         if (result.ok && (call.tool === "repo_edit" || call.tool === "repo_write")) {
-          completedSteps.push(`edited ${String(call.args.path)}`);
+          completedSteps.push("edited file");
           messages.push({ role: "user", content: "You edited files. Do not claim success yet; checks will run automatically. Reply with a short plan or continue." });
         }
         finalText = "";
