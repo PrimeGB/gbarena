@@ -165,8 +165,32 @@ export function assertPublicUrl(raw: string): URL {
   return url;
 }
 
+/*
+  Hostname-capable URL guard. This only validates syntax and obvious local
+  names; the caller must resolve the hostname and validate every resolved IP
+  before connecting (see fetchPublicText in adapters/http.ts).
+*/
+export function assertPublicHostname(raw: string): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("Invalid URL.");
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Only http/https URLs are allowed.");
+  if (url.username || url.password) throw new Error("Credentials in URLs are not allowed.");
+  const h = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!h || h === "localhost" || h.endsWith(".localhost") || h === "metadata" || h.endsWith(".metadata")) {
+    throw new Error("Private network destinations are blocked.");
+  }
+  if (parseIpv4(h) !== null || h.includes(":")) {
+    if (isBlockedHost(url.hostname)) throw new Error("Private network destinations are blocked.");
+  }
+  return url;
+}
+
 // Alias used by user-controllable fetch paths (web_fetch).
-export const assertUserUrl = assertPublicUrl;
+export const assertUserUrl = assertPublicHostname;
 
 export function assertFixedUrl(raw: string, allowHosts: string[]): URL {
   let url: URL;

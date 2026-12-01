@@ -5,6 +5,8 @@ import { webTools } from "./adapters/web";
 import { integrationTools } from "./adapters/integrations";
 import { localTools } from "./adapters/local";
 import { specialistTools } from "./adapters/specialists";
+import { projectTools } from "./adapters/project";
+import { schedulerTools } from "./adapters/scheduler";
 
 /*
   Central registry assembly (CLOUD AI BRAIN).
@@ -25,6 +27,8 @@ export function buildRegistry(): ToolRegistry {
     ...integrationTools(),
     ...localTools(),
     ...specialistTools(),
+    ...projectTools(),
+    ...schedulerTools(),
   ]) {
     registry.register(tool);
   }

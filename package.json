@@ -14,6 +14,8 @@
     "lint": "eslint",
     "test": "node tests/smoke.mjs",
     "test:security": "node tests/ai-security.mjs",
+    "test:index": "node tests/project-index.test.mjs",
+    "test:scheduler": "node tests/scheduler-time.test.mjs",
     "test:flow": "node tests/ai-flow.mjs",
     "test:approval": "node local-agent/approval.test.mjs",
     "test:e2e": "node local-agent/e2e.test.mjs",

@@ -63,10 +63,31 @@ export function memoryTools(): ToolDefinition[] {
         const title = String(args.title).trim().slice(0, 300);
         const content = String(args.content).trim().slice(0, 20000);
         if (!title || !content) throw new Error("Title and content are required.");
+        const category = String(args.category).slice(0, 40);
+        const { data: existing } = await admin
+          .from("ai_knowledge")
+          .select("id, version")
+          .eq("category", category)
+          .eq("title", title)
+          .eq("is_active", true)
+          .maybeSingle();
+        if (existing) {
+          const { error } = await admin
+            .from("ai_knowledge")
+            .update({
+              content,
+              source: typeof args.source === "string" ? args.source.slice(0, 200) : null,
+              version: (existing.version ?? 1) + 1,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", existing.id);
+          if (error) throw new Error("Failed to update knowledge.");
+          return { saved: true, updated: true, id: existing.id, version: (existing.version ?? 1) + 1 };
+        }
         const { data, error } = await admin
           .from("ai_knowledge")
           .insert({
-            category: String(args.category).slice(0, 40),
+            category,
             title,
             content,
             source: typeof args.source === "string" ? args.source.slice(0, 200) : null,
@@ -75,7 +96,82 @@ export function memoryTools(): ToolDefinition[] {
           .select("id")
           .single();
         if (error || !data?.id) throw new Error("Failed to save knowledge.");
-        return { saved: true, id: data.id };
+        return { saved: true, updated: false, id: data.id, version: 1 };
+      },
+    },
+    {
+      name: "memory_update",
+      description: "Correct or supersede one stored knowledge entry without deleting history.",
+      risk: "write",
+      approval: "none",
+      permission: "staff_access",
+      args: {
+        required: ["id", "content"],
+        optional: ["source"],
+        types: { id: "string", content: "string", source: "string" },
+      },
+      handler: async (ctx, args) => {
+        const admin = requireAdmin(ctx);
+        const id = String(args.id).slice(0, 64);
+        const content = String(args.content).trim().slice(0, 20000);
+        if (!content) throw new Error("Content is required.");
+        const { data: current } = await admin
+          .from("ai_knowledge")
+          .select("id, version")
+          .eq("id", id)
+          .maybeSingle();
+        if (!current) throw new Error("Knowledge entry not found.");
+        const { error } = await admin
+          .from("ai_knowledge")
+          .update({
+            content,
+            source: typeof args.source === "string" ? args.source.slice(0, 200) : null,
+            version: (current.version ?? 1) + 1,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", id);
+        if (error) throw new Error("Failed to update knowledge.");
+        return { updated: true, id, version: (current.version ?? 1) + 1 };
+      },
+    },
+    {
+      name: "memory_retire",
+      description: "Mark a knowledge entry inactive when it is outdated. The row and history remain.",
+      risk: "write",
+      approval: "none",
+      permission: "staff_access",
+      args: { required: ["id"], types: { id: "string" } },
+      handler: async (ctx, args) => {
+        const admin = requireAdmin(ctx);
+        const { data, error } = await admin
+          .from("ai_knowledge")
+          .update({ is_active: false, updated_at: new Date().toISOString() })
+          .eq("id", String(args.id))
+          .select("id, is_active")
+          .maybeSingle();
+        if (error) throw new Error("Failed to retire knowledge.");
+        if (!data) throw new Error("Knowledge entry not found.");
+        return data;
+      },
+    },
+    {
+      name: "memory_list",
+      description: "List recent stored knowledge entries for inspection and correction.",
+      risk: "read",
+      approval: "none",
+      permission: "staff_access",
+      args: { optional: ["category", "limit"], types: { category: "string", limit: "number" } },
+      handler: async (ctx, args) => {
+        const admin = requireAdmin(ctx);
+        let query = admin
+          .from("ai_knowledge")
+          .select("id, category, title, version, is_active, source, updated_at")
+          .order("updated_at", { ascending: false })
+          .limit(Math.min(50, Math.max(1, Number(args.limit) || 20)));
+        if (typeof args.category === "string" && args.category.trim()) query = query.eq("category", args.category.trim());
+        const { data, error } = await query;
+        if (error) throw new Error("Failed to list knowledge.");
+        return { entries: data ?? [] };
       },
     },
     {

@@ -82,10 +82,11 @@ for (const url of [
 for (const url of ["https://8.8.8.8/", "https://[2606:4700::1111]/"]) {
   check(`SSRF allows public IP literal ${url}`, () => sec.assertPublicUrl(url));
 }
-// Hostname fetching is disabled (fails closed) — no DNS resolution/rebinding.
-for (const url of ["https://example.com/", "http://169.254.169.254.nip.io/", "https://attacker.example/"]) {
-  throws(`hostname fails closed ${url}`, () => sec.assertUserUrl(url));
-}
+// Hostname syntax is allowed, but obvious local names still fail closed.
+check("hostname syntax allows public", () => sec.assertUserUrl("https://example.com/"));
+throws("hostname rejects localhost", () => sec.assertUserUrl("http://localhost/"));
+throws("hostname rejects metadata", () => sec.assertUserUrl("http://metadata/"));
+throws("hostname rejects private literal", () => sec.assertUserUrl("http://10.0.0.1/"));
 // Fixed-host allowlist: exact host allowed, lookalikes rejected.
 check("fixed host allows exact", () => sec.assertFixedUrl("https://api.vercel.com/v6/x", ["api.vercel.com"]));
 throws("fixed host rejects other", () => sec.assertFixedUrl("https://evil.example/x", ["api.vercel.com"]));
