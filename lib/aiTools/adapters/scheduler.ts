@@ -67,7 +67,7 @@ export function schedulerTools(): ToolDefinition[] {
         if (!ACTIONS.has(action)) throw new Error("Unsupported action.");
         const taskKey = `sched-${crypto.randomUUID().slice(0, 8)}`;
         const timezone = validateTimezone(typeof args.timezone === "string" ? args.timezone : "UTC");
-        const next = nextRunAt(String(args.schedule));
+        const next = nextRunAt(String(args.schedule), new Date(), timezone);
         const { data, error } = await admin
           .from("ai_scheduled_tasks")
           .insert({
@@ -143,13 +143,23 @@ export function schedulerTools(): ToolDefinition[] {
         const results: unknown[] = [];
         for (const row of data ?? []) {
           const task = row as { run_id: string; task_id: string; action: string; payload: Record<string, unknown> };
+          const { data: taskRecord } = await admin
+            .from("ai_scheduled_tasks")
+            .select("schedule, timezone")
+            .eq("id", task.task_id)
+            .maybeSingle();
+          const next = nextRunAt(
+            typeof taskRecord?.schedule === "string" ? taskRecord.schedule : "daily",
+            new Date(),
+            typeof taskRecord?.timezone === "string" ? taskRecord.timezone : "UTC",
+          );
           try {
             const result = await executeTask(ctx, task.action, task.payload ?? {});
             await admin.rpc("gb_ai_scheduler_complete", {
               p_run: task.run_id,
               p_status: "done",
               p_result: result as never,
-              p_next_run: nextRunAt("daily"),
+              p_next_run: next,
             });
             results.push({ runId: task.run_id, action: task.action, ok: true, result });
           } catch (error) {
@@ -158,7 +168,7 @@ export function schedulerTools(): ToolDefinition[] {
               p_run: task.run_id,
               p_status: "failed",
               p_error: message,
-              p_next_run: nextRunAt("daily"),
+              p_next_run: next,
             });
             results.push({ runId: task.run_id, action: task.action, ok: false, error: message });
           }
