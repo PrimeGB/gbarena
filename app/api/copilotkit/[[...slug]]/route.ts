@@ -1,8 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { CopilotRuntime, OpenAIAdapter, copilotRuntimeNextJSAppRouterEndpoint } from "@copilotkit/runtime";
 import OpenAI from "openai";
-import { buildContext, resolveIdentity } from "@/lib/aiTools";
-import { argSchemaToJson } from "@/lib/aiTools/registry";
+import { buildContext, resolveIdentity, type ArgSchema } from "@/lib/aiTools";
 
 /*
   CopilotKit runtime endpoint.
@@ -21,6 +20,16 @@ const MAX_BODY_BYTES = 1024 * 1024;
 
 function bearer(request: Request): string | null {
   return (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
+}
+
+function actionParameters(schema: ArgSchema) {
+  const required = new Set(schema.required ?? []);
+  return [...required, ...(schema.optional ?? [])].map((name) => ({
+    name,
+    type: schema.types?.[name] ?? "string",
+    description: "",
+    ...(required.has(name) ? {} : { required: false }),
+  }));
 }
 
 export async function POST(request: Request) {
@@ -71,7 +80,7 @@ export async function POST(request: Request) {
   const actions = registry.definitions().map((def) => ({
     name: def.name,
     description: def.description,
-    parameters: argSchemaToJson(def.args),
+    parameters: actionParameters(def.args),
     handler: async (args: Record<string, unknown>) => {
       const result = await registry.invoke(def.name, args, ctx);
       if (!result.ok) throw new Error(result.error ?? `${def.name} failed.`);

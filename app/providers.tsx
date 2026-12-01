@@ -1,10 +1,10 @@
 "use client";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { CopilotKit, useCopilotAction, useCopilotReadable } from "@copilotkit/react-core";
 import { CopilotSidebar } from "@copilotkit/react-ui";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
 import "@copilotkit/react-ui/styles.css";
 
 let cachedClient: SupabaseClient | null = null;
@@ -41,22 +41,43 @@ function CopilotPageContext() {
 }
 
 export default function Providers({ children }: { children: ReactNode }) {
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const authHeadersValue = useMemo(
+    () => (accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    [accessToken],
+  );
+
+  useEffect(() => {
+    const client = authHeaders();
+    if (!client) return;
+    let active = true;
+    client.auth.getSession().then(({ data }) => {
+      if (active) setAccessToken(data.session?.access_token ?? null);
+    });
+    const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+      if (active) setAccessToken(session?.access_token ?? null);
+    });
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
   return (
-    <CopilotKit
-      runtimeUrl="/api/copilotkit"
-      headers={async () => {
-        const client = authHeaders();
-        if (!client) return {};
-        const { data } = await client.auth.getSession();
-        return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {};
-      }}
-    >
-      <CopilotPageContext />
+    <>
       {children}
-      <CopilotSidebar
-        instructions="You are the GameBattles staff copilot. Use the registered tools for live site and database facts. Never claim actions you did not perform."
-        defaultOpen={false}
-      />
-    </CopilotKit>
+      {accessToken ? (
+        <CopilotKit
+          runtimeUrl="/api/copilotkit"
+          headers={authHeadersValue}
+        >
+          <CopilotPageContext />
+          <CopilotSidebar
+            instructions="You are the GameBattles staff copilot. Use the registered tools for live site and database facts. Never claim actions you did not perform."
+            defaultOpen={false}
+          />
+        </CopilotKit>
+      ) : null}
+    </>
   );
 }
