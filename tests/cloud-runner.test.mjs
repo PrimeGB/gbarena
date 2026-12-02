@@ -61,6 +61,11 @@ test("cloud inference must finish and return a bounded real-project test", () =>
     () => parseGeneratedTest({ done: true, message: { content: JSON.stringify({ content: suiteTest }) } }),
     /unsupported suite\/describe\/it calls/,
   );
+  const chaiAssertion = `${content}\nassert.isNull(researchProposal(valid));`;
+  assert.throws(
+    () => parseGeneratedTest({ done: true, message: { content: JSON.stringify({ content: chaiAssertion }) } }),
+    /Chai assertions .* assert\.equal\(actual, null\) instead of assert\.isNull/,
+  );
   const aliasedImport = content.replace("import { test }", "import { suite as test }");
   assert.throws(
     () => parseGeneratedTest({ done: true, message: { content: JSON.stringify({ content: aliasedImport }) } }),

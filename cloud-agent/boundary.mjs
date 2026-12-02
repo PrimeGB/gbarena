@@ -73,11 +73,12 @@ export function parseGeneratedTest(reply) {
   const importsTest = typeof content === "string" &&
     /^\s*import\s*\{\s*test\s*\}\s*from\s*["']node:test["'];/m.test(content);
   const usesUnsupportedTestApi = typeof content === "string" && /\b(?:suite|describe|it)\s*\(/.test(content);
+  const usesChaiAssertion = typeof content === "string" && /\bassert\.is(?:Null|NotNull|True|False|Ok|NotOk)\s*\(/.test(content);
   if (typeof content !== "string" || content.length < 80 || content.length > 12000 ||
       !content.trimStart().startsWith("import ") || content.includes("```") ||
       !content.includes("../lib/localAgentResearch.mjs") ||
-      !content.includes("researchProposal") || !importsTest || usesUnsupportedTestApi) {
-    throw new Error("The content value must be raw JavaScript importing { test } from node:test and using test() calls only, plus ../lib/localAgentResearch.mjs researchProposal; no unsupported suite/describe/it calls or Markdown fences.");
+      !content.includes("researchProposal") || !importsTest || usesUnsupportedTestApi || usesChaiAssertion) {
+    throw new Error("The content value must be raw JavaScript importing { test } from node:test and using test() calls only, plus ../lib/localAgentResearch.mjs researchProposal; no unsupported suite/describe/it calls, Chai assertions (use assert.equal(actual, null) instead of assert.isNull), or Markdown fences.");
   }
   return content;
 }
