@@ -1,5 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getModelConfig, isVercelGatewayEndpoint, type AiProvider } from "./model";
+import {
+  getModelConfig,
+  isVercelGatewayEndpoint,
+  isZeroCostProviderVerified,
+  ZERO_COST_INFERENCE_BLOCK_MESSAGE,
+  type AiProvider,
+} from "./model";
 
 const PROVIDERS: AiProvider[] = ["cloudflare", "openai", "openrouter", "anthropic"];
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -45,13 +51,12 @@ export async function runtimeModel(client: SupabaseClient, env: Record<string, u
       delete next.AI_BASE_URL;
       delete next.AI_API_KEY;
     }
-    if (env[`GB_AI_FREE_${String(data.provider).toUpperCase()}_VERIFIED`] !== "1") {
-      blocked = "This provider's zero-charge access has not been verified. No paid fallback was attempted.";
-    }
   }
   const selection = getModelConfig(next);
   if (isVercelGatewayEndpoint(selection.baseUrl)) {
     blocked = "Vercel AI Gateway is disabled to prevent unexpected usage charges. No inference request was sent.";
+  } else if (!isZeroCostProviderVerified(selection.provider)) {
+    blocked = ZERO_COST_INFERENCE_BLOCK_MESSAGE;
   }
   return {
     env: next,
@@ -66,7 +71,8 @@ export async function runtimeModel(client: SupabaseClient, env: Record<string, u
         delete candidate.AI_API_KEY;
       }
       const config = getModelConfig(candidate);
-      return { provider, configured: config.configured, freeVerified: env[`GB_AI_FREE_${provider.toUpperCase()}_VERIFIED`] === "1" };
+      const verified = isZeroCostProviderVerified(provider);
+      return { provider, configured: config.configured && verified, freeVerified: verified };
     }),
   };
 }

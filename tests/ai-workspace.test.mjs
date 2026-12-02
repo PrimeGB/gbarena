@@ -43,18 +43,18 @@ test("owned unexpired history is chronological and invalid/unavailable IDs fail 
   await assert.rejects(workspace.workspaceHistory(client, "founder", "../other"), { status: 400 });
   await assert.rejects(workspace.workspaceHistory(storage({ ai_conversations: { data: [], error: null } }), "founder", id), { status: 404 });
 });
-test("switching providers isolates generic credentials and requires verified zero-charge access", async () => {
+test("switching providers isolates generic credentials and rejects self-declared free access", async () => {
   const client = storage({ ai_runtime_config: { data: { provider: "anthropic", model: "test-model", revision: 1 }, error: null } });
   const env = { AI_PROVIDER: "openai", AI_API_KEY: "private-old-key", AI_BASE_URL: "https://ai-gateway.vercel.sh/v1", ANTHROPIC_API_KEY: "private-test-key" };
   const blocked = await workspace.runtimeModel(client, env);
-  assert.match(blocked.blocked, /zero-charge/);
+  assert.match(blocked.blocked, /zero-cost/);
   assert.equal(blocked.active.configured, false);
   assert.equal(blocked.env.AI_API_KEY, undefined);
   assert.equal(blocked.env.AI_BASE_URL, undefined);
   assert.equal(env.AI_API_KEY, "private-old-key");
-  const enabled = await workspace.runtimeModel(client, { ...env, GB_AI_FREE_ANTHROPIC_VERIFIED: "1" });
-  assert.equal(enabled.blocked, null);
-  assert.equal(enabled.active.configured, true);
+  const spoofed = await workspace.runtimeModel(client, { ...env, GB_AI_FREE_ANTHROPIC_VERIFIED: "1" });
+  assert.match(spoofed.blocked, /zero-cost/);
+  assert.equal(spoofed.active.configured, false);
   assert.equal(model.getModelConfig({ AI_PROVIDER: "openai", OPENAI_API_KEY: "vck_test-not-a-real-key" }).configured, false);
   assert.equal(model.getModelConfig({ AI_PROVIDER: "openai", OPENAI_API_KEY: "vck_test-not-a-real-key", AI_BASE_URL: "https://ai-gateway.vercel.sh/v1" }).configured, false);
   await assert.rejects(workspace.runtimeModel(storage({ ai_runtime_config: { data: null, error: {} } }), env), /unavailable/);
@@ -86,7 +86,7 @@ test("CopilotKit direct inference fails closed for the cloud worker, unverified 
 
   const unverified = model.getCopilotKitModelConfig({ OPENAI_API_KEY: "test-key" });
   assert.equal(unverified.configured, false);
-  assert.match(unverified.error, /zero-charge/);
+  assert.match(unverified.error, /zero-cost/);
 
   const gateway = model.getCopilotKitModelConfig({
     GB_AI_FREE_OPENAI_VERIFIED: "1",
@@ -101,15 +101,57 @@ test("CopilotKit direct inference fails closed for the cloud worker, unverified 
     OPENAI_API_KEY: "test-key",
   });
   assert.equal(directOpenAI.configured, false);
-  assert.match(directOpenAI.error, /separate usage charges/);
+  assert.match(directOpenAI.error, /zero-cost/);
 
   const verified = model.getCopilotKitModelConfig({
     GB_AI_FREE_OPENAI_VERIFIED: "1",
     OPENAI_API_KEY: "test-key",
     AI_BASE_URL: "https://free-provider.example.test/v1",
   });
-  assert.equal(verified.configured, true);
-  assert.equal(verified.baseUrl, "https://free-provider.example.test/v1");
+  assert.equal(verified.configured, false);
+  assert.match(verified.error, /zero-cost/);
+});
+test("production model guard ignores free labels and prevents every provider from making requests", async () => {
+  const previousFetch = globalThis.fetch;
+  let outboundRequests = 0;
+  let cloudflareCalls = 0;
+  globalThis.fetch = async () => {
+    outboundRequests += 1;
+    throw new Error("Inference/network request must not be sent.");
+  };
+  const providers = [
+    { AI_PROVIDER: "openai", OPENAI_API_KEY: "test-key", GB_AI_FREE_OPENAI_VERIFIED: "1" },
+    { AI_PROVIDER: "openrouter", OPENROUTER_API_KEY: "test-key", GB_AI_FREE_OPENROUTER_VERIFIED: "1" },
+    { AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "test-key", GB_AI_FREE_ANTHROPIC_VERIFIED: "1" },
+    {
+      AI_PROVIDER: "cloudflare",
+      AI: { run: async () => { cloudflareCalls += 1; return { response: "must not run" }; } },
+      GB_AI_FREE_CLOUDFLARE_VERIFIED: "1",
+    },
+    {
+      AI_PROVIDER: "cloudflare",
+      AI: { run: async () => { cloudflareCalls += 1; return { response: "must not run" }; } },
+      ASSETS: {},
+      WORKER_SELF_REFERENCE: {},
+      GB_AI_FREE_CLOUDFLARE_VERIFIED: "1",
+    },
+  ];
+  try {
+    for (const provider of providers) {
+      const env = { NODE_ENV: "production", ...provider };
+      const config = model.getModelConfig(env);
+      assert.equal(config.configured, false);
+      assert.match(config.missing.join(" "), /independently verified, enforceable zero-cost billing/);
+      await assert.rejects(
+        model.createModelClient(env).chat([{ role: "user", content: "safe test" }], []),
+        /not configured/,
+      );
+    }
+    assert.equal(outboundRequests, 0);
+    assert.equal(cloudflareCalls, 0);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
 });
 test("task status surfaces missing service configuration and actual query failures", async () => {
   const unavailable = /Task status is unavailable/;

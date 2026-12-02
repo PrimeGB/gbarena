@@ -355,6 +355,100 @@ test("agent progress reflects actual tool execution and exhausted runs do not re
   assert.match(exhausted.reply, /could not complete/);
 });
 
+test("large streamed replies are split into client-valid text chunks", async () => {
+  const { runAgentLoop } = load("lib/aiTools/agentLoop.ts");
+  const text = "x".repeat(40001);
+  const events = [];
+  const result = await runAgentLoop({
+    model: {
+      config: { provider: "openai" },
+      chat: async (_messages, _specs, options) => {
+        options.onTextDelta?.(text);
+        return { text, toolCalls: [] };
+      },
+    },
+    messages: [],
+    registry: { specs: () => [], invoke: async () => { throw new Error("No tool expected."); } },
+    ctx: { signal: new AbortController().signal },
+    onProgress: (event) => events.push(event),
+  });
+  const chunks = events.filter((event) => event.type === "text_delta").map((event) => event.text);
+  assert.ok(chunks.length > 1);
+  assert.ok(chunks.every((chunk) => chunk.length > 0 && chunk.length <= 16000));
+  assert.equal(chunks.join(""), text);
+  assert.equal(result.reply, text);
+});
+
+test("Cloudflare defers structured and code responses until their content is classified", async () => {
+  const { runAgentLoop } = load("lib/aiTools/agentLoop.ts");
+  for (const text of ['{"answer":"structured response"}', "```ts\nconst answer = 42;\n```"]) {
+    const events = [];
+    const result = await runAgentLoop({
+      model: {
+        config: { provider: "cloudflare" },
+        chat: async (_messages, _specs, options) => {
+          for (const chunk of text.match(/[\s\S]{1,7}/g) ?? []) options.onTextDelta?.(chunk);
+          assert.equal(events.length, 0);
+          return { text, toolCalls: [] };
+        },
+      },
+      messages: [],
+      registry: { specs: () => [], invoke: async () => { throw new Error("No tool expected."); } },
+      ctx: { signal: new AbortController().signal },
+      onProgress: (event) => events.push(event),
+    });
+    const chunks = events.filter((event) => event.type === "text_delta").map((event) => event.text);
+    assert.equal(chunks.join(""), text);
+    assert.ok(chunks.every((chunk) => chunk.length <= 16000));
+    assert.equal(result.reply, text.trim());
+  }
+});
+
+test("tool progress names pass client validation and lifecycle events pair on success or failure", async () => {
+  const { runAgentLoop } = load("lib/aiTools/agentLoop.ts");
+  const toolName = `inspect team/${"x".repeat(100)}`;
+  const safeName = `${"inspect_team_" + "x".repeat(100)}`.slice(0, 80);
+  const events = [];
+  let turn = 0;
+  const result = await runAgentLoop({
+    model: {
+      config: { provider: "openai" },
+      chat: async () => ++turn === 1
+        ? { text: "", toolCalls: [{ id: "1", name: toolName, args: {} }] }
+        : { text: "Complete.", toolCalls: [] },
+    },
+    messages: [],
+    registry: { specs: () => [], invoke: async (name) => ({ name, ok: true, summary: "done" }) },
+    ctx: { signal: new AbortController().signal },
+    onProgress: (event) => events.push(event),
+  });
+  assert.equal(result.reply, "Complete.");
+  assert.deepEqual(events, [
+    { type: "tool_started", name: safeName },
+    { type: "tool_finished", name: safeName, ok: true, needsApproval: false },
+  ]);
+  const parsedEvents = [];
+  const streamBody = [...events, { type: "result", answer: result.reply }].map((event) => JSON.stringify(event)).join("\n");
+  assert.equal((await helpers.readGbAiStream(new Response(streamBody), (event) => parsedEvents.push(event))).answer, "Complete.");
+  assert.deepEqual(parsedEvents, events);
+
+  const failedEvents = [];
+  await assert.rejects(runAgentLoop({
+    model: {
+      config: { provider: "openai" },
+      chat: async () => ({ text: "", toolCalls: [{ id: "2", name: "", args: {} }] }),
+    },
+    messages: [],
+    registry: { specs: () => [], invoke: async () => { throw new Error("Tool execution failed."); } },
+    ctx: { signal: new AbortController().signal },
+    onProgress: (event) => failedEvents.push(event),
+  }), /Tool execution failed/);
+  assert.deepEqual(failedEvents, [
+    { type: "tool_started", name: "_" },
+    { type: "tool_finished", name: "_", ok: false, needsApproval: false },
+  ]);
+});
+
 test("development tasks report an unconfigured local agent instead of silently queuing work", async () => {
   const { localTools } = load("lib/aiTools/adapters/local.ts", {
     "../../localAgentVersion": load("lib/localAgentVersion.ts"),
@@ -403,22 +497,20 @@ test("streamed body limit applies without a content-length header", async () => 
   assert.equal(h.calls.length, 0);
 });
 
-test("Vercel relays to the fixed Worker endpoint without forwarding browser cookies", async () => {
+test("Vercel never relays Founder inference to the Worker, even when its flag is enabled", async () => {
   const previousEnv = process.env.VERCEL_ENV;
   const previousWorker = process.env.GB_AI_USE_WORKER;
   const previousFetch = globalThis.fetch;
   process.env.VERCEL_ENV = "production";
   process.env.GB_AI_USE_WORKER = "1";
   try {
-    globalThis.fetch = async (url, options) => {
-      assert.equal(url, "https://gbarena.kyle-mccutcheon58.workers.dev/api/staff/gb-ai");
-      assert.equal(options.headers.Authorization, "Bearer test-token");
-      assert.equal(options.headers.Cookie, undefined);
-      assert.equal(options.redirect, "error");
-      return Response.json({ answer: "Real Worker answer", context: snapshot });
-    };
+    let fetchCalls = 0;
+    globalThis.fetch = async () => { fetchCalls += 1; throw new Error("Worker inference must not be called."); };
     const h = harness();
-    assert.equal((await (await h.route.POST(request())).json()).answer, "Real Worker answer");
+    const response = await h.route.POST(request());
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /Shared Worker inference is disabled/);
+    assert.equal(fetchCalls, 0);
     assert.equal(h.calls.length, 0);
   } finally {
     globalThis.fetch = previousFetch;
@@ -429,25 +521,23 @@ test("Vercel relays to the fixed Worker endpoint without forwarding browser cook
   }
 });
 
-test("Vercel forwards progress streams from the Worker", async () => {
+test("Vercel blocks Worker progress streams before any external request", async () => {
   const previousEnv = process.env.VERCEL_ENV;
   const previousWorker = process.env.GB_AI_USE_WORKER;
   const previousFetch = globalThis.fetch;
   process.env.VERCEL_ENV = "production";
   process.env.GB_AI_USE_WORKER = "1";
   try {
-    globalThis.fetch = async (_url, options) => {
-      assert.equal(options.headers.Accept, "application/x-ndjson");
-      return new Response('{"type":"started"}\n{"type":"result","answer":"Worker reply"}\n', {
-        headers: { "Content-Type": "application/x-ndjson" },
-      });
-    };
+    let fetchCalls = 0;
+    globalThis.fetch = async () => { fetchCalls += 1; throw new Error("Worker inference must not be called."); };
     const req = request();
     req.headers.set("Accept", "application/x-ndjson");
-    const response = await harness().route.POST(req);
-    const progress = [];
-    assert.equal((await helpers.readGbAiStream(response, (event) => progress.push(event))).answer, "Worker reply");
-    assert.deepEqual(progress, [{ type: "started" }]);
+    const h = harness();
+    const response = await h.route.POST(req);
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /Shared Worker inference is disabled/);
+    assert.equal(fetchCalls, 0);
+    assert.equal(h.calls.length, 0);
   } finally {
     globalThis.fetch = previousFetch;
     if (previousEnv === undefined) delete process.env.VERCEL_ENV;

@@ -173,6 +173,56 @@ test("rate-limited AI interactions do not call the model and report the limit in
   assert.match(message.content, /wait a minute/);
 });
 
+test("Discord chat fails closed before model or Workers AI inference without verified zero-cost billing", async () => {
+  const pending = [];
+  const delivered = [];
+  let modelCreations = 0;
+  let cloudflareCalls = 0;
+  const route = {};
+  const env = {
+    DISCORD_BOT_TOKEN: "private-test-token",
+    NEXT_PUBLIC_SUPABASE_URL: "https://example.test",
+    SUPABASE_SERVICE_ROLE_KEY: "test-only-service-key",
+    DISCORD_AI_LIMIT: { limit: async () => ({ success: true }) },
+    AI: { run: async () => { cloudflareCalls += 1; return { response: "must not run" }; } },
+  };
+  new Function("require", "exports", "fetch", routeCode)((name) => {
+    if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () =>
+      ({ env, ctx: { waitUntil: (promise) => pending.push(promise) } }) };
+    if (name === "@/lib/discord") return { ...exports, verifyDiscordSignature: () => true };
+    if (name === "@supabase/supabase-js") return { createClient: () => ({}) };
+    if (name === "@/lib/ai/workspace") return {
+      runtimeModel: async () => ({
+        blocked: "No inference provider has independently verified, enforceable zero-cost billing.",
+      }),
+    };
+    if (name === "@/lib/ai/model") return {
+      createModelClient: () => {
+        modelCreations += 1;
+        throw new Error("Must not create a model client.");
+      },
+    };
+    if (name === "@/lib/aiMemory") return {};
+    if (name === "@/lib/aiPrompt") return {};
+    if (name === "@/lib/ai/projectContext") return {};
+    if (name === "@/lib/aiTools") return {};
+    if (name === "@/lib/aiTools/security") return { redactSecrets: (value) => value };
+    throw new Error(`Unexpected module: ${name}`);
+  }, route, async (url, init) => {
+    delivered.push({ url, body: JSON.parse(init.body) });
+    return new Response("{}", { status: 200 });
+  });
+  const response = await route.POST(new Request("https://example.test/api/discord", {
+    method: "POST",
+    body: JSON.stringify(command("gb-ai", [{ name: "question", type: 3, value: "safe test" }])),
+  }));
+  assert.deepEqual(await response.json(), { type: 5, data: { flags: 64 } });
+  await Promise.all(pending);
+  assert.equal(modelCreations, 0);
+  assert.equal(cloudflareCalls, 0);
+  assert.match(delivered[0].body.content, /could not generate an answer/i);
+});
+
 test("unlinked Discord users never receive shared knowledge or private project context", async () => {
   const pending = [];
   let memoryReads = 0;

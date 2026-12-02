@@ -20,6 +20,22 @@
 
 export type AiProvider = "openai" | "openrouter" | "anthropic" | "cloudflare";
 
+// Do not populate this from environment flags; only enforceable zero-cost billing controls qualify.
+const ZERO_COST_VERIFIED_PROVIDERS = new Set<AiProvider>();
+export const ZERO_COST_INFERENCE_BLOCK_MESSAGE =
+  "No inference provider has independently verified, enforceable zero-cost billing. No inference request was sent.";
+
+export function isZeroCostProviderVerified(provider: AiProvider): boolean {
+  return ZERO_COST_VERIFIED_PROVIDERS.has(provider);
+}
+
+export function isProductionAiRuntime(env: Record<string, unknown>): boolean {
+  return env.NODE_ENV === "production" ||
+    env.VERCEL_ENV === "production" ||
+    env.VERCEL_ENV === "preview" ||
+    (env.ASSETS !== undefined && env.WORKER_SELF_REFERENCE !== undefined);
+}
+
 export interface ModelConfig {
   provider: AiProvider;
   model: string;
@@ -142,6 +158,9 @@ export function getModelConfig(env: Record<string, unknown>): ModelConfig {
   if (isVercelGatewayEndpoint(baseUrl)) {
     missing.push("Vercel AI Gateway requests are disabled to prevent unexpected usage charges.");
   }
+  if (isProductionAiRuntime(env) && !isZeroCostProviderVerified(provider)) {
+    missing.push(ZERO_COST_INFERENCE_BLOCK_MESSAGE);
+  }
   if (apiKey?.startsWith("vck_")) {
     if (!isVercelGatewayEndpoint(baseUrl)) {
       missing.push("Vercel Gateway credentials require the Vercel AI Gateway endpoint.");
@@ -155,13 +174,12 @@ export function getCopilotKitModelConfig(env: Record<string, unknown>) {
   if (env.GB_AI_USE_WORKER === "1") {
     return { configured: false as const, error: "CopilotKit direct inference is disabled while GB-AI uses its shared cloud worker." };
   }
-  if (env.GB_AI_FREE_OPENAI_VERIFIED !== "1") {
-    return { configured: false as const, error: "CopilotKit direct inference is blocked until zero-charge OpenAI-compatible access is verified." };
-  }
-
   const config = getModelConfig({ ...env, AI_PROVIDER: "openai" });
   if (isVercelGatewayEndpoint(config.baseUrl)) {
     return { configured: false as const, error: "CopilotKit Vercel AI Gateway requests are disabled to prevent unexpected usage charges." };
+  }
+  if (!isZeroCostProviderVerified("openai")) {
+    return { configured: false as const, error: ZERO_COST_INFERENCE_BLOCK_MESSAGE };
   }
   if (!config.configured || !config.apiKey) {
     return { configured: false as const, error: "CopilotKit model configuration is unavailable." };

@@ -15,6 +15,18 @@ import type { ToolRegistry } from "./registry";
 
 const MAX_ITERATIONS = 8;
 const TOOL_RESULT_CHARS = 8000;
+const MAX_TEXT_DELTA = 16000;
+
+function emitTextDelta(onProgress: ((progress: AgentProgress) => void) | undefined, text: string) {
+  if (!text || !onProgress) return;
+  for (let i = 0; i < text.length; i += MAX_TEXT_DELTA) {
+    onProgress({ type: "text_delta", text: text.slice(i, i + MAX_TEXT_DELTA) });
+  }
+}
+
+function sanitizeToolName(name: string): string {
+  return name.replace(/[^a-z0-9_]/gi, "_").slice(0, 80) || "_";
+}
 
 function parseJsonTool(text: string): { id: string; name: string; args: Record<string, unknown> } | null {
   const trimmed = text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
@@ -76,11 +88,14 @@ export async function runAgentLoop(options: {
         classified = true;
         deferred = first === "{" || first === "`";
         if (!deferred) {
-          options.onProgress?.({ type: "text_delta", text: buffered });
+          emitTextDelta(options.onProgress, buffered);
           buffered = "";
         }
-      } else if (deferred) buffered += text;
-      else options.onProgress?.({ type: "text_delta", text });
+      } else if (deferred) {
+        buffered += text;
+      } else {
+        emitTextDelta(options.onProgress, text);
+      }
     };
     const reply = await options.model.chat(messages, specs, {
       maxTokens: options.maxTokens ?? 1200,
@@ -94,16 +109,23 @@ export async function runAgentLoop(options: {
       if (fallback) calls = [fallback];
     }
     if (calls.length === 0) {
-      if (buffered) options.onProgress?.({ type: "text_delta", text: buffered });
+      if (buffered) emitTextDelta(options.onProgress, buffered);
       return { reply: reply.text.trim(), trace };
     }
 
     messages.push({ role: "assistant", content: reply.text, tool_calls: calls });
     for (const call of calls) {
       if (options.ctx.signal.aborted) throw new Error("Run cancelled.");
-      options.onProgress?.({ type: "tool_started", name: call.name });
-      const result = await options.registry.invoke(call.name, call.args, options.ctx);
-      options.onProgress?.({ type: "tool_finished", name: result.name, ok: result.ok, needsApproval: result.needsApproval === true });
+      const safeName = sanitizeToolName(call.name);
+      options.onProgress?.({ type: "tool_started", name: safeName });
+      let result: ToolResult;
+      try {
+        result = await options.registry.invoke(call.name, call.args, options.ctx);
+      } catch (error) {
+        options.onProgress?.({ type: "tool_finished", name: safeName, ok: false, needsApproval: false });
+        throw error;
+      }
+      options.onProgress?.({ type: "tool_finished", name: safeName, ok: result.ok, needsApproval: result.needsApproval === true });
       trace.push(result);
       const payload = result.needsApproval
         ? { needsApproval: true, requestId: result.requestId, error: result.error }
