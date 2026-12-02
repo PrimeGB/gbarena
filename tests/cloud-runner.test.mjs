@@ -24,9 +24,11 @@ test("cloud-local inference reads split UTF-8 NDJSON and requires actual complet
   ]) {
     await assert.rejects(readModelStream(new Response(events.map(event => JSON.stringify(event)).join("\n"))));
   }
-  await assert.rejects(readModelStream(new Response(JSON.stringify({ error: "private diagnostic" }))), error => {
-    assert.match(error.message, /keys=error; done=undefined; content=undefined; error=string/);
-    assert.doesNotMatch(error.message, /private diagnostic/);
+  await assert.rejects(readModelStream(new Response(JSON.stringify({
+    error: "model failed Bearer should-not-leak api_key=hidden-secret",
+  }))), error => {
+    assert.match(error.message, /error=string; modelError=model failed Bearer \[redacted\] api_key=\[redacted\]/);
+    assert.doesNotMatch(error.message, /should-not-leak|hidden-secret/);
     return true;
   });
 });

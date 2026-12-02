@@ -1,5 +1,13 @@
 import { isAbsolute } from "node:path";
 
+function safeModelError(value) {
+  return value.slice(0, 200)
+    .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/\b(api[_-]?key|token|secret)\s*([:=])\s*[^\s,;]+/gi, "$1$2[redacted]")
+    .replace(/([?&][^=\s]+)=([^&\s]+)/g, "$1=[redacted]")
+    .replace(/\s+/g, " ");
+}
+
 export async function readModelStream(response, onProgress = () => {}) {
   if (!response.body) throw new Error("Cloud-local inference returned no stream.");
   const reader = response.body.getReader();
@@ -14,8 +22,9 @@ export async function readModelStream(response, onProgress = () => {}) {
     if (done || frame.error || typeof frame.done !== "boolean" ||
         typeof frame.message?.content !== "string") {
       const keys = frame && typeof frame === "object" ? Object.keys(frame).slice(0, 12).join(",") : "";
+      const modelError = typeof frame?.error === "string" ? `; modelError=${safeModelError(frame.error)}` : "";
       throw new Error(
-        `Cloud-local inference returned an invalid stream event (keys=${keys}; done=${typeof frame?.done}; content=${typeof frame?.message?.content}; error=${typeof frame?.error}).`,
+        `Cloud-local inference returned an invalid stream event (keys=${keys}; done=${typeof frame?.done}; content=${typeof frame?.message?.content}; error=${typeof frame?.error}${modelError}).`,
       );
     }
     content += frame.message.content;
