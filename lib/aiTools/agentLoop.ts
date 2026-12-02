@@ -64,17 +64,36 @@ export async function runAgentLoop(options: {
 
   for (let i = 0; i < iterations; i += 1) {
     if (options.ctx.signal.aborted) throw new Error("Run cancelled.");
+    let buffered = "";
+    let classified = options.model.config.provider !== "cloudflare";
+    let deferred = false;
+    const onTextDelta = (text: string) => {
+      if (!classified) {
+        buffered += text;
+        const first = buffered.trimStart()[0];
+        if (!first) return;
+        classified = true;
+        deferred = first === "{" || first === "`";
+        if (!deferred) {
+          options.onProgress?.({ type: "text_delta", text: buffered });
+          buffered = "";
+        }
+      } else if (deferred) buffered += text;
+      else options.onProgress?.({ type: "text_delta", text });
+    };
     const reply = await options.model.chat(messages, specs, {
       maxTokens: options.maxTokens ?? 1200,
       signal: options.ctx.signal,
-      onTextDelta: options.onProgress ? (text) => options.onProgress?.({ type: "text_delta", text }) : undefined,
+      onTextDelta: options.onProgress ? onTextDelta : undefined,
     });
     let calls = reply.toolCalls;
-    if (calls.length === 0 && options.model.config.provider === "cloudflare" && reply.text.trim().startsWith("{")) {
+    if (calls.length === 0 && options.model.config.provider === "cloudflare" &&
+        (reply.text.trim().startsWith("{") || /^```(?:json)?\s*\{/i.test(reply.text.trim()))) {
       const fallback = parseJsonTool(reply.text);
       if (fallback) calls = [fallback];
     }
     if (calls.length === 0) {
+      if (buffered) options.onProgress?.({ type: "text_delta", text: buffered });
       return { reply: reply.text.trim(), trace };
     }
 

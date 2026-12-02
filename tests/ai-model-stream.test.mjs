@@ -67,3 +67,46 @@ test("failed, incomplete, truncated and cancelled responses never become complet
     await assert.rejects(model.chat([], [], { signal: controller.signal }), /abort/i);
   } finally { globalThis.fetch = previous; }
 });
+
+test("Cloudflare streams actual deltas across UTF-8 boundaries and rejects incomplete replies", async () => {
+  const deltas = [];
+  const events = `data: {"response":"Caf\u00e9 "}\r\n\r\ndata: {"response":"ready."}\n\ndata: [DONE]\n\n`;
+  const model = exports.createModelClient({
+    AI_PROVIDER: "cloudflare",
+    AI: { run: async (_model, input) => {
+      assert.equal(input.stream, true);
+      return new ReadableStream({
+        start(controller) {
+          for (const byte of new TextEncoder().encode(events)) controller.enqueue(Uint8Array.of(byte));
+          controller.close();
+        },
+      });
+    } },
+  });
+  const reply = await model.chat([], [], { onTextDelta: text => deltas.push(text) });
+  assert.equal(reply.text, "Caf\u00e9 ready.");
+  assert.deepEqual(deltas, ["Caf\u00e9 ", "ready."]);
+  for (const content of [
+    'data: {"response":"unfinished"}\n\n',
+    'data: {"error":"failed"}\n\n',
+    'data: {"choices":[{"finish_reason":"length"}]}\n\ndata: [DONE]\n\n',
+  ]) {
+    const failed = exports.createModelClient({ AI: { run: async () => new Response(content).body } });
+    await assert.rejects(failed.chat([], [], { onTextDelta: () => {} }), /complete|completion/);
+  }
+});
+
+test("Cloudflare preserves the original numeric delta text from real compatible stream events", async () => {
+  const content = 'data: {"choices":[{"delta":{"content":" 1"}}],"response":1}\n\ndata: {"response":2}\n\ndata: [DONE]\n\n';
+  const model = exports.createModelClient({ AI: { run: async () => new Response(content).body } });
+  assert.equal((await model.chat([], [], { onTextDelta: () => {} })).text, " 12");
+});
+
+test("Cloudflare numeric answers become text and invalid response objects fail explicitly", async () => {
+  const model = exports.createModelClient({ AI: { run: async () => ({ response: 42 }) } });
+  assert.equal((await model.chat([], [])).text, "42");
+  for (const response of [undefined, {}, Infinity]) {
+    const invalid = exports.createModelClient({ AI: { run: async () => ({ response }) } });
+    await assert.rejects(invalid.chat([], []), /invalid text response/);
+  }
+});

@@ -185,7 +185,10 @@ acceptance checks. Do not replay unrelated historical migrations.
 
 Founder chat now saves complete turns atomically in the existing conversation
 tables, restores owned unexpired history, recalls shared knowledge and streams
-OpenAI Responses text incrementally alongside actual tool progress. Concurrent
+OpenAI Responses and Cloudflare text incrementally alongside actual tool progress.
+Cloudflare tool-call JSON is withheld from the answer stream; completed text
+and real tool events remain visible. Truncated provider streams fail explicitly.
+Concurrent
 history updates fail explicitly rather than overwrite another session.
 The existing command panel shows real development/schedule state, cloud heartbeat
 and revision-checked model controls. The browser-local Schedule planner remains

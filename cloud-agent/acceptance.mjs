@@ -49,15 +49,29 @@ for (let attempt = 1; attempt <= 3; attempt++) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: "qwen2.5-coder:7b", messages, stream: false, format: "json",
+      model: "qwen2.5-coder:7b", messages, stream: false,
+      format: {
+        type: "object", properties: { content: { type: "string" } },
+        required: ["content"], additionalProperties: false,
+      },
       options: { num_ctx: 8192, num_predict: 2400, temperature: 0 },
     }),
     signal: AbortSignal.timeout(480000),
   });
   if (!response.ok) throw new Error(`Cloud-local inference returned HTTP ${response.status}.`);
   const reply = await response.json();
-  const content = parseGeneratedTest(reply);
-  writeFileSync(path, content, { flag: attempt === 1 ? "wx" : "w" });
+  let content;
+  try { content = parseGeneratedTest(reply); }
+  catch (error) {
+    console.error(`Actual model output validation failed: ${error.message}`);
+    if (typeof reply?.message?.content !== "string") throw error;
+    messages.push(
+      { role: "assistant", content: reply.message.content },
+      { role: "user", content: `Repair the structured output: ${error.message} Return {"content":"complete JavaScript test code"} with imports from node:test, node:assert/strict, and ../lib/localAgentResearch.mjs.` },
+    );
+    continue;
+  }
+  writeFileSync(path, content, { flag: existsSync(path) ? "w" : "wx" });
   const result = await execute(sandboxArguments(workspace, path));
   console.log(result.output);
   if (result.code === 0) {
