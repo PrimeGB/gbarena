@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseGeneratedTest, readModelStream, sandboxArguments } from "../cloud-agent/boundary.mjs";
+import { researchProposal, RESEARCH_SOURCES } from "../lib/localAgentResearch.mjs";
 import { resolve } from "node:path";
+
+test("the cloud acceptance proposal fixture matches the real project contract", () => {
+  const valid = {
+    category: "testing",
+    path: "tests/cloud-runner-acceptance.test.mjs",
+    line: 1,
+    source: RESEARCH_SOURCES[0],
+  };
+  assert.deepEqual(researchProposal(valid), valid);
+  assert.equal(researchProposal({ ...valid, path: "../package.json" }), null);
+  assert.equal(researchProposal({ ...valid, source: "https://example.com" }), null);
+});
 
 test("cloud-local inference reads split UTF-8 NDJSON and requires actual completion", async () => {
   const bytes = new TextEncoder().encode(
