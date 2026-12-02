@@ -107,6 +107,15 @@ function inferProvider(env: Record<string, unknown>): AiProvider {
   return "openai";
 }
 
+export function isVercelGatewayEndpoint(baseUrl: string | undefined): boolean {
+  if (!baseUrl) return false;
+  try {
+    return new URL(baseUrl).hostname === "ai-gateway.vercel.sh";
+  } catch {
+    return false;
+  }
+}
+
 export function getModelConfig(env: Record<string, unknown>): ModelConfig {
   const provider = inferProvider(env);
   const model = str(env, "AI_MODEL") ?? DEFAULT_MODELS[provider];
@@ -130,11 +139,13 @@ export function getModelConfig(env: Record<string, unknown>): ModelConfig {
     missing.push(`${name} is not set (provider: ${provider}).`);
   }
   if (provider !== "cloudflare" && !baseUrl) missing.push("AI_BASE_URL is not set.");
+  if (isVercelGatewayEndpoint(baseUrl)) {
+    missing.push("Vercel AI Gateway requests are disabled to prevent unexpected usage charges.");
+  }
   if (apiKey?.startsWith("vck_")) {
-    let gateway = false;
-    try { gateway = new URL(baseUrl).origin === "https://ai-gateway.vercel.sh"; }
-    catch { /* Invalid endpoints remain unconfigured. */ }
-    if (!gateway) missing.push("Vercel Gateway credentials require the Vercel AI Gateway endpoint.");
+    if (!isVercelGatewayEndpoint(baseUrl)) {
+      missing.push("Vercel Gateway credentials require the Vercel AI Gateway endpoint.");
+    }
   }
 
   return { provider, model, apiKey, baseUrl, reasoningEffort, configured: missing.length === 0, missing };
@@ -149,6 +160,9 @@ export function getCopilotKitModelConfig(env: Record<string, unknown>) {
   }
 
   const config = getModelConfig({ ...env, AI_PROVIDER: "openai" });
+  if (isVercelGatewayEndpoint(config.baseUrl)) {
+    return { configured: false as const, error: "CopilotKit Vercel AI Gateway requests are disabled to prevent unexpected usage charges." };
+  }
   if (!config.configured || !config.apiKey) {
     return { configured: false as const, error: "CopilotKit model configuration is unavailable." };
   }
@@ -162,10 +176,6 @@ export function getCopilotKitModelConfig(env: Record<string, unknown>) {
   if (!env.AI_BASE_URL || endpoint.hostname === "api.openai.com") {
     return { configured: false as const, error: "Direct OpenAI API requests are disabled because they can incur separate usage charges." };
   }
-  if (endpoint.hostname === "ai-gateway.vercel.sh") {
-    return { configured: false as const, error: "CopilotKit Vercel AI Gateway requests are disabled until zero-charge billing settings are confirmed." };
-  }
-
   return {
     configured: true as const,
     apiKey: config.apiKey,

@@ -56,8 +56,24 @@ test("switching providers isolates generic credentials and requires verified zer
   assert.equal(enabled.blocked, null);
   assert.equal(enabled.active.configured, true);
   assert.equal(model.getModelConfig({ AI_PROVIDER: "openai", OPENAI_API_KEY: "vck_test-not-a-real-key" }).configured, false);
-  assert.equal(model.getModelConfig({ AI_PROVIDER: "openai", OPENAI_API_KEY: "vck_test-not-a-real-key", AI_BASE_URL: "https://ai-gateway.vercel.sh/v1" }).configured, true);
+  assert.equal(model.getModelConfig({ AI_PROVIDER: "openai", OPENAI_API_KEY: "vck_test-not-a-real-key", AI_BASE_URL: "https://ai-gateway.vercel.sh/v1" }).configured, false);
   await assert.rejects(workspace.runtimeModel(storage({ ai_runtime_config: { data: null, error: {} } }), env), /unavailable/);
+});
+test("shared runtime blocks Vercel Gateway even when marked verified or no provider override is set", async () => {
+  const env = {
+    AI_PROVIDER: "openai",
+    OPENAI_API_KEY: "vck_test-not-a-real-key",
+    AI_BASE_URL: "https://ai-gateway.vercel.sh/v1",
+    GB_AI_FREE_OPENAI_VERIFIED: "1",
+  };
+  for (const provider of ["openai", null]) {
+    const client = storage({
+      ai_runtime_config: { data: { provider, model: provider ? "gpt-5.1" : null, revision: 1 }, error: null },
+    });
+    const runtime = await workspace.runtimeModel(client, env);
+    assert.match(runtime.blocked, /Vercel AI Gateway is disabled/);
+    assert.equal(runtime.active.configured, false);
+  }
 });
 test("CopilotKit direct inference fails closed for the cloud worker, unverified providers, and Vercel Gateway", () => {
   const worker = model.getCopilotKitModelConfig({

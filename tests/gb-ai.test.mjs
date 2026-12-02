@@ -102,7 +102,7 @@ test("planner rejects corrupt saved items, duplicate identities and excessive st
   ]) assert.throws(() => parseGbAiSchedule(value), /saved schedule is invalid/);
 });
 
-function harness({ role = "owner", portal = true, limited = false, aiError = false, progress = [], history = null, saveError = null } = {}) {
+function harness({ role = "owner", portal = true, limited = false, aiError = false, blocked = null, progress = [], history = null, saveError = null } = {}) {
   const calls = [];
   const modelCalls = [];
   const route = load("app/api/staff/gb-ai/route.ts", {
@@ -138,7 +138,7 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
     "@/lib/ai/workspace": {
       WorkspaceError: class extends Error { constructor(message, status) { super(message); this.status = status; } },
       runtimeModel: async (_client, env) => ({
-        env: { ...env, PRIVATE_TEST_KEY: "never-return-this-key" }, blocked: null, active: { configured: true }, settings: {}, providers: [],
+        env: { ...env, PRIVATE_TEST_KEY: "never-return-this-key" }, blocked, active: { configured: !blocked }, settings: {}, providers: [],
       }),
       workspaceHistory: async () => history ?? ({ conversationId: null, lastMessageId: 0, messages: [] }),
       workspaceStatus: async (client) => {
@@ -180,6 +180,14 @@ test("Founder authorization rejects missing sessions, other roles and removed po
     assert.equal(h.calls.length, 0);
   }
   assert.equal(calls.length, 0);
+});
+
+test("Founder chat stops before model execution when the shared provider is blocked", async () => {
+  const h = harness({ blocked: "Vercel AI Gateway is disabled to prevent unexpected usage charges." });
+  const response = await h.route.POST(request());
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /Vercel AI Gateway is disabled/);
+  assert.equal(h.modelCalls.length, 0);
 });
 
 test("input rejects system/tool injection, malformed turns and excessive questions or history", async () => {

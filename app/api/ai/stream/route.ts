@@ -10,9 +10,8 @@ import { getModelConfig } from "@/lib/ai/model";
 /*
   Optional AI SDK streaming endpoint.
 
-  Uses the same registry, identity and approval gates as /api/ai. Configure with
-  OPENAI_API_KEY + AI_MODEL, or point AI_BASE_URL at a local OpenAI-compatible
-  server (Ollama: http://127.0.0.1:11434/v1, AI_API_KEY=ollama).
+  Uses the same registry, identity and approval gates as /api/ai. The shared
+  runtime blocks unverified providers and Vercel AI Gateway requests.
 */
 
 export const dynamic = "force-dynamic";

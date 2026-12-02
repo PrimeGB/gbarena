@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getModelConfig, type AiProvider } from "./model";
+import { getModelConfig, isVercelGatewayEndpoint, type AiProvider } from "./model";
 
 const PROVIDERS: AiProvider[] = ["cloudflare", "openai", "openrouter", "anthropic"];
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -50,6 +50,9 @@ export async function runtimeModel(client: SupabaseClient, env: Record<string, u
     }
   }
   const selection = getModelConfig(next);
+  if (isVercelGatewayEndpoint(selection.baseUrl)) {
+    blocked = "Vercel AI Gateway is disabled to prevent unexpected usage charges. No inference request was sent.";
+  }
   return {
     env: next,
     blocked,
