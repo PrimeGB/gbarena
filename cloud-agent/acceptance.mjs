@@ -1,0 +1,102 @@
+import { spawn } from "node:child_process";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { parseGeneratedTest, sandboxArguments } from "./boundary.mjs";
+
+const workspace = resolve(".");
+const path = "tests/cloud-runner-acceptance.test.mjs";
+if (existsSync(path)) throw new Error("Acceptance requires a fresh checkout; refusing to overwrite a file.");
+const source = readFileSync("lib/localAgentResearch.mjs", "utf8");
+const messages = [
+  {
+    role: "system",
+    content: "You are a coding agent working on an isolated GameBattles checkout. Return only JSON with a content string containing a complete node:test regression test. Inspect the provided real source. Import researchProposal and RESEARCH_SOURCES from ../lib/localAgentResearch.mjs, and assert from node:assert/strict. Test that a valid proposal is accepted and traversal paths and unapproved source URLs are rejected. Do not edit the implementation or access the network, environment, or unrelated files.",
+  },
+  { role: "user", content: `Create ${path} for this actual project module:\n${source}` },
+];
+
+function execute(args) {
+  return new Promise((resolveResult, reject) => {
+    const child = spawn("docker", args, { stdio: ["ignore", "pipe", "pipe"] });
+    let output = "";
+    let overflow = false;
+    const timer = setTimeout(() => {
+      child.kill("SIGTERM");
+      reject(new Error("Isolated test exceeded its execution timeout."));
+    }, 65000);
+    const collect = chunk => {
+      if (output.length + chunk.length > 16000) {
+        overflow = true;
+        child.kill("SIGTERM");
+      } else output += chunk.toString("utf8");
+    };
+    child.stdout.on("data", collect);
+    child.stderr.on("data", collect);
+    child.on("error", error => { clearTimeout(timer); reject(error); });
+    child.on("close", code => {
+      clearTimeout(timer);
+      if (overflow) reject(new Error("Isolated test exceeded its output limit."));
+      else resolveResult({ code, output });
+    });
+  });
+}
+
+let passed = false;
+for (let attempt = 1; attempt <= 3; attempt++) {
+  console.log(`Actual cloud model generation attempt ${attempt}.`);
+  const response = await fetch("http://127.0.0.1:11434/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "qwen2.5-coder:7b", messages, stream: false, format: "json",
+      options: { num_ctx: 8192, num_predict: 2400, temperature: 0 },
+    }),
+    signal: AbortSignal.timeout(480000),
+  });
+  if (!response.ok) throw new Error(`Cloud-local inference returned HTTP ${response.status}.`);
+  const reply = await response.json();
+  const content = parseGeneratedTest(reply);
+  writeFileSync(path, content, { flag: attempt === 1 ? "wx" : "w" });
+  const result = await execute(sandboxArguments(workspace, path));
+  console.log(result.output);
+  if (result.code === 0) {
+    passed = true;
+    break;
+  }
+  messages.push(
+    { role: "assistant", content: reply.message.content },
+    { role: "user", content: `The actual isolated test failed. Repair the test, not the implementation. Output:\n${result.output.slice(0, 5000)}` },
+  );
+}
+if (!passed) throw new Error("Real generated test still fails after bounded repair attempts.");
+const mutationDirectory = mkdtempSync(join(tmpdir(), "gb-cloud-mutation-"));
+try {
+  for (const behavior of ["null", "value"]) {
+    const mutation = join(mutationDirectory, `${behavior}.mjs`);
+    const original = source.replace("export function researchProposal(", "function originalResearchProposal(");
+    if (original === source) throw new Error("Required project function was not found for regression validation.");
+    writeFileSync(mutation, `${original}\nexport function researchProposal(value) { return ${behavior}; }\n`);
+    const regression = await execute(sandboxArguments(workspace, path, mutation));
+    if (regression.code === 0) {
+      throw new Error(`Generated test missed the ${behavior} behavior regression; acceptance failed.`);
+    }
+    console.log(`Actual test rejected the ${behavior} behavior regression.`);
+  }
+} finally {
+  rmSync(mutationDirectory, { recursive: true, force: true });
+}
+const result = {
+  verified: true,
+  file: path,
+  inference: "Qwen 2.5 Coder 7B inside this GitHub-hosted runner",
+  execution: "non-root, read-only, network-disabled Docker container",
+  regressionChecks: "both always-reject and always-accept mutations rejected",
+  deployment: "not attempted",
+};
+console.log(JSON.stringify(result));
+console.log(`Actual generated file:\n${readFileSync(path, "utf8")}`);
+if (process.env.GITHUB_STEP_SUMMARY) {
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+    `## Verified cloud acceptance\n\n- Real local inference inside the cloud runner.\n- Actual project test created: \`${path}\`.\n- Test executed successfully in a network-disabled container.\n- No production credentials, commits or deployment.\n`);
+}

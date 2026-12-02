@@ -1,0 +1,5 @@
+FROM node@sha256:d20a7b8b4184bf74fe77499b5460a3d69e582bc733d50287e40c3fe791764851
+WORKDIR /workspace
+USER node
+ENTRYPOINT []
+CMD ["node", "--version"]

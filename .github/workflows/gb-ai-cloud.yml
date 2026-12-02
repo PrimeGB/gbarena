@@ -1,0 +1,40 @@
+name: GB-AI isolated cloud acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gb-ai-cloud-acceptance
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    if: github.repository == 'PrimeGB/gbarena' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build network-isolated executor
+        run: docker build --tag gb-cloud-acceptance:verified cloud-agent
+      - name: Start isolated local inference
+        run: |
+          docker run --detach --name gb-cloud-model --cpus=4 --memory=8g --pids-limit=256 --cap-drop=ALL --security-opt=no-new-privileges --publish 127.0.0.1:11434:11434 ollama/ollama@sha256:937b59fe25ffdcc9da5bb392243d72f18b2b8e5ddfdd7a29f015ef8e79fb5ba3
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:11434/api/tags >/dev/null
+          docker exec gb-cloud-model ollama pull qwen2.5-coder:7b
+      - name: Generate, execute and verify an actual project test
+        run: node cloud-agent/acceptance.mjs
+      - name: Stop only this job's inference container
+        if: always()
+        run: docker rm --force gb-cloud-model

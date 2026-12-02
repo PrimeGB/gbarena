@@ -1,5 +1,17 @@
 # Private local agent: security
 
+## Isolated cloud acceptance
+
+The `GB-AI isolated cloud acceptance` GitHub workflow runs only for this public
+repository on a standard Ubuntu runner. It uses pinned actions and container
+images, runs Qwen 2.5 Coder inside that runner, creates a real project regression
+test, and executes it without network access or production credentials.
+Both always-accept and always-reject implementation mutations must fail the
+generated test, preventing an empty passing test from satisfying acceptance.
+It does not grant write access to GitHub, publish commits, deploy, or replace
+the existing task worker. Check its actual run result before claiming cloud
+execution has been verified.
+
 ## Continuous research and proposals
 
 `node local-agent/service.mjs --config C:\path\worker.json` supervises the
