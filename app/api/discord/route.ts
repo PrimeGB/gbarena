@@ -18,7 +18,7 @@ import { createModelClient } from "@/lib/ai/model";
 import { getProjectContext } from "@/lib/ai/projectContext";
 import { runAgentLoop, buildContext, resolveIdentity, createRunController, releaseRun } from "@/lib/aiTools";
 import { redactSecrets } from "@/lib/aiTools/security";
-import { runtimeModel } from "@/lib/ai/workspace";
+import { runtimeModel, workspaceHistory } from "@/lib/ai/workspace";
 
 declare global {
   interface CloudflareEnv {
@@ -169,19 +169,26 @@ export async function POST(request: Request) {
         const linkedId = admin ? await resolveDiscordUserId(admin, userId) : null;
         const identity = await resolveIdentity({ admin, userClient: null, userId: linkedId, source: "discord" });
         let referenceText = "";
-        let history: AiContextMessage[] = [];
+        let history: Pick<AiContextMessage, "role" | "content">[] = [];
         let conversationId: string | null = null;
+        let lastMessageId = 0;
         if (admin && identity.isStaff && linkedId) {
           try {
             const recall = await recallForDiscord(admin, question);
             referenceText = formatAiReference(recall);
-            if (linkedId) {
+            if (identity.isFounder) {
+              const workspace = await workspaceHistory(admin, linkedId);
+              conversationId = workspace.conversationId;
+              lastMessageId = workspace.lastMessageId;
+              history = workspace.messages;
+            } else {
               conversationId = await findOrCreateDiscordConversation(admin, linkedId, channelId);
               history = await getConversationContext(conversationId, 20, admin);
               await saveMessage({ conversationId, role: "user", content: question }, admin);
             }
           } catch (error) {
             console.error(redactSecrets(error instanceof Error ? error.message : "GB-AI memory lookup failed."));
+            if (identity.isFounder) throw new Error("Shared Founder history could not be loaded.");
           }
         }
         const turns = history
@@ -220,9 +227,17 @@ export async function POST(request: Request) {
         if (!reply) throw new Error("The model returned an empty answer.");
         const used = trace.filter((t) => t.ok).map((t) => t.name);
         content = used.length > 0 ? `${reply}\n\n— Tools used: ${used.join(", ")}` : reply;
+        if (admin && linkedId && identity.isFounder) {
+          const saved = await admin.rpc("gb_ai_workspace_append_for_actor", {
+            p_actor: linkedId, p_conversation: conversationId, p_expected: lastMessageId,
+            p_question: question, p_answer: content.slice(0, 8000),
+          });
+          if (saved.error || !saved.data) throw new Error("Shared conversation changed or could not be saved. Retry with current history.");
+          conversationId = saved.data.conversationId;
+        }
         if (admin && conversationId && linkedId) {
           try {
-            await saveMessage({ conversationId, role: "assistant", content }, admin);
+            if (!identity.isFounder) await saveMessage({ conversationId, role: "assistant", content }, admin);
             await logAiActivity(admin, {
               actorId: linkedId,
               source: "discord",

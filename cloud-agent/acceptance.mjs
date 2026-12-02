@@ -8,10 +8,11 @@ const workspace = resolve(".");
 const path = "tests/cloud-runner-acceptance.test.mjs";
 if (existsSync(path)) throw new Error("Acceptance requires a fresh checkout; refusing to overwrite a file.");
 const source = readFileSync("lib/localAgentResearch.mjs", "utf8");
+const testExports = Object.keys(await import("node:test")).join(", ");
 const messages = [
   {
     role: "system",
-    content: "You are a coding agent working on an isolated GameBattles checkout. Return only JSON with a content string containing a complete node:test regression test. Inspect the provided real source. Import researchProposal and RESEARCH_SOURCES from ../lib/localAgentResearch.mjs, and assert from node:assert/strict. Test that a valid proposal is accepted and traversal paths and unapproved source URLs are rejected. Do not edit the implementation or access the network, environment, or unrelated files.",
+    content: `You are a coding agent working on an isolated GameBattles checkout. Return only JSON with a content string containing a complete node:test regression test. Inspect the provided real source. Use ONLY import { test } from "node:test"; import assert from "node:assert/strict"; and import { researchProposal, RESEARCH_SOURCES } from "../lib/localAgentResearch.mjs". Do not use Jest APIs, afterAll, beforeAll, or hooks. The actual Node test exports are: ${testExports}. Write three independent tests: a valid proposal is accepted; a traversal path is rejected; an unapproved source URL is rejected. Use RESEARCH_SOURCES[0] as the valid source. Do not edit the implementation or access the network, environment, or unrelated files.`,
   },
   { role: "user", content: `Create ${path} for this actual project module:\n${source}` },
 ];
@@ -80,7 +81,7 @@ for (let attempt = 1; attempt <= 3; attempt++) {
   }
   messages.push(
     { role: "assistant", content: reply.message.content },
-    { role: "user", content: `The actual isolated test failed. Repair the test, not the implementation. Output:\n${result.output.slice(0, 5000)}` },
+    { role: "user", content: `The actual isolated test failed. Replace the entire test with a repaired version, not the implementation. Use ONLY { test } from node:test and assert from node:assert/strict. The runtime has these exports: ${testExports}. No Jest APIs or hooks. Output:\n${result.output.slice(0, 5000)}` },
   );
 }
 if (!passed) throw new Error("Real generated test still fails after bounded repair attempts.");

@@ -177,8 +177,9 @@ control.
 
 ### Shared GB-AI workspace and cloud references
 
-Apply `20261202010000_shared_ai_workspace.sql` and
-`20261202020000_cloud_reference_worker.sql` before publishing the shared workspace.
+Apply `20261202010000_shared_ai_workspace.sql`,
+`20261202020000_cloud_reference_worker.sql` and
+`20261202030000_shared_founder_interfaces.sql` before publishing the shared workspace.
 Run `supabase/migrations-test/shared_ai_workspace_test.sql` for rollback-only
 authorization, history, scheduler claiming, terminal-state, expiry and recovery
 acceptance checks. Do not replay unrelated historical migrations.
@@ -188,8 +189,10 @@ tables, restores owned unexpired history, recalls shared knowledge and streams
 OpenAI Responses and Cloudflare text incrementally alongside actual tool progress.
 Cloudflare tool-call JSON is withheld from the answer stream; completed text
 and real tool events remain visible. Truncated provider streams fail explicitly.
-Concurrent
-history updates fail explicitly rather than overwrite another session.
+Linked Founders use the same canonical workspace through web and Discord;
+Discord appends use a service-only helper that verifies the linked Founder.
+Concurrent history updates fail explicitly rather than overwrite another session.
+Initial simultaneous turns cannot create disconnected workspace forks.
 The existing command panel shows real development/schedule state, cloud heartbeat
 and revision-checked model controls. The browser-local Schedule planner remains
 separate from executable scheduled tasks.
@@ -201,6 +204,9 @@ server-only `GB_AI_FREE_<PROVIDER>_VERIFIED=1` setting. Do not set that flag wit
 verifying account billing restrictions; no credits or free access are implied.
 Existing deployment settings remain the default. Vercel Gateway credentials
 are rejected if paired with a non-Gateway endpoint.
+`GB_AI_USE_WORKER=1` relays both web chat endpoints to the fixed Worker, retaining
+Bearer authentication without forwarding browser cookies. The Worker must be
+published with the matching API code and its own Supabase settings first.
 
 The Supabase `gb-ai-cloud-references` job checks every five minutes and starts
 at most one daily retrieval for each of three fixed public documentation sources

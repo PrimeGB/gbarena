@@ -16,10 +16,10 @@ function failure(error: string, status: number) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-function adminClient(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
+function adminClient(env: Record<string, unknown>): SupabaseClient | null {
+  const url = env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (typeof url !== "string" || typeof key !== "string" || !url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
@@ -87,7 +87,7 @@ async function handle(request: Request) {
       envRecord.AI_MODEL = await discoverStrongestModel(envRecord);
     }
     const model = createModelClient(envRecord);
-    const admin = adminClient();
+    const admin = adminClient(envRecord);
 
     const overview = await client.rpc("owner_dashboard_overview");
     const context = parseGbAiContext(overview.data);

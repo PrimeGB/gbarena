@@ -9,6 +9,7 @@ declare
   task uuid;
   run uuid;
   rejected boolean;
+  canonical_count integer;
 begin
   select id into founder from public.profiles where role='owner' limit 1;
   select id into other_user from public.profiles where id<>founder limit 1;
@@ -19,11 +20,20 @@ begin
   exception when others then rejected:=true; end;
   if not rejected then raise exception 'Non-Founder appended a conversation'; end if;
   perform set_config('request.jwt.claim.sub',founder::text,true);
+  insert into public.ai_conversations(user_id,source,channel_id,title,created_at)
+    values(founder,'web','founder-workspace','Rollback-only shared workspace',now()+interval '1 second');
   saved:=public.gb_ai_workspace_append(null,0,'Rollback-only acceptance question','Rollback-only acceptance answer');
   conversation:=(saved->>'conversationId')::uuid;
   expected:=(saved->>'lastMessageId')::bigint;
   if (select count(*) from public.ai_messages where conversation_id=conversation)<>2 then
     raise exception 'Conversation turn was not saved atomically';
+  end if;
+  select count(*) into canonical_count from public.ai_conversations where user_id=founder and channel_id='founder-workspace';
+  rejected:=false;
+  begin perform public.gb_ai_workspace_append(null,0,'Concurrent first turn','must not fork');
+  exception when others then rejected:=true; end;
+  if not rejected or (select count(*) from public.ai_conversations where user_id=founder and channel_id='founder-workspace')<>canonical_count then
+    raise exception 'A stale first turn forked the shared workspace';
   end if;
   rejected:=false;
   begin perform public.gb_ai_workspace_append(conversation,0,'stale','must fail');
@@ -43,6 +53,14 @@ begin
   if has_function_privilege('authenticated','public.gb_ai_cloud_reference_tick()','execute') then
     raise exception 'Authenticated clients can directly run the cloud reference worker';
   end if;
+  if has_function_privilege('authenticated','public.gb_ai_workspace_append_for_actor(uuid,uuid,bigint,text,text)','execute') or
+     has_function_privilege('anon','public.gb_ai_workspace_append_for_actor(uuid,uuid,bigint,text,text)','execute') then
+    raise exception 'Clients can impersonate another Founder through the shared interface RPC';
+  end if;
+  rejected:=false;
+  begin perform public.gb_ai_workspace_append_for_actor(other_user,null,0,'non-Founder','must fail');
+  exception when others then rejected:=true; end;
+  if not rejected then raise exception 'Linked non-Founder appended to shared Founder history'; end if;
   insert into public.ai_scheduled_tasks(task_key,name,schedule,action)
     values('acceptance-'||gen_random_uuid(),'Rollback-only scheduler acceptance','daily','website_check') returning id into task;
   select run_id into run from public.gb_ai_scheduler_claim_due(50) where task_id=task;

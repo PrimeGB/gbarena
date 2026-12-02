@@ -209,3 +209,58 @@ test("unlinked Discord users never receive shared knowledge or private project c
   assert.equal(memoryReads, 0);
   assert.equal(projectAdmin, null);
 });
+
+test("linked Founder Discord turns use the web workspace and append both messages atomically", async () => {
+  const pending = [];
+  const writes = [];
+  let inferred;
+  const admin = {
+    from: () => ({ select: () => ({ eq: () => ({ eq: () => ({
+      maybeSingle: async () => ({ data: { user_id: "founder" }, error: null }),
+    }) }) }) }),
+    rpc: async (name, args) => {
+      writes.push({ name, args });
+      return { data: { conversationId: "shared-workspace" }, error: null };
+    },
+  };
+  const route = {};
+  new Function("require", "exports", "fetch", routeCode)((name) => {
+    if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () => ({
+      env: {
+        DISCORD_BOT_TOKEN: "test-only",
+        NEXT_PUBLIC_SUPABASE_URL: "https://example.test",
+        SUPABASE_SERVICE_ROLE_KEY: "test-only",
+        DISCORD_AI_LIMIT: { limit: async () => ({ success: true }) },
+      },
+      ctx: { waitUntil: promise => pending.push(promise) },
+    }) };
+    if (name === "@/lib/discord") return { ...exports, verifyDiscordSignature: () => true };
+    if (name === "@supabase/supabase-js") return { createClient: () => admin };
+    if (name === "@/lib/ai/workspace") return {
+      runtimeModel: async (_client, env) => ({ env, blocked: null }),
+      workspaceHistory: async () => ({
+        conversationId: "shared-workspace", lastMessageId: 12,
+        messages: [{ role: "user", content: "Previous website question" }, { role: "assistant", content: "Previous website answer" }],
+      }),
+    };
+    if (name === "@/lib/aiMemory") return {
+      recallKnowledge: async () => [], logAiActivity: async () => {},
+      saveMessage: async () => { throw new Error("Founder turns must not use separate message writes"); },
+    };
+    if (name === "@/lib/aiTools") return {
+      ...sharedAiModules(name, async () => "Shared answer"),
+      resolveIdentity: async () => ({ isStaff: true, isFounder: true }),
+    };
+    return sharedAiModules(name, async messages => { inferred = messages; return "Shared answer"; });
+  }, route, async () => Response.json({}));
+  await route.POST(new Request("https://example.test/api/discord", {
+    method: "POST", body: JSON.stringify(command("gb-ai", [{ name: "question", type: 3, value: "Continue our website conversation" }])),
+  }));
+  await Promise.all(pending);
+  assert.equal(inferred[1].content, "Previous website question");
+  assert.deepEqual(writes, [{
+    name: "gb_ai_workspace_append_for_actor",
+    args: { p_actor: "founder", p_conversation: "shared-workspace", p_expected: 12,
+      p_question: "Continue our website conversation", p_answer: "Shared answer" },
+  }]);
+});

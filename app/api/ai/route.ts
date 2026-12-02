@@ -13,7 +13,7 @@ import { getProjectContext } from "@/lib/ai/projectContext";
 import { runAgentLoop, buildContext, resolveIdentity, createRunController, cancelRun, releaseRun } from "@/lib/aiTools";
 import { redactSecrets } from "@/lib/aiTools/security";
 import { buildToolSpecs } from "@/lib/ai/ai-tools";
-import { runtimeModel } from "@/lib/ai/workspace";
+import { runtimeModel, workspaceHistory } from "@/lib/ai/workspace";
 
 /*
   GameBattles AI Agent — web endpoint.
@@ -70,6 +70,9 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "Invalid request." }, { status: 400 });
   }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return Response.json({ error: "Invalid request." }, { status: 400 });
+  }
 
   const cancelling = typeof payload.cancelRunId === "string" && payload.cancelRunId.length > 0;
   const message = typeof payload.message === "string" ? payload.message.trim() : "";
@@ -89,9 +92,39 @@ export async function POST(request: Request) {
 
   const token = (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return Response.json({ error: "Sign in to use GB-AI." }, { status: 401 });
+  if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1") {
+    try {
+      const endpoint = "https://gbarena.kyle-mccutcheon58.workers.dev/api/ai";
+      const upstream = await fetch(endpoint, {
+        method: "POST", redirect: "error", cache: "no-store",
+        headers: {
+          Authorization: `Bearer ${token}`, "Content-Type": "application/json",
+          "Content-Length": String(Buffer.byteLength(raw)), Origin: new URL(endpoint).origin,
+        },
+        body: raw,
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(55000)]),
+      });
+      if (!upstream.headers.get("content-type")?.includes("application/json")) {
+        throw new Error("Invalid shared AI upstream response.");
+      }
+      return new Response(upstream.body, {
+        status: upstream.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      });
+    } catch {
+      console.error("GB-AI shared Worker request failed.");
+      return Response.json({ error: "The shared AI service is unavailable." }, { status: 503 });
+    }
+  }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  let env: Record<string, unknown> = process.env;
+  try {
+    const context = getCloudflareContext();
+    env = { ...process.env, ...context.env };
+  } catch {
+    /* Vercel-native: process.env is the runtime env */
+  }
+  const url = typeof env.NEXT_PUBLIC_SUPABASE_URL === "string" ? env.NEXT_PUBLIC_SUPABASE_URL : undefined;
+  const anonKey = typeof env.NEXT_PUBLIC_SUPABASE_ANON_KEY === "string" ? env.NEXT_PUBLIC_SUPABASE_ANON_KEY : undefined;
   if (!url || !anonKey) {
     console.error("GB-AI web: Supabase settings are missing.");
     return Response.json({ error: "GB-AI is unavailable." }, { status: 503 });
@@ -102,7 +135,7 @@ export async function POST(request: Request) {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceKey = typeof env.SUPABASE_SERVICE_ROLE_KEY === "string" ? env.SUPABASE_SERVICE_ROLE_KEY : undefined;
   const admin = serviceKey
     ? createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
     : null;
@@ -121,13 +154,6 @@ export async function POST(request: Request) {
   }
   const runKey = `web:${user.id}:${runId}`;
 
-  let env: Record<string, unknown> = process.env;
-  try {
-    const context = getCloudflareContext();
-    env = { ...process.env, ...(context.env as unknown as Record<string, unknown>) };
-  } catch {
-      /* Vercel-native: process.env is the runtime env */
-  }
   const limiter = (env as { DISCORD_AI_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> } }).DISCORD_AI_LIMIT;
   if (limiter) {
     try {
@@ -167,7 +193,14 @@ export async function POST(request: Request) {
   let controller: AbortController | undefined;
   try {
     let conversationId = requestedConversation;
-    if (conversationId) {
+    let history;
+    let lastMessageId = 0;
+    if (identity.isFounder) {
+      const workspace = await workspaceHistory(client, user.id, conversationId);
+      conversationId = workspace.conversationId;
+      history = workspace.messages;
+      lastMessageId = workspace.lastMessageId;
+    } else if (conversationId) {
       const { data: owned, error: ownershipError } = await client.from("ai_conversations").select("id")
         .eq("id", conversationId).eq("user_id", user.id).gt("expires_at", new Date().toISOString()).maybeSingle();
       if (ownershipError) throw new Error("Conversation ownership could not be checked.");
@@ -176,11 +209,12 @@ export async function POST(request: Request) {
       conversationId = await createConversation({ userId: user.id, source: "web", title: message.slice(0, 80) }, client);
     }
 
-    const history = await getConversationContext(conversationId, MAX_CONTEXT, client);
+    if (!identity.isFounder && conversationId) history = await getConversationContext(conversationId, MAX_CONTEXT, client);
+    if (!history) throw new Error("Conversation history is unavailable.");
     const reference = await recallKnowledge(message, MAX_RECALL, client);
     const referenceText = formatAiReference(reference);
 
-    await saveMessage({ conversationId, role: "user", content: message }, client);
+    if (!identity.isFounder && conversationId) await saveMessage({ conversationId, role: "user", content: message }, client);
 
     const turns = history
       .filter((m) => m.role === "user" || m.role === "assistant")
@@ -209,9 +243,18 @@ export async function POST(request: Request) {
     });
     releaseRun(runKey, controller);
 
+    controller.signal.throwIfAborted();
+    if (identity.isFounder) {
+      const saved = await client.rpc("gb_ai_workspace_append", {
+        p_conversation: conversationId, p_expected: lastMessageId,
+        p_question: message, p_answer: reply,
+      });
+      if (saved.error || !saved.data) throw new Error("Shared conversation changed or could not be saved.");
+      conversationId = saved.data.conversationId;
+    }
     if (admin) {
       try {
-        await saveMessage({ conversationId, role: "assistant", content: reply }, admin);
+        if (!identity.isFounder && conversationId) await saveMessage({ conversationId, role: "assistant", content: reply }, admin);
         void audit("chat", { conversationId, recalled: reference.length, tools: trace.map((t) => t.name) });
       } catch (error) {
         console.error("GB-AI web persistence failed:", redactSecrets(error instanceof Error ? error.message : "unknown error"));

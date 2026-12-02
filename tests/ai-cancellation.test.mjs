@@ -66,3 +66,41 @@ test("run cancellation requires authenticated staff and cannot target another us
     }
   }
 });
+
+test("staff web AI relays only validated requests to the fixed shared Worker without cookies", async () => {
+  const previous = { fetch: globalThis.fetch, vercel: process.env.VERCEL_ENV, worker: process.env.GB_AI_USE_WORKER };
+  process.env.VERCEL_ENV = "production";
+  process.env.GB_AI_USE_WORKER = "1";
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return Response.json({ reply: "Shared answer" });
+  };
+  const route = load("app/api/ai/route.ts", {
+    "@supabase/supabase-js": {}, "@opennextjs/cloudflare": {},
+    "@/lib/aiMemory": {}, "@/lib/aiPrompt": {}, "@/lib/ai/model": {}, "@/lib/ai/workspace": {},
+    "@/lib/ai/projectContext": {}, "@/lib/aiTools/security": {}, "@/lib/ai/ai-tools": {}, "@/lib/aiTools": {},
+  });
+  const body = JSON.stringify({ message: "Hello" });
+  const request = (origin, input = body) => new Request("https://example.test/api/ai", {
+    method: "POST", body: input, headers: {
+      origin, "content-length": String(Buffer.byteLength(input)),
+      authorization: "Bearer test-only", cookie: "must-not-forward",
+    },
+  });
+  try {
+    assert.equal((await route.POST(request("https://unrelated.test"))).status, 403);
+    assert.equal((await route.POST(request("https://example.test", "null"))).status, 400);
+    assert.equal(calls.length, 0);
+    assert.deepEqual(await (await route.POST(request("https://example.test"))).json(), { reply: "Shared answer" });
+    assert.equal(calls[0].url, "https://gbarena.kyle-mccutcheon58.workers.dev/api/ai");
+    assert.equal(calls[0].init.headers.Origin, "https://gbarena.kyle-mccutcheon58.workers.dev");
+    assert.equal(calls[0].init.headers.cookie, undefined);
+    assert.equal(calls[0].init.redirect, "error");
+  } finally {
+    globalThis.fetch = previous.fetch;
+    for (const [key, value] of [["VERCEL_ENV", previous.vercel], ["GB_AI_USE_WORKER", previous.worker]]) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
