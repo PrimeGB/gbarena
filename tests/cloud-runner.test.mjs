@@ -37,6 +37,16 @@ test("cloud inference must finish and return a bounded real-project test", () =>
     { done: true, message: { content: JSON.stringify({ content: "```json\n" + content + "\n```" }) } },
     { done: true, message: { content: JSON.stringify({ content: "test".repeat(4000) }) } },
   ]) assert.throws(() => parseGeneratedTest(response));
+  const suiteTest = content.replace("test('valid proposal'", "suite('valid proposal'");
+  assert.throws(
+    () => parseGeneratedTest({ done: true, message: { content: JSON.stringify({ content: suiteTest }) } }),
+    /unsupported suite\/describe\/it calls/,
+  );
+  const aliasedImport = content.replace("import { test }", "import { suite as test }");
+  assert.throws(
+    () => parseGeneratedTest({ done: true, message: { content: JSON.stringify({ content: aliasedImport }) } }),
+    /must be raw JavaScript importing \{ test \}/,
+  );
 });
 
 test("acceptance cannot redirect execution to another file or inject mounts", () => {
