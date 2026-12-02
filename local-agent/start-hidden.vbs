@@ -16,5 +16,11 @@ If WScript.Arguments.Count = 4 Then
 End If
 Set shell = CreateObject("WScript.Shell")
 logPath = fs.BuildPath(fs.GetParentFolderName(WScript.Arguments(2)), "launcher.log")
+If fs.FileExists(logPath) Then
+  If fs.GetFile(logPath).Size > 2097152 Then
+    If fs.FileExists(logPath & ".previous") Then fs.DeleteFile logPath & ".previous"
+    fs.MoveFile logPath, logPath & ".previous"
+  End If
+End If
 command = Chr(34) & shell.ExpandEnvironmentStrings("%ComSpec%") & Chr(34) & " /d /s /v:off /c " & Chr(34) & Trim(command) & " >> " & Chr(34) & logPath & Chr(34) & " 2>&1" & Chr(34)
 WScript.Quit shell.Run(Trim(command), 0, True)

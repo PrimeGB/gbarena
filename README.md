@@ -241,7 +241,8 @@ opens the existing profile-security page. The latter does not configure or
 prove Supabase Discord OAuth linking. `/gb-ai question` provides private AI
 answers to members with Manage Server or Administrator permission during the
 initial rollout. The shared registry applies linked-account permissions;
-configured storage supplies conversation history and sourced knowledge.
+configured storage supplies conversation history and sourced knowledge only
+after a linked GameBattles identity has verified staff access.
 Credentials never enter model messages. Do not submit private source code.
 The AI binding and per-user rate limiter are defined in Wrangler.
 Limits are approximately five questions per minute per Cloudflare location,

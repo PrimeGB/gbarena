@@ -40,7 +40,8 @@ To avoid a visible startup console, use `wscript.exe` with
 `local-agent\start-hidden.vbs`, followed by the quoted absolute Node executable,
 trusted `service.mjs` and configuration paths. Add `--check` to validate all
 three paths without starting a worker. The launcher waits for the supervisor
-and preserves its exit status; it adds no credentials or elevated permissions.
+and preserves its exit status. Startup errors go to `launcher.log` beside the
+configuration, rotated after 2 MiB; it adds no credentials or elevated permissions.
 Do not store a password or request elevation. The PC must remain on, the user
 must be logged in, and Ollama must be running; this is not an always-on cloud
 host. Research uses no Docker commands; separately authorized coding still

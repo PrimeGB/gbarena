@@ -172,3 +172,40 @@ test("rate-limited AI interactions do not call the model and report the limit in
   assert.equal(calls, 0);
   assert.match(message.content, /wait a minute/);
 });
+
+test("unlinked Discord users never receive shared knowledge or private project context", async () => {
+  const pending = [];
+  let memoryReads = 0;
+  let projectAdmin;
+  const admin = { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({
+    maybeSingle: async () => ({ data: null, error: null }),
+  }) }) }) }) };
+  const route = {};
+  new Function("require", "exports", "fetch", routeCode)((name) => {
+    if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () => ({
+      env: {
+        DISCORD_BOT_TOKEN: "private-test-token",
+        NEXT_PUBLIC_SUPABASE_URL: "https://example.test",
+        SUPABASE_SERVICE_ROLE_KEY: "test-only-key",
+        DISCORD_AI_LIMIT: { limit: async () => ({ success: true }) },
+      },
+      ctx: { waitUntil: (promise) => pending.push(promise) },
+    }) };
+    if (name === "@/lib/discord") return { ...exports, verifyDiscordSignature: () => true };
+    if (name === "@supabase/supabase-js") return { createClient: () => admin };
+    if (name === "@/lib/ai/workspace") return { runtimeModel: async (_client, env) => ({ env, blocked: null }) };
+    if (name === "@/lib/aiMemory") return { recallKnowledge: async () => { memoryReads++; return []; } };
+    if (name === "@/lib/ai/projectContext") return { getProjectContext: async (_env, client) => { projectAdmin = client; return ""; } };
+    if (name === "@/lib/aiTools") return {
+      ...sharedAiModules(name, async () => "Public answer"),
+      resolveIdentity: async () => ({ isStaff: false, isFounder: false }),
+    };
+    return sharedAiModules(name, async () => "Public answer");
+  }, route, async () => Response.json({}));
+  await route.POST(new Request("https://example.test/api/discord", {
+    method: "POST", body: JSON.stringify(command("gb-ai", [{ name: "question", type: 3, value: "Tell me about the private project" }])),
+  }));
+  await Promise.all(pending);
+  assert.equal(memoryReads, 0);
+  assert.equal(projectAdmin, null);
+});

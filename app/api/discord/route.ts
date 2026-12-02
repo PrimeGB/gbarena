@@ -166,13 +166,13 @@ export async function POST(request: Request) {
         if (runtime?.blocked) throw new Error(runtime.blocked);
         const envRecord = runtime?.env ?? mergedEnv;
         if (!admin) console.warn("GB-AI Discord: shared storage is not configured; conversation persistence is unavailable.");
+        const linkedId = admin ? await resolveDiscordUserId(admin, userId) : null;
+        const identity = await resolveIdentity({ admin, userClient: null, userId: linkedId, source: "discord" });
         let referenceText = "";
         let history: AiContextMessage[] = [];
         let conversationId: string | null = null;
-        let linkedId: string | null = null;
-        if (admin) {
+        if (admin && identity.isStaff && linkedId) {
           try {
-            linkedId = await resolveDiscordUserId(admin, userId);
             const recall = await recallForDiscord(admin, question);
             referenceText = formatAiReference(recall);
             if (linkedId) {
@@ -188,7 +188,6 @@ export async function POST(request: Request) {
           .filter((m) => m.role === "user" || m.role === "assistant")
           .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
 
-        const identity = await resolveIdentity({ admin, userClient: null, userId: linkedId, source: "discord" });
         const confirmMatch = /^confirm\s+([A-Za-z0-9_-]{1,64})$/i.exec(question.trim());
         const confirmedRequestId = confirmMatch ? confirmMatch[1] : null;
         const runId = `dc-${userId}-${channelId ?? "direct"}`;
@@ -208,7 +207,7 @@ export async function POST(request: Request) {
         if (!model.config.configured) {
           throw new Error(`AI model is not configured. ${model.config.missing.join(" ")}`);
         }
-        const projectContext = await getProjectContext(envRecord, admin);
+        const projectContext = await getProjectContext(envRecord, identity.isStaff ? admin : null);
         const system = `${buildAiSystemPrompt(referenceText, projectContext)}\n\n${AI_AGENT_TOOL_INSTRUCTIONS}\n\n${formatToolCatalog(registry.list())}`;
         const controller = createRunController(runId);
         toolCtx.signal = controller.signal;
