@@ -13,7 +13,10 @@ export async function readModelStream(response, onProgress = () => {}) {
     const frame = JSON.parse(line);
     if (done || frame.error || typeof frame.done !== "boolean" ||
         typeof frame.message?.content !== "string") {
-      throw new Error("Cloud-local inference returned an invalid stream event.");
+      const keys = frame && typeof frame === "object" ? Object.keys(frame).slice(0, 12).join(",") : "";
+      throw new Error(
+        `Cloud-local inference returned an invalid stream event (keys=${keys}; done=${typeof frame?.done}; content=${typeof frame?.message?.content}; error=${typeof frame?.error}).`,
+      );
     }
     content += frame.message.content;
     if (content.length > 32000) throw new Error("Cloud-local inference exceeded its output limit.");

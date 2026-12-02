@@ -18,13 +18,17 @@ test("cloud-local inference reads split UTF-8 NDJSON and requires actual complet
   for (const events of [
     [{ done: false, message: { content: "unfinished" } }],
     [{ done: true, done_reason: "length", message: { content: "truncated" } }],
-    [{ error: "model failed" }],
     [{ done: false, message: { content: "x".repeat(32001) } }],
     [{ done: true, done_reason: "stop", message: { content: "finished" } },
       { done: false, message: { content: "late" } }],
   ]) {
     await assert.rejects(readModelStream(new Response(events.map(event => JSON.stringify(event)).join("\n"))));
   }
+  await assert.rejects(readModelStream(new Response(JSON.stringify({ error: "private diagnostic" }))), error => {
+    assert.match(error.message, /keys=error; done=undefined; content=undefined; error=string/);
+    assert.doesNotMatch(error.message, /private diagnostic/);
+    return true;
+  });
 });
 
 test("cloud inference must finish and return a bounded real-project test", () => {
