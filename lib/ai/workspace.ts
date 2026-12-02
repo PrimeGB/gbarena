@@ -68,7 +68,11 @@ export async function runtimeModel(client: SupabaseClient, env: Record<string, u
   };
 }
 
-export async function workspaceStatus(client: SupabaseClient) {
+export async function workspaceStatus(client: SupabaseClient | null) {
+  if (!client) {
+    console.error("GB-AI workspace task status requires service configuration.");
+    return { error: "Task status is unavailable. No successful execution is being claimed." };
+  }
   const [tasks, scheduled] = await Promise.all([
     client.from("ai_dev_tasks").select("task_id,description,status,version,updated_at")
       .order("updated_at", { ascending: false }).limit(8),

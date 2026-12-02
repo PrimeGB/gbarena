@@ -195,7 +195,16 @@ Concurrent history updates fail explicitly rather than overwrite another session
 Initial simultaneous turns cannot create disconnected workspace forks.
 The existing command panel shows real development/schedule state, cloud heartbeat
 and revision-checked model controls. The browser-local Schedule planner remains
-separate from executable scheduled tasks.
+separate from executable scheduled tasks. Task status is read through the
+service client only after Founder authorization; authenticated table access
+remains revoked. Missing service configuration fails explicitly.
+
+The manual `gb-ai-cloud.yml` acceptance workflow uses runner-local Qwen 2.5
+Coder 1.5B on a free public-repository CPU runner. It generates an actual project
+test, executes it without network access and requires rejection of both
+always-accept and always-reject implementation mutations. Stream progress and
+bounded failure diagnostics distinguish inference stalls from test failures.
+It is not a continuous coding worker and cannot push or deploy.
 
 `ai_runtime_config` selects the shared provider/model without rebuilding.
 Website endpoints and configured Discord storage use those settings. New

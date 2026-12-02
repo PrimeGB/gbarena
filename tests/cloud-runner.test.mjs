@@ -12,7 +12,9 @@ test("cloud-local inference reads split UTF-8 NDJSON and requires actual complet
     for (let index = 0; index < bytes.length; index += 3) controller.enqueue(bytes.slice(index, index + 3));
     controller.close();
   } }));
-  assert.equal((await readModelStream(response)).message.content, "\u00e9!");
+  const progress = [];
+  assert.equal((await readModelStream(response, event => progress.push(event))).message.content, "\u00e9!");
+  assert.deepEqual(progress, [{ characters: 1, completed: false }, { characters: 2, completed: true }]);
   for (const events of [
     [{ done: false, message: { content: "unfinished" } }],
     [{ done: true, done_reason: "length", message: { content: "truncated" } }],

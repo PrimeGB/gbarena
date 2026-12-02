@@ -99,7 +99,7 @@ async function handle(request: Request) {
       const history = await workspaceHistory(client, user.id, new URL(request.url).searchParams.get("conversationId"));
       return Response.json({
         connected: runtime.active.configured, context, model: model.config.provider,
-        ...history, runtime: { ...runtime, env: undefined }, status: await workspaceStatus(client),
+        ...history, runtime: { ...runtime, env: undefined }, status: await workspaceStatus(admin),
       }, {
         headers: { "Cache-Control": "no-store" },
       });

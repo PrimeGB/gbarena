@@ -141,9 +141,14 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
         env: { ...env, PRIVATE_TEST_KEY: "never-return-this-key" }, blocked: null, active: { configured: true }, settings: {}, providers: [],
       }),
       workspaceHistory: async () => history ?? ({ conversationId: null, lastMessageId: 0, messages: [] }),
-      workspaceStatus: async () => ({ tasks: [], scheduled: [] }),
+      workspaceStatus: async (client) => {
+        assert.equal(client?.serviceOnly, true);
+        calls.push("task-status");
+        return { tasks: [], scheduled: [] };
+      },
     },
-    "@supabase/supabase-js": { createClient: () => ({
+    "@supabase/supabase-js": { createClient: (_url, _key, options) => ({
+      serviceOnly: !options.global,
       auth: { getUser: async () => ({ data: { user: { id: "founder" } }, error: null }) },
       from: () => ({ select: () => ({ eq: () => ({
         maybeSingle: async () => ({ data: { role }, error: null }),
@@ -154,6 +159,8 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
     }) },
     "@opennextjs/cloudflare": { getCloudflareContext: () => ({ env: {
       DISCORD_AI_LIMIT: { limit: async () => ({ success: !limited }) },
+      NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+      SUPABASE_SERVICE_ROLE_KEY: "private-test-service-key",
     } }) },
   });
   return { route, calls, modelCalls };
@@ -209,6 +216,7 @@ test("shared history restores without secrets and authoritative turns replace su
   const restored = await metadata.json();
   assert.deepEqual(restored.messages, history.messages);
   assert.equal(restored.conversationId, history.conversationId);
+  assert.deepEqual(h.calls, ["task-status"]);
   assert.ok(!JSON.stringify(restored).includes("never-return-this-key"));
   const response = await h.route.POST(new Request("https://example.test/api/staff/gb-ai", {
     method: "POST", headers: { Authorization: "Bearer test-token" },

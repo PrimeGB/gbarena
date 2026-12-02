@@ -59,6 +59,20 @@ test("switching providers isolates generic credentials and requires verified zer
   assert.equal(model.getModelConfig({ AI_PROVIDER: "openai", OPENAI_API_KEY: "vck_test-not-a-real-key", AI_BASE_URL: "https://ai-gateway.vercel.sh/v1" }).configured, true);
   await assert.rejects(workspace.runtimeModel(storage({ ai_runtime_config: { data: null, error: {} } }), env), /unavailable/);
 });
+test("task status surfaces missing service configuration and actual query failures", async () => {
+  const unavailable = /Task status is unavailable/;
+  assert.match((await workspace.workspaceStatus(null)).error, unavailable);
+  assert.match((await workspace.workspaceStatus(storage({
+    ai_dev_tasks: { data: null, error: { code: "42501" } },
+    ai_scheduled_tasks: { data: [], error: null },
+  }))).error, unavailable);
+  const tasks = [{ task_id: "verified-task", status: "done", version: 3 }];
+  const scheduled = [{ name: "References", status: "active" }];
+  assert.deepEqual(await workspace.workspaceStatus(storage({
+    ai_dev_tasks: { data: tasks, error: null },
+    ai_scheduled_tasks: { data: scheduled, error: null },
+  })), { tasks, scheduled });
+});
 test("Discord sends only to the configured guild and suppresses all mention parsing", async () => {
   const calls = [];
   let guild = "1508229536058183791";

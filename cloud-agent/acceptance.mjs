@@ -46,21 +46,36 @@ function execute(args) {
 let passed = false;
 for (let attempt = 1; attempt <= 3; attempt++) {
   console.log(`Actual cloud model generation attempt ${attempt}.`);
-  const response = await fetch("http://127.0.0.1:11434/api/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "qwen2.5-coder:7b", messages, stream: true,
-      format: {
-        type: "object", properties: { content: { type: "string" } },
-        required: ["content"], additionalProperties: false,
-      },
-      options: { num_ctx: 8192, num_predict: 2400, temperature: 0 },
-    }),
-    signal: AbortSignal.timeout(480000),
-  });
-  if (!response.ok) throw new Error(`Cloud-local inference returned HTTP ${response.status}.`);
-  const reply = await readModelStream(response);
+  const started = performance.now();
+  let lastReport = -Infinity;
+  let characters = 0;
+  let reply;
+  try {
+    const response = await fetch("http://127.0.0.1:11434/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "qwen2.5-coder:1.5b", messages, stream: true,
+        format: {
+          type: "object", properties: { content: { type: "string" } },
+          required: ["content"], additionalProperties: false,
+        },
+        options: { num_ctx: 4096, num_predict: 1600, num_thread: 4, temperature: 0 },
+      }),
+      signal: AbortSignal.timeout(480000),
+    });
+    if (!response.ok) throw new Error(`Cloud-local inference returned HTTP ${response.status}.`);
+    reply = await readModelStream(response, progress => {
+      characters = progress.characters;
+      const elapsed = Math.round((performance.now() - started) / 1000);
+      if (elapsed - lastReport >= 30 || progress.completed) {
+        console.log(`Actual model progress: ${characters} characters after ${elapsed}s; completed=${progress.completed}.`);
+        lastReport = elapsed;
+      }
+    });
+  } catch (error) {
+    throw new Error(`Cloud model attempt ${attempt} failed after ${Math.round((performance.now() - started) / 1000)}s with ${characters} characters received.`, { cause: error });
+  }
   let content;
   try { content = parseGeneratedTest(reply); }
   catch (error) {
@@ -104,7 +119,7 @@ try {
 const result = {
   verified: true,
   file: path,
-  inference: "Qwen 2.5 Coder 7B inside this GitHub-hosted runner",
+  inference: "Qwen 2.5 Coder 1.5B inside this GitHub-hosted runner",
   execution: "non-root, read-only, network-disabled Docker container",
   regressionChecks: "both always-reject and always-accept mutations rejected",
   deployment: "not attempted",

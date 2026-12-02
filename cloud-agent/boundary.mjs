@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path";
 
-export async function readModelStream(response) {
+export async function readModelStream(response, onProgress = () => {}) {
   if (!response.body) throw new Error("Cloud-local inference returned no stream.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -21,6 +21,7 @@ export async function readModelStream(response) {
       if (frame.done_reason !== "stop") throw new Error("Cloud-local inference output was truncated.");
       done = true;
     }
+    onProgress({ characters: content.length, completed: done });
   };
   try {
     for (;;) {
