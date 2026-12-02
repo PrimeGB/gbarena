@@ -44,6 +44,7 @@ export interface AgentLoopResult {
 }
 
 export type AgentProgress =
+  | { type: "text_delta"; text: string }
   | { type: "tool_started"; name: string }
   | { type: "tool_finished"; name: string; ok: boolean; needsApproval: boolean };
 
@@ -63,7 +64,11 @@ export async function runAgentLoop(options: {
 
   for (let i = 0; i < iterations; i += 1) {
     if (options.ctx.signal.aborted) throw new Error("Run cancelled.");
-    const reply = await options.model.chat(messages, specs, { maxTokens: options.maxTokens ?? 1200 });
+    const reply = await options.model.chat(messages, specs, {
+      maxTokens: options.maxTokens ?? 1200,
+      signal: options.ctx.signal,
+      onTextDelta: options.onProgress ? (text) => options.onProgress?.({ type: "text_delta", text }) : undefined,
+    });
     let calls = reply.toolCalls;
     if (calls.length === 0 && options.model.config.provider === "cloudflare" && reply.text.trim().startsWith("{")) {
       const fallback = parseJsonTool(reply.text);

@@ -143,35 +143,36 @@ export function schedulerTools(): ToolDefinition[] {
         const results: unknown[] = [];
         for (const row of data ?? []) {
           const task = row as { run_id: string; task_id: string; action: string; payload: Record<string, unknown> };
-          const { data: taskRecord } = await admin
-            .from("ai_scheduled_tasks")
-            .select("schedule, timezone")
-            .eq("id", task.task_id)
-            .maybeSingle();
-          const next = nextRunAt(
-            typeof taskRecord?.schedule === "string" ? taskRecord.schedule : "daily",
-            new Date(),
-            typeof taskRecord?.timezone === "string" ? taskRecord.timezone : "UTC",
-          );
+          let next: string | undefined;
+          let result: unknown;
           try {
-            const result = await executeTask(ctx, task.action, task.payload ?? {});
-            await admin.rpc("gb_ai_scheduler_complete", {
-              p_run: task.run_id,
-              p_status: "done",
-              p_result: result as never,
-              p_next_run: next,
-            });
-            results.push({ runId: task.run_id, action: task.action, ok: true, result });
+            ctx.signal.throwIfAborted();
+            const { data: taskRecord, error: taskError } = await admin
+              .from("ai_scheduled_tasks")
+              .select("schedule, timezone, status")
+              .eq("id", task.task_id)
+              .maybeSingle();
+            if (taskError || !taskRecord) throw new Error("Scheduled task settings could not be loaded.");
+            if (taskRecord.status !== "active") throw new Error("Scheduled task is no longer active.");
+            next = nextRunAt(taskRecord.schedule, new Date(), taskRecord.timezone);
+            result = await executeTask(ctx, task.action, task.payload ?? {});
           } catch (error) {
             const message = error instanceof Error ? error.message : "Scheduled task failed.";
-            await admin.rpc("gb_ai_scheduler_complete", {
+            const completion = await admin.rpc("gb_ai_scheduler_complete", {
               p_run: task.run_id,
               p_status: "failed",
               p_error: message,
               p_next_run: next,
             });
+            if (completion.error) throw new Error("Scheduled task failed and its terminal status could not be saved.");
             results.push({ runId: task.run_id, action: task.action, ok: false, error: message });
+            continue;
           }
+          const completion = await admin.rpc("gb_ai_scheduler_complete", {
+            p_run: task.run_id, p_status: "done", p_result: result, p_next_run: next,
+          });
+          if (completion.error) throw new Error("Scheduled task ran, but completion was rejected or could not be saved.");
+          results.push({ runId: task.run_id, action: task.action, ok: true, result });
         }
         return { claimed: results.length, results };
       },

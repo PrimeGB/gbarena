@@ -89,6 +89,7 @@ const routeCode = ts.transpileModule(readFileSync("app/api/discord/route.ts", "u
 function sharedAiModules(name, inference) {
   if (name === "@supabase/supabase-js") return { createClient: () => { throw new Error("No database configured in this fixture"); } };
   if (name === "@/lib/aiMemory") return {};
+  if (name === "@/lib/ai/workspace") return {};
   if (name === "@/lib/aiPrompt") return {
     buildAiSystemPrompt: () => "Shared system prompt", formatAiReference: () => "",
     formatToolCatalog: () => "", AI_AGENT_TOOL_INSTRUCTIONS: "",

@@ -175,7 +175,57 @@ under the Worker’s Variables & Secrets: those same public values, plus
 and `EMAIL_WEBHOOK_SECRET`. Keep secret values in Cloudflare, never in source
 control.
 
-### GB-AI Discord connection
+### Shared GB-AI workspace and cloud references
+
+Apply `20261202010000_shared_ai_workspace.sql` and
+`20261202020000_cloud_reference_worker.sql` before publishing the shared workspace.
+Run `supabase/migrations-test/shared_ai_workspace_test.sql` for rollback-only
+authorization, history, scheduler claiming, terminal-state, expiry and recovery
+acceptance checks. Do not replay unrelated historical migrations.
+
+Founder chat now saves complete turns atomically in the existing conversation
+tables, restores owned unexpired history, recalls shared knowledge and streams
+OpenAI Responses text incrementally alongside actual tool progress. Concurrent
+history updates fail explicitly rather than overwrite another session.
+The existing command panel shows real development/schedule state, cloud heartbeat
+and revision-checked model controls. The browser-local Schedule planner remains
+separate from executable scheduled tasks.
+
+`ai_runtime_config` selects the shared provider/model without rebuilding.
+Website endpoints and configured Discord storage use those settings. New
+provider selections require verified zero-charge access indicated by the
+server-only `GB_AI_FREE_<PROVIDER>_VERIFIED=1` setting. Do not set that flag without
+verifying account billing restrictions; no credits or free access are implied.
+Existing deployment settings remain the default. Vercel Gateway credentials
+are rejected if paired with a non-Gateway endpoint.
+
+The Supabase `gb-ai-cloud-references` job checks every five minutes and starts
+at most one daily retrieval for each of three fixed public documentation sources
+(MDN HTTP status, PostgreSQL locking and row security), staggered eight hours
+apart. It starts disabled. Enable `ai_runtime_config.cloud_enabled` only after
+the acceptance tests pass. The worker uses the existing scheduler/run tables,
+persists heartbeat and sourced reference excerpts in shared knowledge, versions
+older content, refuses duplicate active runs and expires interrupted requests.
+Three failed attempts suspend further automatic attempts. Pause/cancel individual
+tasks or disable `cloud_enabled` to stop it. It does not invoke models, send
+private code, execute shell commands, modify application files or deploy.
+This is bounded reference retrieval, not autonomous cloud development.
+
+Discord tools can read guild metadata, members, channels and roles. Sending
+messages or creating text channels requires a linked authorized Founder and
+the central single-use confirmation gate. Message channels are checked against
+the configured guild and mention parsing is disabled. Bans, kicks, deletion and
+role/permission elevation are not implemented. Bot permissions alone do not
+prove that linked identity, persistence, inference or management tools work live.
+The Worker needs its own authorized Supabase configuration for shared persistence;
+a successful private `/gb ping` proves only signed interaction connectivity.
+
+The existing isolated Windows agent remains separate from the cloud reference
+worker. Cloud coding, a dedicated VS Code agent and free hosted inference/search
+must not be described as active until their independent prerequisites and real
+acceptance tests are verified.
+
+### GB-AI Discord connection (initial rollout background)
 
 GB-AI uses the existing `gbarena` Worker, not the separate `gamebattles-ai`
 Worker. Add `DISCORD_BOT_TOKEN` as an encrypted Worker secret, then set the
@@ -190,24 +240,22 @@ in Worker logs; endpoint verification alone does not prove registration succeede
 opens the existing profile-security page. The latter does not configure or
 prove Supabase Discord OAuth linking. `/gb-ai question` provides private AI
 answers to members with Manage Server or Administrator permission during the
-initial rollout. The model receives only the submitted question, not site
-data, Discord history, identities, or credentials. Do not submit private
-information. The AI binding and per-user rate limiter are defined in Wrangler.
+initial rollout. The shared registry applies linked-account permissions;
+configured storage supplies conversation history and sourced knowledge.
+Credentials never enter model messages. Do not submit private source code.
+The AI binding and per-user rate limiter are defined in Wrangler.
 Limits are approximately five questions per minute per Cloudflare location,
 not a strict account-wide spending cap. Workers AI billing/free quotas apply.
 
-No moderation, role changes, match/reward changes, deployments, spending,
-deletion, announcements or match-notification automation is implemented by
-this initial connection. Major actions have no execution path; a durable,
-authenticated approval workflow must be implemented and tested before enabling
-them. HTTP interactions do not maintain a Gateway presence, so the bot may
+See the shared-workspace section above for the current tool/approval boundary.
+HTTP interactions do not maintain a Gateway presence, so the bot may
 appear offline even while slash commands work.
 
 ### Founder GB-AI workspace
 
 Founders with staff-portal access can open `/staff/gb-ai` from their staff
-dashboard. The original core-centered workspace connects to the existing
-Cloudflare Workers AI model. It fits directly below the red navigation bar:
+dashboard. The original core-centered workspace uses the shared configured
+model. It fits directly below the red navigation bar:
 the page does not scroll, while chat history scrolls inside its own column.
 On mobile, AI Core and Chat tabs switch between the two views above the existing
 mobile navigation. The desktop chat occupies about 22% of the workspace,
@@ -225,24 +273,23 @@ notifications or execution. Clearing browser storage removes this planner;
 it does not synchronize between devices. Storage failures are shown explicitly
 and unreadable saved data is never silently overwritten.
 `/api/staff/gb-ai` validates the Supabase bearer
-session, current Founder role and portal access on every request. On Vercel,
-this route forwards only the bearer header and bounded request body to the
-fixed `gbarena` Worker endpoint; deploy the Worker route before the main site.
-Neither a Discord token nor a service-role key is needed for this chat.
+session, current Founder role and portal access on every request. It runs
+natively on Vercel unless `GB_AI_USE_WORKER=1` enables the fixed Worker relay.
+Neither a Discord token nor a service-role key is needed to persist Founder
+chat; privileged tools independently require their authorized server configuration.
 
 GB-AI receives the current conversation (up to six turns) and a whitelist of
 aggregate counts from `owner_dashboard_overview`, not account identities,
-private reports or site code. Conversation history remains only in page
-memory and is cleared when leaving/reloading or switching accounts. The
+private reports or site code. Complete conversation turns are now saved in
+owned shared storage and restored after reloading. The
 existing rate limiter allows approximately five questions per minute per
 user/location; normal Workers AI quotas and billing still apply. The status
 indicator verifies binding availability; an actual reply verifies inference.
 
-The assistant can discuss operations, summarize the snapshot and draft
-content. It cannot execute site changes, moderation, rewards, deployments,
-spending or deletion. No action/approval automation or voice integration is
-implied by the command-center design. Existing AI-memory development files
-are not required or deployed by this workspace.
+The assistant can discuss operations, recall shared knowledge, draft content and
+invoke configured tools through the central permission/confirmation registry.
+Capabilities still depend on actual configured integrations; no voice or
+unrestricted cloud development is implied by the command-center design.
 
 ### Friendly tournament requests
 Signed-in players can request a friendly event at `/tournaments/request`.

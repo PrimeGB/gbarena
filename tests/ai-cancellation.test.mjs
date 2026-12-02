@@ -39,6 +39,7 @@ test("run cancellation requires authenticated staff and cannot target another us
     }) } }) },
     "@opennextjs/cloudflare": {},
     "@/lib/aiMemory": {}, "@/lib/aiPrompt": {}, "@/lib/ai/model": {},
+    "@/lib/ai/workspace": {},
     "@/lib/ai/projectContext": {}, "@/lib/aiTools/security": {}, "@/lib/ai/ai-tools": {},
     "@/lib/aiTools": { ...cancellation, resolveIdentity: async () => ({ isStaff: staff }) },
   });

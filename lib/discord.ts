@@ -63,7 +63,8 @@ export function parseDiscordInteraction(value: unknown): DiscordInteraction | nu
   for (const option of options) {
     if (!record(option) || typeof option.name !== "string" || typeof option.type !== "number" ||
         (option.value !== undefined && typeof option.value !== "string")) return null;
-    parsed.push({ name: option.name, type: option.type, value: option.value });
+    parsed.push({ name: option.name, type: option.type,
+      ...(typeof option.value === "string" ? { value: option.value } : {}) });
   }
   return {
     type: 2,

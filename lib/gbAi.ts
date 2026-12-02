@@ -2,6 +2,7 @@ export type GbAiMessage = { role: "user" | "assistant"; content: string };
 export type GbAiContext = Record<string, number>;
 export type GbAiProgress =
   | { type: "started" }
+  | { type: "text_delta"; text: string }
   | { type: "tool_started"; name: string }
   | { type: "tool_finished"; name: string; ok: boolean; needsApproval: boolean };
 
@@ -77,6 +78,8 @@ export async function readGbAiStream(response: Response, onProgress: (progress: 
       result = event;
     } else if (event.type === "started") {
       onProgress({ type: "started" });
+    } else if (event.type === "text_delta" && typeof event.text === "string" && event.text.length > 0 && event.text.length <= 16000) {
+      onProgress({ type: "text_delta", text: event.text });
     } else if (event.type === "tool_started" && typeof event.name === "string" && /^[a-z0-9_]{1,80}$/i.test(event.name)) {
       onProgress({ type: "tool_started", name: event.name });
     } else if (event.type === "tool_finished" && typeof event.name === "string" && /^[a-z0-9_]{1,80}$/i.test(event.name) && typeof event.ok === "boolean" && typeof event.needsApproval === "boolean") {

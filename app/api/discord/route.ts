@@ -18,6 +18,7 @@ import { createModelClient } from "@/lib/ai/model";
 import { getProjectContext } from "@/lib/ai/projectContext";
 import { runAgentLoop, buildContext, resolveIdentity, createRunController, releaseRun } from "@/lib/aiTools";
 import { redactSecrets } from "@/lib/aiTools/security";
+import { runtimeModel } from "@/lib/ai/workspace";
 
 declare global {
   interface CloudflareEnv {
@@ -42,20 +43,21 @@ export const dynamic = "force-dynamic";
   back to active knowledge only. Identity is resolved from the linked GameBattles
   account; the same central registry, permissions and approvals as web are used.
 */
-function getSupabaseAdmin(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
+function getSupabaseAdmin(env: Record<string, unknown>): SupabaseClient | null {
+  const url = env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (typeof url !== "string" || typeof key !== "string" || !url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
 async function resolveDiscordUserId(admin: SupabaseClient, discordUserId: string): Promise<string | null> {
-  const { data } = await admin
+  const { data, error } = await admin
     .from("profile_linked_ids")
     .select("user_id")
     .eq("service", "discord")
     .eq("account_id", discordUserId)
     .maybeSingle();
+  if (error) throw new Error("Discord account linking could not be checked.");
   return data?.user_id ?? null;
 }
 
@@ -69,12 +71,13 @@ async function recallForDiscord(admin: SupabaseClient, query: string): Promise<A
   } catch {
     const term = sanitizeForLike(query);
     if (!term) return [];
-    const { data } = await admin
+    const { data, error } = await admin
       .from("ai_knowledge")
       .select("id, category, title, content")
       .eq("is_active", true)
       .or(`title.ilike.%${term}%,content.ilike.%${term}%`)
       .limit(6);
+    if (error) throw new Error("Shared knowledge could not be recalled.");
     return (data ?? []).map((r) => ({
       id: String(r.id),
       category: String(r.category),
@@ -91,15 +94,17 @@ async function findOrCreateDiscordConversation(
   channelId: string | null,
 ): Promise<string> {
   if (channelId) {
-    const { data } = await admin
+    const { data, error } = await admin
       .from("ai_conversations")
       .select("id")
       .eq("source", "discord")
       .eq("channel_id", channelId)
       .eq("user_id", userId)
+      .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
+    if (error) throw new Error("Discord conversation history could not be loaded.");
     if (data?.id) return String(data.id);
   }
   return createConversation({ userId, source: "discord", channelId }, admin);
@@ -155,7 +160,12 @@ export async function POST(request: Request) {
       if (!success) {
         content = "Please wait a minute before asking another question.";
       } else {
-        const admin = getSupabaseAdmin();
+        const mergedEnv = { ...process.env, ...(env as unknown as Record<string, unknown>) };
+        const admin = getSupabaseAdmin(mergedEnv);
+        const runtime = admin ? await runtimeModel(admin, mergedEnv) : null;
+        if (runtime?.blocked) throw new Error(runtime.blocked);
+        const envRecord = runtime?.env ?? mergedEnv;
+        if (!admin) console.warn("GB-AI Discord: shared storage is not configured; conversation persistence is unavailable.");
         let referenceText = "";
         let history: AiContextMessage[] = [];
         let conversationId: string | null = null;
@@ -188,13 +198,12 @@ export async function POST(request: Request) {
         const { registry, ctx: toolCtx } = buildContext({
           identity,
           admin,
-          env: env as unknown as Record<string, unknown>,
+          env: envRecord,
           runId,
           confirmedRequestId,
           audit,
         });
 
-        const envRecord = { ...process.env, ...(env as unknown as Record<string, unknown>) };
         const model = createModelClient(envRecord);
         if (!model.config.configured) {
           throw new Error(`AI model is not configured. ${model.config.missing.join(" ")}`);

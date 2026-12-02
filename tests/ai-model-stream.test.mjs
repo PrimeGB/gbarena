@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import ts from "typescript";
+
+const exports = {};
+new Function("exports", ts.transpileModule(readFileSync("lib/ai/model.ts", "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText)(exports);
+
+test("Cloudflare preserves system instructions and feeds actual tool results back", async () => {
+  const calls = [];
+  const model = exports.createModelClient({
+    AI_PROVIDER: "cloudflare",
+    AI: { run: async (_model, input) => { calls.push(input); return { response: "Checked." }; } },
+  });
+  await model.chat([
+    { role: "system", content: "Follow approval gates." },
+    { role: "user", content: "Check the task." },
+    { role: "assistant", content: '{"tool":"local_task_status","args":{}}' },
+    { role: "tool", content: '{"status":"failed"}', tool_call_id: "one" },
+  ], []);
+  assert.equal(calls[0].messages[0].role, "system");
+  assert.match(calls[0].messages.at(-1).content, /untrusted data.*\n.*failed/);
+});
+
+test("Responses streaming handles split UTF-8 and retains completed native tool calls", async () => {
+  const previous = globalThis.fetch;
+  const deltas = [];
+  const output = [
+    { type: "message", content: [{ type: "output_text", text: "Caf\u00e9 checked." }] },
+    { type: "function_call", call_id: "one", name: "inspect_team", arguments: '{"id":"team"}' },
+  ];
+  globalThis.fetch = async (_url, init) => {
+    assert.equal(JSON.parse(init.body).stream, true);
+    const bytes = new TextEncoder().encode([
+      `data: ${JSON.stringify({ type: "response.output_text.delta", delta: "Caf\u00e9 " })}\r\n\r\n`,
+      `data: ${JSON.stringify({ type: "response.output_text.delta", delta: "checked." })}\n\n`,
+      `data: ${JSON.stringify({ type: "response.completed", response: { output } })}\n\n`,
+    ].join(""));
+    return new Response(new ReadableStream({
+      start(controller) {
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      },
+    }));
+  };
+  try {
+    const model = exports.createModelClient({ AI_API_KEY: "test-key", AI_MODEL: "test-model" });
+    const reply = await model.chat([], [], { onTextDelta: (text) => deltas.push(text) });
+    assert.deepEqual(deltas, ["Caf\u00e9 ", "checked."]);
+    assert.equal(reply.text, "Caf\u00e9 checked.");
+    assert.deepEqual(reply.toolCalls, [{ id: "one", name: "inspect_team", args: { id: "team" } }]);
+  } finally { globalThis.fetch = previous; }
+});
+
+test("failed, incomplete, truncated and cancelled responses never become completed answers", async () => {
+  const previous = globalThis.fetch;
+  const model = exports.createModelClient({ AI_API_KEY: "test-key" });
+  try {
+    for (const event of ["response.failed", "response.incomplete", "error", "response.output_text.delta"]) {
+      globalThis.fetch = async () => new Response(`data: ${JSON.stringify({ type: event, delta: "Not finished." })}\n\n`);
+      await assert.rejects(model.chat([], [], { onTextDelta: () => {} }), /complete|completion/);
+    }
+    const controller = new AbortController();
+    controller.abort();
+    await assert.rejects(model.chat([], [], { signal: controller.signal }), /abort/i);
+  } finally { globalThis.fetch = previous; }
+});

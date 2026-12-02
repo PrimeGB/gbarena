@@ -13,6 +13,7 @@ import { getProjectContext } from "@/lib/ai/projectContext";
 import { runAgentLoop, buildContext, resolveIdentity, createRunController, cancelRun, releaseRun } from "@/lib/aiTools";
 import { redactSecrets } from "@/lib/aiTools/security";
 import { buildToolSpecs } from "@/lib/ai/ai-tools";
+import { runtimeModel } from "@/lib/ai/workspace";
 
 /*
   GameBattles AI Agent — web endpoint.
@@ -140,7 +141,15 @@ export async function POST(request: Request) {
     }
   }
 
-  const envRecord = { ...process.env, ...(env as unknown as Record<string, unknown>) };
+  let envRecord: Record<string, unknown>;
+  try {
+    const runtime = await runtimeModel(client, env);
+    if (runtime.blocked) return Response.json({ error: runtime.blocked }, { status: 503 });
+    envRecord = runtime.env;
+  } catch {
+    console.error("GB-AI web: shared model settings could not be loaded.");
+    return Response.json({ error: "Shared AI settings are unavailable." }, { status: 503 });
+  }
   if (!envRecord.AI_MODEL) {
     const { discoverStrongestModel } = await import("@/lib/ai/model");
     envRecord.AI_MODEL = await discoverStrongestModel(envRecord);
@@ -159,7 +168,9 @@ export async function POST(request: Request) {
   try {
     let conversationId = requestedConversation;
     if (conversationId) {
-      const { data: owned } = await client.from("ai_conversations").select("id").eq("id", conversationId).maybeSingle();
+      const { data: owned, error: ownershipError } = await client.from("ai_conversations").select("id")
+        .eq("id", conversationId).eq("user_id", user.id).gt("expires_at", new Date().toISOString()).maybeSingle();
+      if (ownershipError) throw new Error("Conversation ownership could not be checked.");
       if (!owned) return Response.json({ error: "Conversation not found." }, { status: 404 });
     } else {
       conversationId = await createConversation({ userId: user.id, source: "web", title: message.slice(0, 80) }, client);
@@ -178,7 +189,7 @@ export async function POST(request: Request) {
     const { registry, ctx: toolCtx } = buildContext({
       identity,
       admin,
-      env: env as unknown as Record<string, unknown>,
+      env: envRecord,
       runId,
       confirmedRequestId: confirmRequestId,
       audit,

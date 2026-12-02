@@ -1,5 +1,13 @@
-import type { ToolDefinition } from "../types";
+import type { ToolContext, ToolDefinition } from "../types";
 import { envStr, fetchJson } from "./http";
+import { DISCORD_GUILD_ID } from "../../discord";
+
+function discordConnection(ctx: ToolContext) {
+  const token = envStr(ctx.env, "DISCORD_BOT_TOKEN");
+  const guild = envStr(ctx.env, "DISCORD_GUILD_ID") ?? DISCORD_GUILD_ID;
+  if (!token || !/^\d{17,20}$/.test(guild)) throw new Error("Discord integration not configured.");
+  return { guild, headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" } };
+}
 
 /*
   External-system adapters (Discord, Vercel, Cloudflare). Tokens are read from the
@@ -17,11 +25,9 @@ export function integrationTools(): ToolDefinition[] {
       permission: "staff_access",
       args: {},
       handler: async (ctx) => {
-        const token = envStr(ctx.env, "DISCORD_BOT_TOKEN");
-        const guild = envStr(ctx.env, "DISCORD_GUILD_ID");
-        if (!token || !guild) throw new Error("Discord integration not configured.");
+        const { guild, headers } = discordConnection(ctx);
         return fetchJson(ctx, `https://discord.com/api/v10/guilds/${guild}`, {
-          headers: { Authorization: `Bot ${token}` },
+          headers,
         }, { allowHosts: ["discord.com"] });
       },
     },
@@ -33,12 +39,57 @@ export function integrationTools(): ToolDefinition[] {
       permission: "staff_access",
       args: { optional: ["limit"], types: { limit: "number" } },
       handler: async (ctx, args) => {
-        const token = envStr(ctx.env, "DISCORD_BOT_TOKEN");
-        const guild = envStr(ctx.env, "DISCORD_GUILD_ID");
-        if (!token || !guild) throw new Error("Discord integration not configured.");
+        const { guild, headers } = discordConnection(ctx);
         const limit = Math.min(100, Math.max(1, Number(args.limit) || 25));
         return fetchJson(ctx, `https://discord.com/api/v10/guilds/${guild}/members?limit=${limit}`, {
-          headers: { Authorization: `Bot ${token}` },
+          headers,
+        }, { allowHosts: ["discord.com"] });
+      },
+    },
+    ...(["channels", "roles"] as const).map((resource): ToolDefinition => ({
+      name: `discord_list_${resource}`,
+      description: `Read the configured GameBattles Discord server's ${resource}.`,
+      risk: "read", approval: "none", permission: "staff_access", args: {},
+      handler: async (ctx) => {
+        const { guild, headers } = discordConnection(ctx);
+        return fetchJson(ctx, `https://discord.com/api/v10/guilds/${guild}/${resource}`, { headers }, { allowHosts: ["discord.com"] });
+      },
+    })),
+    {
+      name: "discord_send_message",
+      description: "Send a message in an existing GameBattles text channel after Founder confirmation. Never sends mentions.",
+      risk: "write", approval: "founder_confirm", permission: "founder",
+      args: { required: ["channel_id", "content"], types: { channel_id: "string", content: "string" } },
+      handler: async (ctx, args) => {
+        const { guild, headers } = discordConnection(ctx);
+        if (typeof args.channel_id !== "string" || !/^\d{17,20}$/.test(args.channel_id) ||
+            typeof args.content !== "string" || !args.content.trim() || args.content.length > 2000) {
+          throw new Error("A valid channel and a message of 1 to 2,000 characters are required.");
+        }
+        const url = `https://discord.com/api/v10/channels/${args.channel_id}`;
+        const channel = await fetchJson(ctx, url, { headers }, { allowHosts: ["discord.com"] });
+        if (!channel || typeof channel !== "object" || !("guild_id" in channel) || channel.guild_id !== guild ||
+            !("type" in channel) || ![0, 5].includes(Number(channel.type))) {
+          throw new Error("Messages are restricted to text channels in the configured GameBattles server.");
+        }
+        return fetchJson(ctx, `${url}/messages`, {
+          method: "POST", headers,
+          body: JSON.stringify({ content: args.content, allowed_mentions: { parse: [] } }),
+        }, { allowHosts: ["discord.com"] });
+      },
+    },
+    {
+      name: "discord_create_channel",
+      description: "Create a text channel in the GameBattles server with inherited server permissions after Founder confirmation.",
+      risk: "write", approval: "founder_confirm", permission: "founder",
+      args: { required: ["name"], types: { name: "string" } },
+      handler: async (ctx, args) => {
+        const { guild, headers } = discordConnection(ctx);
+        if (typeof args.name !== "string" || !/^[a-z0-9][a-z0-9_-]{0,99}$/.test(args.name)) {
+          throw new Error("Use a channel name of 1 to 100 lowercase letters, numbers, underscores or hyphens.");
+        }
+        return fetchJson(ctx, `https://discord.com/api/v10/guilds/${guild}/channels`, {
+          method: "POST", headers, body: JSON.stringify({ name: args.name, type: 0 }),
         }, { allowHosts: ["discord.com"] });
       },
     },

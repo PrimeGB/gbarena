@@ -1,12 +1,13 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { isRecord, parseGbAiContext, parseGbAiMessages } from "@/lib/gbAi";
+import { buildGbAiConversation, isRecord, parseGbAiContext, parseGbAiMessages } from "@/lib/gbAi";
 import { createModelClient } from "@/lib/ai/model";
 import { getProjectContext } from "@/lib/ai/projectContext";
-import { buildAiSystemPrompt, formatToolCatalog, AI_AGENT_TOOL_INSTRUCTIONS } from "@/lib/aiPrompt";
+import { buildAiSystemPrompt, formatAiReference, formatToolCatalog, AI_AGENT_TOOL_INSTRUCTIONS } from "@/lib/aiPrompt";
 import { runAgentLoop, buildContext, resolveIdentity } from "@/lib/aiTools";
 import type { AgentProgress } from "@/lib/aiTools/agentLoop";
-import { logAiActivity } from "@/lib/aiMemory";
+import { logAiActivity, recallKnowledge } from "@/lib/aiMemory";
+import { runtimeModel, workspaceHistory, workspaceStatus, WorkspaceError } from "@/lib/ai/workspace";
 
 export const dynamic = "force-dynamic";
 const WORKER_ENDPOINT = "https://gbarena.kyle-mccutcheon58.workers.dev/api/staff/gb-ai";
@@ -32,10 +33,10 @@ async function handle(request: Request) {
     // The main site can run the Brain directly on Vercel. Set GB_AI_USE_WORKER=1
     // only when the Cloudflare Worker should handle inference instead.
     if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1") {
-      const response = await fetch(WORKER_ENDPOINT, {
+      const response = await fetch(WORKER_ENDPOINT + new URL(request.url).search, {
         method: request.method,
         headers: { Authorization: authorization, "Content-Type": "application/json", ...(wantsStream ? { Accept: "application/x-ndjson" } : {}) },
-        body: request.method === "POST" ? await readBody(request) : undefined,
+        body: request.method !== "GET" ? await readBody(request) : undefined,
         redirect: "error",
         signal: AbortSignal.timeout(55000),
         cache: "no-store",
@@ -79,7 +80,8 @@ async function handle(request: Request) {
     } catch {
       /* not on Cloudflare (Vercel-native): process.env is the runtime env */
     }
-    const envRecord = env;
+    const runtime = await runtimeModel(client, env);
+    const envRecord = runtime.env;
     if (!envRecord.AI_MODEL) {
       const { discoverStrongestModel } = await import("@/lib/ai/model");
       envRecord.AI_MODEL = await discoverStrongestModel(envRecord);
@@ -94,10 +96,38 @@ async function handle(request: Request) {
       return failure("Live site context could not be loaded. Please retry.", 503);
     }
     if (request.method === "GET") {
-      return Response.json({ connected: model.config.configured, context, model: model.config.provider }, {
+      const history = await workspaceHistory(client, user.id, new URL(request.url).searchParams.get("conversationId"));
+      return Response.json({
+        connected: runtime.active.configured, context, model: model.config.provider,
+        ...history, runtime: { ...runtime, env: undefined }, status: await workspaceStatus(client),
+      }, {
         headers: { "Cache-Control": "no-store" },
       });
     }
+    if (request.method === "PATCH") {
+      let payload: unknown;
+      try { payload = JSON.parse(await readBody(request)); }
+      catch (error) {
+        if (error instanceof RangeError) throw error;
+        return failure("Model settings must be valid JSON.", 400);
+      }
+      if (!isRecord(payload) || !Number.isSafeInteger(payload.revision) ||
+          Number(payload.revision) < 1 || Number(payload.revision) >= 2147483647 ||
+          !((payload.provider === null && payload.model === null) ||
+            (typeof payload.provider === "string" && typeof payload.model === "string" &&
+             /^[A-Za-z0-9_@./:-]{1,160}$/.test(payload.model) &&
+             runtime.providers.some((p) => p.provider === payload.provider && p.configured && p.freeVerified)))) {
+        return failure("Choose a configured, verified zero-charge provider and model, or restore the existing configuration.", 400);
+      }
+      const { data, error } = await client.from("ai_runtime_config").update({
+        provider: payload.provider, model: payload.model, revision: Number(payload.revision) + 1,
+        updated_at: new Date().toISOString(),
+      }).eq("singleton", true).eq("revision", payload.revision).select("revision").maybeSingle();
+      if (error) return failure("Model settings could not be saved.", 503);
+      if (!data) return failure("Model settings changed. Refresh and retry.", 409);
+      return Response.json({ saved: true, revision: data.revision }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (runtime.blocked) return failure(runtime.blocked, 503);
     if (!model.config.configured) {
       return failure(`GB-AI model is not configured. ${model.config.missing.join(" ")}`, 503);
     }
@@ -118,23 +148,33 @@ async function handle(request: Request) {
     }
     const messages = isRecord(payload) ? parseGbAiMessages(payload.messages) : null;
     if (!messages) return failure("Enter a question of up to 2,000 characters with valid conversation history.", 400);
+    const requestedConversation = isRecord(payload) ? payload.conversationId : undefined;
+    if (requestedConversation != null && typeof requestedConversation !== "string") return failure("Invalid conversation id.", 400);
+    const history = requestedConversation
+      ? await workspaceHistory(client, user.id, requestedConversation)
+      : { conversationId: null, lastMessageId: 0, messages: [] };
+    const question = messages[messages.length - 1].content;
+    const reference = await recallKnowledge(question, 6, client);
 
     const identity = await resolveIdentity({ admin, userClient: client, userId: user.id, source: "web" });
     const runId = `web-${user.id}`.slice(0, 64);
     const audit = (action: string, detail: Record<string, unknown>) => {
-      if (admin) logAiActivity(admin, { actorId: user.id, source: "web", action, detail }).catch(() => {});
+      if (admin) logAiActivity(admin, { actorId: user.id, source: "web", action, detail }).catch(() => {
+        console.error("GB-AI activity audit could not be saved.");
+      });
     };
     const { registry, ctx: toolCtx } = buildContext({
       identity,
       admin,
       env: envRecord,
       runId,
+      confirmedRequestId: /^confirm\s+([A-Za-z0-9_-]{1,64})$/i.exec(question.trim())?.[1] ?? null,
       audit,
     });
 
     const projectContext = await getProjectContext(envRecord, admin);
-    const system = `${buildAiSystemPrompt("", projectContext)}\n\n${AI_AGENT_TOOL_INSTRUCTIONS}\n\n${formatToolCatalog(registry.list())}`;
-    const turns = messages.map((m) => ({ role: m.role, content: m.content }));
+    const system = `${buildAiSystemPrompt(formatAiReference(reference), projectContext)}\n\n${AI_AGENT_TOOL_INSTRUCTIONS}\n\n${formatToolCatalog(registry.list())}`;
+    const turns = history.conversationId ? buildGbAiConversation(history.messages, question) : messages;
 
     const run = async (onProgress?: (progress: AgentProgress) => void) => {
       const { reply, trace } = await runAgentLoop({
@@ -146,8 +186,20 @@ async function handle(request: Request) {
       });
       const answer = reply.trim();
       if (!answer) throw new Error("The model returned no answer.");
+      toolCtx.signal.throwIfAborted();
+      const saved = await client.rpc("gb_ai_workspace_append", {
+        p_conversation: history.conversationId, p_expected: history.lastMessageId,
+        p_question: question, p_answer: answer.slice(0, 8000),
+      });
+      if (saved.error || !isRecord(saved.data) || typeof saved.data.conversationId !== "string") {
+        if (saved.error?.message?.includes("Conversation changed")) {
+          throw new WorkspaceError("Conversation changed in another session. Reload before sending again.", 409);
+        }
+        throw new Error("The reply could not be saved. Conversation storage may have changed.");
+      }
       return {
         answer: answer.slice(0, 8000),
+        conversationId: saved.data.conversationId,
         context,
         trace: trace.map((t) => ({ name: t.name, ok: t.ok, risk: t.risk, error: t.error })),
       };
@@ -174,7 +226,7 @@ async function handle(request: Request) {
           } catch (error: unknown) {
             if (!controller.signal.aborted) {
               console.error("GB-AI streaming request failed.", error instanceof Error ? error.name : "UnknownError");
-              emit({ type: "error", error: "GB-AI could not respond. Please retry or check the model configuration." });
+              emit({ type: "error", error: error instanceof WorkspaceError ? error.message : "GB-AI could not respond. Please retry or check the model configuration." });
             }
           } finally {
             request.signal.removeEventListener("abort", abort);
@@ -189,6 +241,7 @@ async function handle(request: Request) {
     });
     return new Response(stream, { headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" } });
   } catch (error: unknown) {
+    if (error instanceof WorkspaceError) return failure(error.message, error.status);
     if (error instanceof RangeError) return failure("The conversation request is too large.", 413);
     console.error("GB-AI request failed.", error instanceof Error ? error.name : "UnknownError");
     return failure("GB-AI could not respond. Please retry or check the model configuration.", 502);
@@ -220,3 +273,4 @@ async function readBody(request: Request) {
 
 export const GET = handle;
 export const POST = handle;
+export const PATCH = handle;

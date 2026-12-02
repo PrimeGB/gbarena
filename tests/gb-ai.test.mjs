@@ -102,7 +102,7 @@ test("planner rejects corrupt saved items, duplicate identities and excessive st
   ]) assert.throws(() => parseGbAiSchedule(value), /saved schedule is invalid/);
 });
 
-function harness({ role = "owner", portal = true, limited = false, aiError = false, progress = [] } = {}) {
+function harness({ role = "owner", portal = true, limited = false, aiError = false, progress = [], history = null, saveError = null } = {}) {
   const calls = [];
   const modelCalls = [];
   const route = load("app/api/staff/gb-ai/route.ts", {
@@ -121,6 +121,7 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
     "@/lib/ai/projectContext": { getProjectContext: async () => null },
     "@/lib/aiPrompt": {
       buildAiSystemPrompt: () => "GB-AI system prompt",
+      formatAiReference: () => "",
       formatToolCatalog: () => "tools: none",
       AI_AGENT_TOOL_INSTRUCTIONS: "",
     },
@@ -130,16 +131,26 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
         const reply = await model.chat(messages);
         return { reply: reply.text, trace: [] };
       },
-      buildContext: () => ({ registry: { list: () => [], specs: () => [] }, ctx: {} }),
+      buildContext: () => ({ registry: { list: () => [], specs: () => [] }, ctx: { signal: new AbortController().signal } }),
       resolveIdentity: async () => ({ isStaff: true, isFounder: true }),
     },
-    "@/lib/aiMemory": { logAiActivity: async () => {} },
+    "@/lib/aiMemory": { logAiActivity: async () => {}, recallKnowledge: async () => [] },
+    "@/lib/ai/workspace": {
+      WorkspaceError: class extends Error { constructor(message, status) { super(message); this.status = status; } },
+      runtimeModel: async (_client, env) => ({
+        env: { ...env, PRIVATE_TEST_KEY: "never-return-this-key" }, blocked: null, active: { configured: true }, settings: {}, providers: [],
+      }),
+      workspaceHistory: async () => history ?? ({ conversationId: null, lastMessageId: 0, messages: [] }),
+      workspaceStatus: async () => ({ tasks: [], scheduled: [] }),
+    },
     "@supabase/supabase-js": { createClient: () => ({
       auth: { getUser: async () => ({ data: { user: { id: "founder" } }, error: null }) },
       from: () => ({ select: () => ({ eq: () => ({
         maybeSingle: async () => ({ data: { role }, error: null }),
       }) }) }),
-      rpc: async (name) => ({ data: name === "staff_has_portal_access" ? portal : { ...snapshot, username: "never-send", private_data: "never-send" }, error: null }),
+      rpc: async (name) => ({ data: name === "staff_has_portal_access" ? portal
+        : name === "gb_ai_workspace_append" ? { conversationId: "saved-conversation" }
+          : { ...snapshot, username: "never-send", private_data: "never-send" }, error: name === "gb_ai_workspace_append" ? saveError : null }),
     }) },
     "@opennextjs/cloudflare": { getCloudflareContext: () => ({ env: {
       DISCORD_AI_LIMIT: { limit: async () => ({ success: !limited }) },
@@ -183,11 +194,40 @@ test("AI receives only whitelisted live counts and bounded conversation; returns
   const result = await h.route.POST(request());
   assert.equal(result.status, 200);
   assert.equal(result.headers.get("cache-control"), "no-store");
-  assert.deepEqual(await result.json(), { answer: "Here is your site briefing.", context: snapshot, trace: [] });
+  assert.deepEqual(await result.json(), { answer: "Here is your site briefing.", conversationId: "saved-conversation", context: snapshot, trace: [] });
   const inputs = h.modelCalls[0];
   assert.equal(inputs[1].content, "Brief me");
   assert.ok(!JSON.stringify(inputs).includes("never-send"));
   assert.match(inputs[0].content, /GB-AI system prompt/);
+});
+
+test("shared history restores without secrets and authoritative turns replace submitted history", async () => {
+  const history = { conversationId: "11b9b584-2938-4b76-b50b-955bcb6311c2", lastMessageId: 2,
+    messages: [{ role: "user", content: "Stored question" }, { role: "assistant", content: "Stored answer" }] };
+  const h = harness({ history });
+  const metadata = await h.route.GET(new Request("https://example.test/api/staff/gb-ai", { headers: { Authorization: "Bearer test-token" } }));
+  const restored = await metadata.json();
+  assert.deepEqual(restored.messages, history.messages);
+  assert.equal(restored.conversationId, history.conversationId);
+  assert.ok(!JSON.stringify(restored).includes("never-return-this-key"));
+  const response = await h.route.POST(new Request("https://example.test/api/staff/gb-ai", {
+    method: "POST", headers: { Authorization: "Bearer test-token" },
+    body: JSON.stringify({ conversationId: history.conversationId, messages: [
+      { role: "user", content: "Submitted old question" }, { role: "assistant", content: "Submitted fake answer" }, { role: "user", content: "Follow-up" },
+    ] }),
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(h.modelCalls[0].slice(1), [...history.messages, { role: "user", content: "Follow-up" }]);
+});
+
+test("storage conflicts and malformed settings never return success", async () => {
+  const conflict = await harness({ saveError: { message: "Conversation changed; retry with current history" } }).route.POST(request());
+  assert.equal(conflict.status, 409);
+  assert.match((await conflict.json()).error, /Reload/);
+  const malformed = await harness().route.PATCH(new Request("https://example.test/api/staff/gb-ai", {
+    method: "PATCH", headers: { Authorization: "Bearer test-token" }, body: "{invalid",
+  }));
+  assert.equal(malformed.status, 400);
 });
 
 test("streamed chat reports real tool progress and a validated final answer", async () => {

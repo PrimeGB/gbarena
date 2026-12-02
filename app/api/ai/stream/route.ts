@@ -4,6 +4,8 @@ import { streamText } from "ai";
 import { buildAiSystemPrompt } from "@/lib/aiPrompt";
 import { buildContext, resolveIdentity } from "@/lib/aiTools";
 import { buildAiSdkTools } from "@/lib/ai/ai-tools";
+import { runtimeModel } from "@/lib/ai/workspace";
+import { getModelConfig } from "@/lib/ai/model";
 
 /*
   Optional AI SDK streaming endpoint.
@@ -61,22 +63,30 @@ export async function POST(request: Request) {
   const identity = await resolveIdentity({ admin, userClient: client, userId: user.id, source: "web" });
   if (!identity.isStaff) return Response.json({ error: "GB-AI is limited to staff." }, { status: 403 });
 
-  const apiKey = process.env.OPENAI_API_KEY || process.env.AI_API_KEY;
-  const modelName = process.env.AI_MODEL || "gpt-4o-mini";
-  if (!apiKey) return Response.json({ error: "GB-AI is not configured. Set OPENAI_API_KEY or AI_API_KEY." }, { status: 503 });
+  let selected: Awaited<ReturnType<typeof runtimeModel>>;
+  try { selected = await runtimeModel(client, process.env); }
+  catch {
+    console.error("GB-AI streaming: shared settings could not be loaded.");
+    return Response.json({ error: "Shared AI settings are unavailable." }, { status: 503 });
+  }
+  if (selected.blocked) return Response.json({ error: selected.blocked }, { status: 503 });
+  const config = getModelConfig(selected.env);
+  if (!config.configured || !config.apiKey || !["openai","openrouter"].includes(config.provider)) {
+    return Response.json({ error: "This optional SDK stream requires an OpenAI-compatible shared provider. Use the main GB-AI chat for other providers." }, { status: 503 });
+  }
 
-  const provider = createOpenAI({ apiKey, baseURL: process.env.AI_BASE_URL });
+  const provider = createOpenAI({ apiKey: config.apiKey, baseURL: config.baseUrl });
   const { registry, ctx } = buildContext({
     identity,
     admin,
-    env: process.env,
+    env: selected.env,
     runId: crypto.randomUUID(),
     audit: () => {},
   });
   ctx.signal = request.signal;
 
   const result = streamText({
-    model: provider(modelName),
+    model: provider(config.model),
     system: buildAiSystemPrompt("", undefined),
     messages: [{ role: "user", content: message }],
     tools: buildAiSdkTools(registry, ctx),
