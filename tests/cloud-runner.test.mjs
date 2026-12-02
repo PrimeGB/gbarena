@@ -1,7 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseGeneratedTest, sandboxArguments } from "../cloud-agent/boundary.mjs";
+import { parseGeneratedTest, readModelStream, sandboxArguments } from "../cloud-agent/boundary.mjs";
 import { resolve } from "node:path";
+
+test("cloud-local inference reads split UTF-8 NDJSON and requires actual completion", async () => {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({ done: false, message: { content: "\u00e9" } }) + "\n" +
+    JSON.stringify({ done: true, done_reason: "stop", message: { content: "!" } }),
+  );
+  const response = new Response(new ReadableStream({ start(controller) {
+    for (let index = 0; index < bytes.length; index += 3) controller.enqueue(bytes.slice(index, index + 3));
+    controller.close();
+  } }));
+  assert.equal((await readModelStream(response)).message.content, "\u00e9!");
+  for (const events of [
+    [{ done: false, message: { content: "unfinished" } }],
+    [{ done: true, done_reason: "length", message: { content: "truncated" } }],
+    [{ error: "model failed" }],
+    [{ done: false, message: { content: "x".repeat(32001) } }],
+    [{ done: true, done_reason: "stop", message: { content: "finished" } },
+      { done: false, message: { content: "late" } }],
+  ]) {
+    await assert.rejects(readModelStream(new Response(events.map(event => JSON.stringify(event)).join("\n"))));
+  }
+});
 
 test("cloud inference must finish and return a bounded real-project test", () => {
   const content = "import { test } from 'node:test'; import { researchProposal } from '../lib/localAgentResearch.mjs'; test('valid proposal', () => {});";

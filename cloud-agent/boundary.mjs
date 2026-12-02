@@ -1,5 +1,51 @@
 import { isAbsolute } from "node:path";
 
+export async function readModelStream(response) {
+  if (!response.body) throw new Error("Cloud-local inference returned no stream.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let content = "";
+  let bytes = 0;
+  let done = false;
+  const consume = line => {
+    if (!line.trim()) return;
+    const frame = JSON.parse(line);
+    if (done || frame.error || typeof frame.done !== "boolean" ||
+        typeof frame.message?.content !== "string") {
+      throw new Error("Cloud-local inference returned an invalid stream event.");
+    }
+    content += frame.message.content;
+    if (content.length > 32000) throw new Error("Cloud-local inference exceeded its output limit.");
+    if (frame.done) {
+      if (frame.done_reason !== "stop") throw new Error("Cloud-local inference output was truncated.");
+      done = true;
+    }
+  };
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      bytes += next.value.byteLength;
+      if (bytes > 4 * 1024 * 1024) throw new Error("Cloud-local inference stream exceeded its size limit.");
+      buffer += decoder.decode(next.value, { stream: true });
+      let newline;
+      while ((newline = buffer.indexOf("\n")) !== -1) {
+        consume(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+      }
+      if (buffer.length > 64000) throw new Error("Cloud-local inference event exceeded its size limit.");
+    }
+    buffer += decoder.decode();
+    consume(buffer);
+    if (!done || !content.trim()) throw new Error("Cloud-local inference stream did not complete.");
+    return { done: true, done_reason: "stop", message: { content } };
+  } finally {
+    try { await reader.cancel(); }
+    finally { reader.releaseLock(); }
+  }
+}
+
 export function parseGeneratedTest(reply) {
   if (reply?.done !== true || typeof reply?.message?.content !== "string") {
     throw new Error("Cloud-local inference did not return a completed response.");

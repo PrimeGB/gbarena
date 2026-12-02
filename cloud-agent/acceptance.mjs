@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { parseGeneratedTest, sandboxArguments } from "./boundary.mjs";
+import { parseGeneratedTest, readModelStream, sandboxArguments } from "./boundary.mjs";
 
 const workspace = resolve(".");
 const path = "tests/cloud-runner-acceptance.test.mjs";
@@ -50,7 +50,7 @@ for (let attempt = 1; attempt <= 3; attempt++) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: "qwen2.5-coder:7b", messages, stream: false,
+      model: "qwen2.5-coder:7b", messages, stream: true,
       format: {
         type: "object", properties: { content: { type: "string" } },
         required: ["content"], additionalProperties: false,
@@ -60,7 +60,7 @@ for (let attempt = 1; attempt <= 3; attempt++) {
     signal: AbortSignal.timeout(480000),
   });
   if (!response.ok) throw new Error(`Cloud-local inference returned HTTP ${response.status}.`);
-  const reply = await response.json();
+  const reply = await readModelStream(response);
   let content;
   try { content = parseGeneratedTest(reply); }
   catch (error) {
