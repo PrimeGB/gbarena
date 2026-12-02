@@ -70,7 +70,7 @@ test("failed, incomplete, truncated and cancelled responses never become complet
 
 test("Cloudflare streams actual deltas across UTF-8 boundaries and rejects incomplete replies", async () => {
   const deltas = [];
-  const events = `data: {"response":"Caf\u00e9 "}\r\n\r\ndata: {"response":"ready."}\n\ndata: [DONE]\n\n`;
+  const events = `data: {"response":""}\n\ndata: {"response":"Caf\u00e9 "}\r\n\r\ndata: {"response":"ready."}\n\ndata: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n`;
   const model = exports.createModelClient({
     AI_PROVIDER: "cloudflare",
     AI: { run: async (_model, input) => {
@@ -81,6 +81,7 @@ test("Cloudflare streams actual deltas across UTF-8 boundaries and rejects incom
           controller.close();
         },
       });
+
     } },
   });
   const reply = await model.chat([], [], { onTextDelta: text => deltas.push(text) });
@@ -109,4 +110,19 @@ test("Cloudflare numeric answers become text and invalid response objects fail e
     const invalid = exports.createModelClient({ AI: { run: async () => ({ response }) } });
     await assert.rejects(invalid.chat([], []), /invalid text response/);
   }
+});
+
+test("Cloudflare receives real tool argument schemas and an executable JSON protocol", async () => {
+  const tools = [{ name: "web_fetch", description: "Read a public page", parameters: {
+    type: "object", properties: { url: { type: "string" } }, required: ["url"],
+  } }];
+  const model = exports.createModelClient({ AI: { run: async (_name, input) => {
+    assert.equal(input.messages[0].role, "system");
+    assert.match(input.messages[0].content, /return ONLY \{"tool"/);
+    assert.ok(input.messages[0].content.includes(JSON.stringify(tools.map(({ name, parameters }) => ({ name, parameters })))));
+    assert.match(input.messages[0].content, /Never simulate a tool result/);
+    return { response: '{"tool":"web_fetch","args":{"url":"https://developer.mozilla.org/"}}' };
+  } } });
+  const reply = await model.chat([{ role: "user", content: "Read MDN" }], tools);
+  assert.equal(JSON.parse(reply.text).tool, "web_fetch");
 });

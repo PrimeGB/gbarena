@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { CopilotRuntime, OpenAIAdapter, copilotRuntimeNextJSAppRouterEndpoint } from "@copilotkit/runtime";
 import OpenAI from "openai";
+import { getCopilotKitModelConfig } from "@/lib/ai/model";
 import { buildContext, resolveIdentity, type ArgSchema } from "@/lib/aiTools";
 
 /*
@@ -64,9 +65,10 @@ export async function POST(request: Request) {
   const identity = await resolveIdentity({ admin, userClient: client, userId: user.id, source: "web" });
   if (!identity.isStaff) return Response.json({ error: "GB-AI is limited to staff." }, { status: 403 });
 
-  const apiKey = process.env.OPENAI_API_KEY || process.env.AI_API_KEY;
-  const modelName = process.env.AI_MODEL || "gpt-4o-mini";
-  if (!apiKey) return Response.json({ error: "GB-AI is not configured. Set OPENAI_API_KEY or AI_API_KEY." }, { status: 503 });
+  const modelConfig = getCopilotKitModelConfig(process.env);
+  if (!modelConfig.configured) {
+    return Response.json({ error: modelConfig.error }, { status: 503 });
+  }
 
   const { registry, ctx } = buildContext({
     identity,
@@ -90,8 +92,8 @@ export async function POST(request: Request) {
 
   const runtime = new CopilotRuntime({ actions: actions as never });
   const serviceAdapter = new OpenAIAdapter({
-    openai: new OpenAI({ apiKey, baseURL: process.env.AI_BASE_URL }),
-    model: modelName,
+    openai: new OpenAI({ apiKey: modelConfig.apiKey, baseURL: modelConfig.baseUrl }),
+    model: modelConfig.model,
   });
   const endpoint = copilotRuntimeNextJSAppRouterEndpoint({
     runtime,

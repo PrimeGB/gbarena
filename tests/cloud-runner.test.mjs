@@ -30,9 +30,11 @@ test("cloud-local inference reads split UTF-8 NDJSON and requires actual complet
 test("cloud inference must finish and return a bounded real-project test", () => {
   const content = "import { test } from 'node:test'; import { researchProposal } from '../lib/localAgentResearch.mjs'; test('valid proposal', () => {});";
   assert.equal(parseGeneratedTest({ done: true, message: { content: JSON.stringify({ content }) } }), content);
+  assert.equal(parseGeneratedTest({ done: true, message: { content: JSON.stringify({ content: `\`\`\`javascript\n${content}\n\`\`\`` }) } }), content);
   for (const response of [
     { done: false, message: { content: JSON.stringify({ content }) } },
     { done: true, message: { content: "not json" } },
+    { done: true, message: { content: JSON.stringify({ content: "```json\n" + content + "\n```" }) } },
     { done: true, message: { content: JSON.stringify({ content: "test".repeat(4000) }) } },
   ]) assert.throws(() => parseGeneratedTest(response));
 });

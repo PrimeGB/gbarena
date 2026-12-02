@@ -59,6 +59,42 @@ test("switching providers isolates generic credentials and requires verified zer
   assert.equal(model.getModelConfig({ AI_PROVIDER: "openai", OPENAI_API_KEY: "vck_test-not-a-real-key", AI_BASE_URL: "https://ai-gateway.vercel.sh/v1" }).configured, true);
   await assert.rejects(workspace.runtimeModel(storage({ ai_runtime_config: { data: null, error: {} } }), env), /unavailable/);
 });
+test("CopilotKit direct inference fails closed for the cloud worker, unverified providers, and Vercel Gateway", () => {
+  const worker = model.getCopilotKitModelConfig({
+    GB_AI_USE_WORKER: "1",
+    GB_AI_FREE_OPENAI_VERIFIED: "1",
+    OPENAI_API_KEY: "test-key",
+  });
+  assert.equal(worker.configured, false);
+  assert.match(worker.error, /shared cloud worker/);
+
+  const unverified = model.getCopilotKitModelConfig({ OPENAI_API_KEY: "test-key" });
+  assert.equal(unverified.configured, false);
+  assert.match(unverified.error, /zero-charge/);
+
+  const gateway = model.getCopilotKitModelConfig({
+    GB_AI_FREE_OPENAI_VERIFIED: "1",
+    OPENAI_API_KEY: "vck_test-not-a-real-key",
+    AI_BASE_URL: "https://ai-gateway.vercel.sh/v1",
+  });
+  assert.equal(gateway.configured, false);
+  assert.match(gateway.error, /Gateway requests are disabled/);
+
+  const directOpenAI = model.getCopilotKitModelConfig({
+    GB_AI_FREE_OPENAI_VERIFIED: "1",
+    OPENAI_API_KEY: "test-key",
+  });
+  assert.equal(directOpenAI.configured, false);
+  assert.match(directOpenAI.error, /separate usage charges/);
+
+  const verified = model.getCopilotKitModelConfig({
+    GB_AI_FREE_OPENAI_VERIFIED: "1",
+    OPENAI_API_KEY: "test-key",
+    AI_BASE_URL: "https://free-provider.example.test/v1",
+  });
+  assert.equal(verified.configured, true);
+  assert.equal(verified.baseUrl, "https://free-provider.example.test/v1");
+});
 test("task status surfaces missing service configuration and actual query failures", async () => {
   const unavailable = /Task status is unavailable/;
   assert.match((await workspace.workspaceStatus(null)).error, unavailable);

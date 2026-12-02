@@ -32,7 +32,7 @@ jobs:
             sleep 2
           done
           curl --fail --silent http://127.0.0.1:11434/api/tags >/dev/null
-          docker exec gb-cloud-model ollama pull qwen2.5-coder:1.5b
+          docker exec gb-cloud-model ollama pull qwen2.5-coder:3b
       - name: Generate, execute and verify an actual project test
         run: node cloud-agent/acceptance.mjs
       - name: Report bounded inference diagnostics on failure

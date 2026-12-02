@@ -187,8 +187,10 @@ acceptance checks. Do not replay unrelated historical migrations.
 Founder chat now saves complete turns atomically in the existing conversation
 tables, restores owned unexpired history, recalls shared knowledge and streams
 OpenAI Responses and Cloudflare text incrementally alongside actual tool progress.
-Cloudflare tool-call JSON is withheld from the answer stream; completed text
-and real tool events remain visible. Truncated provider streams fail explicitly.
+Cloudflare receives the tool argument schemas and executable JSON protocol.
+Tool-call JSON is withheld from the answer stream; completed text and real tool
+events remain visible. Empty provider frames are not progress updates.
+Truncated provider streams fail explicitly.
 Linked Founders use the same canonical workspace through web and Discord;
 Discord appends use a service-only helper that verifies the linked Founder.
 Concurrent history updates fail explicitly rather than overwrite another session.
@@ -200,7 +202,7 @@ service client only after Founder authorization; authenticated table access
 remains revoked. Missing service configuration fails explicitly.
 
 The manual `gb-ai-cloud.yml` acceptance workflow uses runner-local Qwen 2.5
-Coder 1.5B on a free public-repository CPU runner. It generates an actual project
+Coder 3B on a free public-repository CPU runner. It generates an actual project
 test, executes it without network access and requires rejection of both
 always-accept and always-reject implementation mutations. Stream progress and
 bounded failure diagnostics distinguish inference stalls from test failures.
@@ -216,6 +218,9 @@ are rejected if paired with a non-Gateway endpoint.
 `GB_AI_USE_WORKER=1` relays both web chat endpoints to the fixed Worker, retaining
 Bearer authentication without forwarding browser cookies. The Worker must be
 published with the matching API code and its own Supabase settings first.
+The separate CopilotKit endpoint is disabled while the shared Worker is active.
+Direct inference also requires explicit zero-charge verification and never uses
+the Vercel AI Gateway endpoint.
 
 The Supabase `gb-ai-cloud-references` job checks every five minutes and starts
 at most one daily retrieval for each of three fixed public documentation sources

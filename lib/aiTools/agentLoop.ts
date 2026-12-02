@@ -68,6 +68,7 @@ export async function runAgentLoop(options: {
     let classified = options.model.config.provider !== "cloudflare";
     let deferred = false;
     const onTextDelta = (text: string) => {
+      if (!text) return;
       if (!classified) {
         buffered += text;
         const first = buffered.trimStart()[0];

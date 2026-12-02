@@ -54,11 +54,15 @@ export function parseGeneratedTest(reply) {
   let generated;
   try { generated = JSON.parse(reply.message.content); }
   catch { throw new Error("Cloud-local inference returned invalid structured output."); }
-  const content = generated?.content;
+  const rawContent = generated?.content;
+  const content = typeof rawContent === "string" && /^```(?:js|javascript)?\r?\n[\s\S]*\r?\n```$/.test(rawContent)
+    ? rawContent.replace(/^```(?:js|javascript)?\r?\n/, "").replace(/\r?\n```$/, "")
+    : rawContent;
   if (typeof content !== "string" || content.length < 80 || content.length > 12000 ||
+      !content.trimStart().startsWith("import ") || content.includes("```") ||
       !content.includes("../lib/localAgentResearch.mjs") ||
       !content.includes("researchProposal") || !content.includes("node:test")) {
-    throw new Error("Generated test does not reference the required actual project behavior.");
+    throw new Error("The content value must be raw JavaScript starting with import, referencing node:test and ../lib/localAgentResearch.mjs researchProposal; no Markdown fences or nested JSON.");
   }
   return content;
 }

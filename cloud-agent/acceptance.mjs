@@ -12,7 +12,7 @@ const testExports = Object.keys(await import("node:test")).join(", ");
 const messages = [
   {
     role: "system",
-    content: `You are a coding agent working on an isolated GameBattles checkout. Return only JSON with a content string containing a complete node:test regression test. Inspect the provided real source. Use ONLY import { test } from "node:test"; import assert from "node:assert/strict"; and import { researchProposal, RESEARCH_SOURCES } from "../lib/localAgentResearch.mjs". Do not use Jest APIs, afterAll, beforeAll, or hooks. The actual Node test exports are: ${testExports}. Write three independent tests: a valid proposal is accepted; a traversal path is rejected; an unapproved source URL is rejected. Use RESEARCH_SOURCES[0] as the valid source. Do not edit the implementation or access the network, environment, or unrelated files.`,
+    content: `You are a coding agent working on an isolated GameBattles checkout. Return ONLY one JSON object with a content string containing a complete node:test file. The content string must contain RAW JAVASCRIPT beginning with import; never include Markdown fences, prose, or another layer of JSON inside it. Inspect the provided real source. Use ONLY import { test } from "node:test"; import assert from "node:assert/strict"; and import { researchProposal, RESEARCH_SOURCES } from "../lib/localAgentResearch.mjs". Do not use Jest APIs, afterAll, beforeAll, hooks, arrow-IIFE patterns, or any extra imports. The actual Node test exports are: ${testExports}. Write three independent tests: a valid proposal is accepted; a traversal path is rejected; an unapproved source URL is rejected. Use RESEARCH_SOURCES[0] as the valid source. Use simple test(name, () => { ... }) blocks. Do not edit the implementation or access the network, environment, or unrelated files.`,
   },
   { role: "user", content: `Create ${path} for this actual project module:\n${source}` },
 ];
@@ -55,7 +55,7 @@ for (let attempt = 1; attempt <= 3; attempt++) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "qwen2.5-coder:1.5b", messages, stream: true,
+        model: "qwen2.5-coder:3b", messages, stream: true,
         format: {
           type: "object", properties: { content: { type: "string" } },
           required: ["content"], additionalProperties: false,
@@ -83,7 +83,7 @@ for (let attempt = 1; attempt <= 3; attempt++) {
     if (typeof reply?.message?.content !== "string") throw error;
     messages.push(
       { role: "assistant", content: reply.message.content },
-      { role: "user", content: `Repair the structured output: ${error.message} Return {"content":"complete JavaScript test code"} with imports from node:test, node:assert/strict, and ../lib/localAgentResearch.mjs.` },
+      { role: "user", content: `Repair the structured output exactly as required: ${error.message} Return a single JSON object whose content field is raw JavaScript beginning with import { test } from "node:test";. Do not put JSON or Markdown fences around the JavaScript string value.` },
     );
     continue;
   }
@@ -96,7 +96,7 @@ for (let attempt = 1; attempt <= 3; attempt++) {
   }
   messages.push(
     { role: "assistant", content: reply.message.content },
-    { role: "user", content: `The actual isolated test failed. Replace the entire test with a repaired version, not the implementation. Use ONLY { test } from node:test and assert from node:assert/strict. The runtime has these exports: ${testExports}. No Jest APIs or hooks. Output:\n${result.output.slice(0, 5000)}` },
+    { role: "user", content: `The actual isolated test failed. Replace the entire test with a repaired version, not the implementation. Use ONLY { test } from node:test and assert from node:assert/strict and import researchProposal, RESEARCH_SOURCES from "../lib/localAgentResearch.mjs". Output one JSON object whose content field contains raw JavaScript, with no prose or Markdown fences and no arrow IIFEs. Use simple test(name, () => { ... }) blocks. The runtime has these exports: ${testExports}. No Jest APIs or hooks. Output:\n${result.output.slice(0, 5000)}` },
   );
 }
 if (!passed) throw new Error("Real generated test still fails after bounded repair attempts.");
@@ -119,7 +119,7 @@ try {
 const result = {
   verified: true,
   file: path,
-  inference: "Qwen 2.5 Coder 1.5B inside this GitHub-hosted runner",
+  inference: "Qwen 2.5 Coder 3B inside this GitHub-hosted runner",
   execution: "non-root, read-only, network-disabled Docker container",
   regressionChecks: "both always-reject and always-accept mutations rejected",
   deployment: "not attempted",

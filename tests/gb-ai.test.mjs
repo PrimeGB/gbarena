@@ -305,6 +305,7 @@ test("Cloudflare tool JSON stays out of chat while actual tool progress and fina
     chat: async (_messages, _specs, options) => {
       const text = calls++ === 0 ? '```json\n{"tool":"inspect_team","args":{}}\n```' : "Checked.";
       for (const part of text) options.onTextDelta?.(part);
+      options.onTextDelta?.("");
       return { text, toolCalls: [] };
     },
   };
