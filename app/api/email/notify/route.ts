@@ -16,7 +16,12 @@ type Template = {
   button: string;
   href: string;
   accent: string;
+  welcome?: boolean;
 };
+
+const WELCOME_COMMUNITY = "GameBattles is live and ready to use, and we’re working on it every day. You’ll see updates and improvements often as we keep building a better place to compete.";
+const WELCOME_LADDERS = "The ladders are a little quiet right now, and we’re sorry about that. We’re just getting back on our feet and growing the community. Every player who joins helps bring the competition back.";
+const WELCOME_OG = "Claim the OG-GB award and tell us about your original account. Share your old username, rank, and any details that help us verify your story. Our staff will review your claim.";
 
 function buildTemplate(type: string, subject: string, body: string, relatedType: string, relatedId: string): Template {
   const inboxHref = `${SITE}/profile/inbox`;
@@ -56,15 +61,15 @@ function buildTemplate(type: string, subject: string, body: string, relatedType:
     );
   }
   if (type === "welcome") {
-    return make(
+    return { ...make(
       "Welcome to GameBattles — your account is ready",
       "Welcome to GameBattles!",
-      "Your account is ready. Set up your profile, find teammates, and start competing in ladders and tournaments.",
-      "Set Up Your Profile",
-      `${SITE}/profile/edit`,
+      "Your account is ready, and we’re glad you’re here. Set up your profile, find your games, and connect with other players.",
+      "Sign In",
+      `${SITE}/login`,
       "#f2c14e",
       "",
-    );
+    ), welcome: true };
   }
   if (relatedType === "award" || /^(You|Your team) earned an award:/i.test(subject)) {
     const isTeamAward = /^Your team earned an award:/i.test(subject);
@@ -179,10 +184,24 @@ function render(template: Template) {
     ? `<div style="margin:0 0 24px;padding:16px;background:#101c28;border-left:3px solid ${template.accent};color:#d7e2ee;font-size:14px;line-height:1.6;">${escapeHtml(template.details).replace(/\r?\n/g, "<br>")}</div>`
     : "";
   const href = escapeHtml(template.href);
+  const welcome = template.welcome ? `
+<h2 style="margin:0 0 10px;color:#ffffff;font-size:18px;">Building something together</h2>
+<p style="margin:0 0 14px;color:#b9c7d6;font-size:15px;line-height:1.65;">${escapeHtml(WELCOME_COMMUNITY)}</p>
+<p style="margin:0 0 22px;color:#b9c7d6;font-size:15px;line-height:1.65;">${escapeHtml(WELCOME_LADDERS)}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #263b4d;margin-bottom:28px;"><tr>
+<td style="padding:22px 16px 0 0;vertical-align:top;">
+<div style="color:#83d6fa;font-size:11px;font-weight:bold;letter-spacing:1.3px;">FOR THE ORIGINALS</div>
+<h2 style="margin:7px 0 9px;color:#ffffff;font-size:18px;line-height:1.3;">Played on the original GameBattles?</h2>
+<p style="margin:0 0 14px;color:#b9c7d6;font-size:14px;line-height:1.6;">${escapeHtml(WELCOME_OG)}</p>
+<a href="${SITE}/awards/og-gb" style="color:#83d6fa;text-decoration:underline;font-size:14px;font-weight:bold;">Claim your OG-GB award →</a>
+</td>
+<td style="padding:20px 0 0;vertical-align:top;width:130px;"><img src="${SITE}/awards/og-gb-email.png" width="130" alt="OG-GB Original award" style="display:block;width:130px;max-width:100%;height:auto;border:0;"></td>
+</tr></table>` : "";
   const text = [
     template.heading,
     template.intro,
     template.details,
+    template.welcome ? `Building something together\n\n${WELCOME_COMMUNITY}\n\n${WELCOME_LADDERS}\n\nPlayed on the original GameBattles?\n\n${WELCOME_OG}\n\nClaim your OG-GB award: ${SITE}/awards/og-gb` : undefined,
     `${template.button}: ${template.href}`,
     `GameBattles — ${SITE}`,
   ].filter(Boolean).join("\n\n");
@@ -202,12 +221,13 @@ function render(template: Template) {
 <h1 style="margin:0 0 14px;color:#ffffff;font-size:24px;line-height:1.3;">${escapeHtml(template.heading)}</h1>
 <p style="margin:0 0 ${template.details ? "16px" : "24px"};color:#b9c7d6;font-size:15px;line-height:1.65;">${escapeHtml(template.intro)}</p>
 ${details}
+${welcome}
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td align="center" style="background:#c40000;border-radius:3px;">
 <a href="${href}" style="display:inline-block;padding:13px 22px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold;">${escapeHtml(template.button)}</a>
 </td></tr></table>
 </td></tr>
 <tr><td style="padding:18px 28px;border-top:1px solid #1c2a38;color:#8192a3;font-size:12px;line-height:1.6;">
-You received this because email notifications are enabled for your GameBattles account. <a href="${SITE}/profile/edit" style="color:#b9c7d6;">Manage notification settings</a>.
+${template.welcome ? "You received this as a new GameBattles member." : "You received this because email notifications are enabled for your GameBattles account."} <a href="${SITE}/profile/edit" style="color:#b9c7d6;">Manage notification settings</a>.
 </td></tr>
 </table>
 <div style="padding:14px 0;color:#6f8294;font-size:11px;">&copy; GameBattles</div>

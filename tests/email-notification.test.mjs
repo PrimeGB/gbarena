@@ -83,4 +83,19 @@ test("inbox emails show the GameBattles logo and do not include private message 
   assert.match(email.html, /You Have a New Inbox Message/);
   assert.doesNotMatch(email.html, /A private message that should stay in the inbox/);
   assert.match(email.text, /Open Your Inbox/);
+  assert.doesNotMatch(email.html, /og-gb-email\.png|Played on the original GameBattles/);
+});
+
+test("welcome emails include the OG-GB claim, community update and sign-in last", async () => {
+  const email = await send({ type: "welcome" });
+  assert.equal(email.subject, "Welcome to GameBattles — your account is ready");
+  assert.match(email.html, /src="https:\/\/gamebattles\.app\/awards\/og-gb-email\.png"/);
+  assert.match(email.html, /ladders are a little quiet/);
+  assert.match(email.html, /staff will review your claim/i);
+  assert.match(email.html, /href="https:\/\/gamebattles\.app\/awards\/og-gb"/);
+  assert.match(email.html, /href="https:\/\/gamebattles\.app\/login"[^>]*>Sign In/);
+  assert.ok(email.html.indexOf("ladders are a little quiet") < email.html.indexOf(">Sign In</a>"));
+  assert.ok(email.html.indexOf("Claim your OG-GB award") < email.html.indexOf(">Sign In</a>"));
+  assert.match(email.text, /Claim your OG-GB award: https:\/\/gamebattles\.app\/awards\/og-gb/);
+  assert.match(email.text, /Sign In: https:\/\/gamebattles\.app\/login/);
 });
