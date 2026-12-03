@@ -126,6 +126,21 @@ test("OG-GB claims submit the applicant's details and surface review errors", as
   assert.match(renderToStaticMarkup(render()), /staff review queue/);
 });
 
+test("signing in from the OG-GB claim returns to the claim page", () => {
+  const claimCompiled = ts.transpileModule(readFileSync("app/awards/og-gb/page.tsx", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const mocks = {
+    "@/lib/useUser": { useUser: () => ({ user: null, loading: false }) },
+    "@/lib/supabase": { supabase: {} },
+    "../AwardArt": { default: () => null },
+    "../showcase.css": {},
+  };
+  const exports = {};
+  new Function("require", "exports", claimCompiled)((name) => mocks[name] || require(name), exports);
+  assert.match(renderToStaticMarkup(React.createElement(exports.default)), /href="\/login\?next=%2Fawards%2Fog-gb"/);
+});
+
 test("home and support links use the same name as the awards page", () => {
   for (const path of ["app/page.tsx", "app/home/page.tsx", "app/components/MobileHome.tsx", "app/support/page.tsx"]) {
     const source = readFileSync(path, "utf8");

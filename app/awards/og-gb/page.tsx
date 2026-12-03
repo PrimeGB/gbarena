@@ -41,7 +41,7 @@ export default function OgClaimPage() {
           <AwardArt name="OG-GB" group="Legacy" height={210} />
         </header>
         <section className="aw-claim">
-          {loading ? <p>Checking your account…</p> : !user ? <p><Link href="/login">Sign in</Link> to submit your OG-GB claim.</p> : submitted ? (
+          {loading ? <p>Checking your account…</p> : !user ? <p><Link href="/login?next=%2Fawards%2Fog-gb">Sign in</Link> to submit your OG-GB claim.</p> : submitted ? (
             <p role="status">Your claim is in the staff review queue. Thank you for sharing your GameBattles story!</p>
           ) : (
             <form onSubmit={submit}>
