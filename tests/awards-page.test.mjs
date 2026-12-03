@@ -22,12 +22,11 @@ test("the awards page offers categories and links to seasons and challenges", ()
   new Function("require", "exports", compiled)((name) => mocks[name] || require(name), exports);
   const markup = renderToStaticMarkup(React.createElement(exports.default));
   assert.match(markup, /Awards &amp; Achievements/i);
-  assert.match(markup, /Season honours/);
   assert.match(markup, /Explore the collection/);
   for (const category of ["Yearly", "Monthly", "Weekly", "Weekend", "Automatic", "Hard to Earn", "Staff"]) {
     assert.match(markup, new RegExp(category));
   }
-  assert.match(markup, /href="\/champions"/);
+  assert.match(markup, /Special Awards/);
   assert.match(markup, /href="\/challenges"/);
   assert.doesNotMatch(markup, /awards-hall/);
 });
@@ -44,6 +43,7 @@ test("award filters use scheduled cadence and preserve how-to-earn details", asy
     useEffect(fn) { if (!states.effect) { states.effect = true; fn(); } },
   };
   const awards = [
+    { name: "On Fire Trophy", award_group: "Login Rewards", purpose: "Sign in three days in a row.", auto: true },
     { name: "Frostbite Trophy", award_group: "Events", purpose: "Win 3 ladder matches.", auto: true, cadences: ["weekly"] },
     { name: "Daily Grind Trophy", award_group: "Daily Challenges", purpose: "Each day of the week has a different challenge.", auto: true },
     { name: "OG-GB", award_group: "Legacy", purpose: "Share your history.", auto: false, cadences: [] },
@@ -71,14 +71,25 @@ test("award filters use scheduled cadence and preserve how-to-earn details", asy
   await new Promise((resolve) => setTimeout(resolve, 0));
   let page = render();
   let markup = renderToStaticMarkup(page);
+  assert.match(markup, /EARN ME/);
+  assert.match(markup, /Sign in three days in a row/);
   assert.match(markup, /Win 3 ladder matches/);
-  assert.match(markup, /Click here to claim OG-GB/);
+  assert.doesNotMatch(markup, /Click here to claim OG-GB/);
   find(page, (el) => el.type === "button" && el.props.children === "Weekly").props.onClick();
   page = render();
   markup = renderToStaticMarkup(page);
   assert.match(markup, /Frostbite Trophy/);
-  assert.doesNotMatch(markup, /Daily Grind Trophy/);
+  assert.doesNotMatch(markup.split('<section id="explore"')[1], /Daily Grind Trophy/);
   assert.doesNotMatch(markup, /Click here to claim OG-GB/);
+  find(page, (el) => el.type === "button" && el.props.children === "Special Awards").props.onClick();
+  page = render();
+  markup = renderToStaticMarkup(page);
+  assert.match(markup, /Click here to claim OG-GB/);
+  find(page, (el) => el.type === "button" && el.props.children === "Season").props.onClick();
+  page = render();
+  markup = renderToStaticMarkup(page);
+  assert.match(markup, /Season honours/);
+  assert.match(markup, /href="\/champions"/);
   find(page, (el) => el.type === "input" && el.props.type === "search").props.onChange({ target: { value: "nonexistent" } });
   assert.match(renderToStaticMarkup(render()), /No awards found here yet/);
 });

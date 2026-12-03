@@ -6,7 +6,6 @@ import ServiceAwardArt, { hasServiceAward, serviceAwardAccent } from "./ServiceA
 import NewTrophyArt, { hasNewTrophy, newTrophyAccent } from "./NewTrophyArt";
 import EarlyCommunityArt, { earlyCommunityAccent, hasEarlyCommunityArt } from "./EarlyCommunityArt";
 import { awardEmblem } from "./emblems";
-import OgAwardArt from "./OgAwardArt";
 
 // Illustrated art (public/awards/art/N.png) for the awards that have a hand-made emblem.
 const SPRITES: Record<string, number> = {
@@ -79,6 +78,7 @@ export function awardAccent(name: string, group: string) {
 }
 
 export const AWARD_CSS = `
+.og-award-placeholder{display:flex;width:100%;align-items:center;justify-content:center;color:#a9c3db;font-size:11px;letter-spacing:1px;text-transform:uppercase}
 .award-card{position:relative;overflow:hidden;text-align:center;transition:transform .25s,box-shadow .25s,border-color .25s}
 .award-card:hover{transform:translateY(-4px);border-color:var(--accent)!important;box-shadow:0 8px 26px -6px var(--accent)}
 .award-stage{margin-bottom:8px;border-radius:6px;background:radial-gradient(circle at 50% 42%,#1b4163 0%,#0b1d30 55%,#050b12 100%);position:relative}
@@ -377,7 +377,7 @@ function EmblemArt({ name, group, height = 150 }: { name: string; group: string;
 }
 
 export default function AwardArt({ name, group, height }: { name: string; group: string; height?: number }) {
-  if (name === "OG-GB") return <OgAwardArt height={height} />;
+  if (name === "OG-GB") return <span role="img" aria-label="OG-GB artwork coming soon" className="og-award-placeholder" style={{ height: height || 150 }}>Artwork coming soon</span>;
   if (hasEarlyCommunityArt(name)) return <EarlyCommunityArt name={name} height={height} />;
   if (hasNewTrophy(name)) return <NewTrophyArt name={name} height={height} />;
   if (hasServiceAward(name)) return <ServiceAwardArt name={name} height={height} />;

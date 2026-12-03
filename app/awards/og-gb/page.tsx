@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useUser } from "@/lib/useUser";
 import { supabase } from "@/lib/supabase";
-import AwardArt from "../AwardArt";
 import "../showcase.css";
 
 export default function OgClaimPage() {
@@ -38,7 +37,6 @@ export default function OgClaimPage() {
             <p>Were you there for the original GameBattles? Tell us your story. This award celebrates the players who helped build that legacy.</p>
             <p>Staff will review your submission before awarding OG-GB. Please don&apos;t include passwords or private account information.</p>
           </div>
-          <AwardArt name="OG-GB" group="Legacy" height={210} />
         </header>
         <section className="aw-claim">
           {loading ? <p>Checking your account…</p> : !user ? <p><Link href="/login?next=%2Fawards%2Fog-gb">Sign in</Link> to submit your OG-GB claim.</p> : submitted ? (
