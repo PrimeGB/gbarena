@@ -23,12 +23,27 @@ test("the awards page offers categories and links to seasons and challenges", ()
   const markup = renderToStaticMarkup(React.createElement(exports.default));
   assert.match(markup, /Awards &amp; Achievements/i);
   assert.match(markup, /Explore the collection/);
+  assert.doesNotMatch(markup, /From your first victory to the moments that make a legend/);
   for (const category of ["Yearly", "Monthly", "Weekly", "Weekend", "Automatic", "Hard to Earn", "Staff"]) {
     assert.match(markup, new RegExp(category));
   }
   assert.match(markup, /Special Awards/);
   assert.match(markup, /href="\/challenges"/);
   assert.doesNotMatch(markup, /awards-hall/);
+});
+
+test("creator program awards have distinct artwork and accessible names", () => {
+  const creatorCompiled = ts.transpileModule(readFileSync("app/awards/CreatorAwardArt.tsx", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  new Function("require", "exports", creatorCompiled)(require, exports);
+  const affiliate = renderToStaticMarkup(React.createElement(exports.default, { name: "GB Affiliate" }));
+  const ambassador = renderToStaticMarkup(React.createElement(exports.default, { name: "GB Ambassador" }));
+  assert.match(affiliate, /aria-label="GB Affiliate"/);
+  assert.match(ambassador, /aria-label="GB Ambassador"/);
+  assert.notEqual(affiliate.replaceAll("Affiliate", "Creator").replaceAll("AFFILIATE", "CREATOR"),
+    ambassador.replaceAll("Ambassador", "Creator").replaceAll("AMBASSADOR", "CREATOR"));
 });
 
 test("award filters use scheduled cadence and preserve how-to-earn details", async () => {

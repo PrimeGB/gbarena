@@ -72,7 +72,6 @@ export default function AwardsPage() {
         {featured.length > 0 && <section className="aw-showcase" aria-labelledby="aw-showcase-title">
           <div className="aw-showcase-heading">
             <div><p className="aw-eyebrow">SOMETHING TO PLAY FOR</p><h2 id="aw-showcase-title">Earn your place.</h2></div>
-            <p>From your first victory to the moments that make a legend. Which one will you earn next?</p>
           </div>
           <div className="aw-featured">
             {featured.map((award) => <article className="aw-feature" key={award.name} style={{ ["--accent" as string]: awardAccent(award.name, award.award_group) }}>

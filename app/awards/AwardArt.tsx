@@ -5,6 +5,7 @@ import AutoBadgeArt, { hasAutoBadge } from "./AutoBadges";
 import ServiceAwardArt, { hasServiceAward, serviceAwardAccent } from "./ServiceAwardArt";
 import NewTrophyArt, { hasNewTrophy, newTrophyAccent } from "./NewTrophyArt";
 import EarlyCommunityArt, { earlyCommunityAccent, hasEarlyCommunityArt } from "./EarlyCommunityArt";
+import CreatorAwardArt from "./CreatorAwardArt";
 import { awardEmblem } from "./emblems";
 
 // Illustrated art (public/awards/art/N.png) for the awards that have a hand-made emblem.
@@ -68,6 +69,8 @@ function pickTone(name: string, group: string): Tone {
 }
 
 export function awardAccent(name: string, group: string) {
+  if (name === "GB Affiliate") return "#64d8f4";
+  if (name === "GB Ambassador") return "#f0c46b";
   if (name === "OG-GB") return "#f2c46d";
   if (hasEarlyCommunityArt(name)) return earlyCommunityAccent(name);
   if (hasNewTrophy(name)) return newTrophyAccent(name);
@@ -377,6 +380,7 @@ function EmblemArt({ name, group, height = 150 }: { name: string; group: string;
 }
 
 export default function AwardArt({ name, group, height }: { name: string; group: string; height?: number }) {
+  if (name === "GB Affiliate" || name === "GB Ambassador") return <CreatorAwardArt name={name} height={height} />;
   if (name === "OG-GB") return <span role="img" aria-label="OG-GB artwork coming soon" className="og-award-placeholder" style={{ height: height || 150 }}>Artwork coming soon</span>;
   if (hasEarlyCommunityArt(name)) return <EarlyCommunityArt name={name} height={height} />;
   if (hasNewTrophy(name)) return <NewTrophyArt name={name} height={height} />;
