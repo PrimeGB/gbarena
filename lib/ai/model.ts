@@ -21,7 +21,8 @@
 export type AiProvider = "openai" | "openrouter" | "anthropic" | "cloudflare";
 
 // Do not populate this from environment flags; only enforceable zero-cost billing controls qualify.
-const ZERO_COST_VERIFIED_PROVIDERS = new Set<AiProvider>();
+// The current Cloudflare account is on Workers Free, whose AI quota stops at its daily limit.
+const ZERO_COST_VERIFIED_PROVIDERS = new Set<AiProvider>(["cloudflare"]);
 export const ZERO_COST_INFERENCE_BLOCK_MESSAGE =
   "No inference provider has independently verified, enforceable zero-cost billing. No inference request was sent.";
 
@@ -88,6 +89,8 @@ const DEFAULT_MODELS: Record<AiProvider, string> = {
   cloudflare: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
 };
 
+const VERIFIED_CLOUDFLARE_MODELS = new Set([DEFAULT_MODELS.cloudflare]);
+
 const DEFAULT_BASE: Record<AiProvider, string> = {
   openai: "https://api.openai.com/v1",
   openrouter: "https://openrouter.ai/api/v1",
@@ -149,6 +152,9 @@ export function getModelConfig(env: Record<string, unknown>): ModelConfig {
   const missing: string[] = [];
   if (provider === "cloudflare") {
     if (!env.AI) missing.push("Cloudflare AI binding (env.AI) is not available in this runtime.");
+    if (!VERIFIED_CLOUDFLARE_MODELS.has(model)) {
+      missing.push("The selected Cloudflare model is not approved for the verified zero-cost plan.");
+    }
   } else if (!apiKey) {
     const name =
       provider === "anthropic" ? "ANTHROPIC_API_KEY" : provider === "openrouter" ? "OPENROUTER_API_KEY" : "AI_API_KEY";

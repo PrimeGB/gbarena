@@ -67,12 +67,17 @@ test("run cancellation requires authenticated staff and cannot target another us
   }
 });
 
-test("staff web AI never relays inference to the Worker, even when its flag is enabled", async () => {
+test("staff web AI proxies only authenticated, same-origin requests to its fixed Worker", async () => {
   const previous = { fetch: globalThis.fetch, vercel: process.env.VERCEL_ENV, worker: process.env.GB_AI_USE_WORKER };
   process.env.VERCEL_ENV = "production";
   process.env.GB_AI_USE_WORKER = "1";
-  let fetchCalls = 0;
-  globalThis.fetch = async () => { fetchCalls += 1; throw new Error("Worker inference must not be called."); };
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return new Response(JSON.stringify({ reply: "safe mock response" }), {
+      status: 202, headers: { "content-type": "application/json" },
+    });
+  };
   const route = load("app/api/ai/route.ts", {
     "@supabase/supabase-js": {}, "@opennextjs/cloudflare": {},
     "@/lib/aiMemory": {}, "@/lib/aiPrompt": {}, "@/lib/ai/model": {}, "@/lib/ai/workspace": {},
@@ -89,9 +94,15 @@ test("staff web AI never relays inference to the Worker, even when its flag is e
     assert.equal((await route.POST(request("https://unrelated.test"))).status, 403);
     assert.equal((await route.POST(request("https://example.test", "null"))).status, 400);
     const response = await route.POST(request("https://example.test"));
-    assert.equal(response.status, 503);
-    assert.match((await response.json()).error, /Shared Worker inference is disabled/);
-    assert.equal(fetchCalls, 0);
+    assert.equal(response.status, 202);
+    assert.deepEqual(await response.json(), { reply: "safe mock response" });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "https://gbarena.kyle-mccutcheon58.workers.dev/api/ai");
+    assert.equal(calls[0].init.headers.Authorization, "Bearer test-only");
+    assert.equal(calls[0].init.headers.Cookie, undefined);
+    assert.equal(calls[0].init.headers.Origin, "https://gbarena.kyle-mccutcheon58.workers.dev");
+    assert.equal(calls[0].init.body, body);
+    assert.equal(calls[0].init.redirect, "error");
   } finally {
     globalThis.fetch = previous.fetch;
     for (const [key, value] of [["VERCEL_ENV", previous.vercel], ["GB_AI_USE_WORKER", previous.worker]]) {

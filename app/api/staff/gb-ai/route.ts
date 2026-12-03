@@ -10,6 +10,7 @@ import { logAiActivity, recallKnowledge } from "@/lib/aiMemory";
 import { runtimeModel, workspaceHistory, workspaceStatus, WorkspaceError } from "@/lib/ai/workspace";
 
 export const dynamic = "force-dynamic";
+const WORKER_ENDPOINT = "https://gbarena.kyle-mccutcheon58.workers.dev/api/staff/gb-ai";
 
 function failure(error: string, status: number) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
@@ -30,7 +31,28 @@ async function handle(request: Request) {
   const wantsStream = request.method === "POST" && request.headers.get("accept")?.includes("application/x-ndjson");
   try {
     if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1") {
-      return failure("Shared Worker inference is disabled until its zero-cost billing guard is deployed and verified.", 503);
+      const response = await fetch(WORKER_ENDPOINT + new URL(request.url).search, {
+        method: request.method,
+        headers: {
+          Authorization: authorization,
+          "Content-Type": "application/json",
+          ...(wantsStream ? { Accept: "application/x-ndjson" } : {}),
+        },
+        body: request.method !== "GET" ? await readBody(request) : undefined,
+        redirect: "error",
+        signal: AbortSignal.timeout(55000),
+        cache: "no-store",
+      });
+      if (wantsStream && response.headers.get("content-type")?.includes("application/x-ndjson")) {
+        return new Response(response.body, {
+          status: response.status, headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" },
+        });
+      }
+      const payload: unknown = await response.json();
+      if (!isRecord(payload)) throw new Error("Invalid GB-AI upstream response.");
+      return Response.json(payload, {
+        status: response.status, headers: { "Cache-Control": "no-store" },
+      });
     }
 
     const client = createClient(

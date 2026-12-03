@@ -497,20 +497,36 @@ test("streamed body limit applies without a content-length header", async () => 
   assert.equal(h.calls.length, 0);
 });
 
-test("Vercel never relays Founder inference to the Worker, even when its flag is enabled", async () => {
+test("Vercel relays Founder JSON requests only to the fixed Worker and never forwards cookies", async () => {
   const previousEnv = process.env.VERCEL_ENV;
   const previousWorker = process.env.GB_AI_USE_WORKER;
   const previousFetch = globalThis.fetch;
   process.env.VERCEL_ENV = "production";
   process.env.GB_AI_USE_WORKER = "1";
   try {
-    let fetchCalls = 0;
-    globalThis.fetch = async () => { fetchCalls += 1; throw new Error("Worker inference must not be called."); };
+    const calls = [];
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ connected: true, model: "cloudflare" }), {
+        status: 200, headers: { "content-type": "application/json" },
+      });
+    };
     const h = harness();
-    const response = await h.route.POST(request());
-    assert.equal(response.status, 503);
-    assert.match((await response.json()).error, /Shared Worker inference is disabled/);
-    assert.equal(fetchCalls, 0);
+    const body = JSON.stringify({ messages: [{ role: "user", content: "safe mock" }] });
+    const upstreamRequest = new Request("https://example.test/api/staff/gb-ai?conversationId=abc", {
+      method: "POST", headers: {
+        Authorization: "Bearer test-token", "Content-Type": "application/json",
+        Cookie: "must-not-forward",
+      }, body,
+    });
+    const response = await h.route.POST(upstreamRequest);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { connected: true, model: "cloudflare" });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "https://gbarena.kyle-mccutcheon58.workers.dev/api/staff/gb-ai?conversationId=abc");
+    assert.equal(calls[0].init.headers.Authorization, "Bearer test-token");
+    assert.equal(calls[0].init.headers.Cookie, undefined);
+    assert.equal(calls[0].init.body, body);
     assert.equal(h.calls.length, 0);
   } finally {
     globalThis.fetch = previousFetch;
@@ -521,22 +537,35 @@ test("Vercel never relays Founder inference to the Worker, even when its flag is
   }
 });
 
-test("Vercel blocks Worker progress streams before any external request", async () => {
+test("Vercel preserves Founder Worker progress streams without buffering", async () => {
   const previousEnv = process.env.VERCEL_ENV;
   const previousWorker = process.env.GB_AI_USE_WORKER;
   const previousFetch = globalThis.fetch;
   process.env.VERCEL_ENV = "production";
   process.env.GB_AI_USE_WORKER = "1";
   try {
-    let fetchCalls = 0;
-    globalThis.fetch = async () => { fetchCalls += 1; throw new Error("Worker inference must not be called."); };
+    const encoder = new TextEncoder();
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, "https://gbarena.kyle-mccutcheon58.workers.dev/api/staff/gb-ai");
+      assert.equal(init.headers.Accept, "application/x-ndjson");
+      const responseStream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode('{"type":"started"}\n'));
+          controller.enqueue(encoder.encode('{"type":"result","answer":"mock"}\n'));
+          controller.close();
+        },
+      });
+      return new Response(responseStream, {
+        status: 200, headers: { "content-type": "application/x-ndjson" },
+      });
+    };
     const req = request();
     req.headers.set("Accept", "application/x-ndjson");
     const h = harness();
     const response = await h.route.POST(req);
-    assert.equal(response.status, 503);
-    assert.match((await response.json()).error, /Shared Worker inference is disabled/);
-    assert.equal(fetchCalls, 0);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "application/x-ndjson");
+    assert.equal(await response.text(), '{"type":"started"}\n{"type":"result","answer":"mock"}\n');
     assert.equal(h.calls.length, 0);
   } finally {
     globalThis.fetch = previousFetch;

@@ -59,6 +59,38 @@ test("switching providers isolates generic credentials and rejects self-declared
   assert.equal(model.getModelConfig({ AI_PROVIDER: "openai", OPENAI_API_KEY: "vck_test-not-a-real-key", AI_BASE_URL: "https://ai-gateway.vercel.sh/v1" }).configured, false);
   await assert.rejects(workspace.runtimeModel(storage({ ai_runtime_config: { data: null, error: {} } }), env), /unavailable/);
 });
+test("shared runtime selects only the pinned Cloudflare model and isolates old provider credentials", async () => {
+  const client = storage({
+    ai_runtime_config: {
+      data: { provider: "cloudflare", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", revision: 2 },
+      error: null,
+    },
+  });
+  const runtime = await workspace.runtimeModel(client, {
+    NODE_ENV: "production",
+    AI_PROVIDER: "openai",
+    AI_API_KEY: "previous-provider-key",
+    AI_BASE_URL: "https://ai-gateway.vercel.sh/v1",
+    AI: { run: async () => ({ response: "mock only" }) },
+  });
+  assert.equal(runtime.blocked, null);
+  assert.equal(runtime.active.provider, "cloudflare");
+  assert.equal(runtime.active.configured, true);
+  assert.equal(runtime.env.AI_API_KEY, undefined);
+  assert.equal(runtime.env.AI_BASE_URL, undefined);
+  assert.equal(runtime.providers.find(({ provider }) => provider === "cloudflare").configured, true);
+
+  const paidModel = await workspace.runtimeModel(storage({
+    ai_runtime_config: {
+      data: { provider: "cloudflare", model: "@cf/zai-org/glm-5.3", revision: 3 },
+      error: null,
+    },
+  }), {
+    NODE_ENV: "production",
+    AI: { run: async () => { throw new Error("Unapproved inference must not run."); } },
+  });
+  assert.equal(paidModel.active.configured, false);
+});
 test("shared runtime blocks Vercel Gateway even when marked verified or no provider override is set", async () => {
   const env = {
     AI_PROVIDER: "openai",
@@ -111,7 +143,7 @@ test("CopilotKit direct inference fails closed for the cloud worker, unverified 
   assert.equal(verified.configured, false);
   assert.match(verified.error, /zero-cost/);
 });
-test("production model guard ignores free labels and prevents every provider from making requests", async () => {
+test("production guard blocks unverified providers and disallowed Cloudflare models without requests", async () => {
   const previousFetch = globalThis.fetch;
   let outboundRequests = 0;
   let cloudflareCalls = 0;
@@ -125,14 +157,8 @@ test("production model guard ignores free labels and prevents every provider fro
     { AI_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "test-key", GB_AI_FREE_ANTHROPIC_VERIFIED: "1" },
     {
       AI_PROVIDER: "cloudflare",
+      AI_MODEL: "@cf/zai-org/glm-5.3",
       AI: { run: async () => { cloudflareCalls += 1; return { response: "must not run" }; } },
-      GB_AI_FREE_CLOUDFLARE_VERIFIED: "1",
-    },
-    {
-      AI_PROVIDER: "cloudflare",
-      AI: { run: async () => { cloudflareCalls += 1; return { response: "must not run" }; } },
-      ASSETS: {},
-      WORKER_SELF_REFERENCE: {},
       GB_AI_FREE_CLOUDFLARE_VERIFIED: "1",
     },
   ];
@@ -141,7 +167,11 @@ test("production model guard ignores free labels and prevents every provider fro
       const env = { NODE_ENV: "production", ...provider };
       const config = model.getModelConfig(env);
       assert.equal(config.configured, false);
-      assert.match(config.missing.join(" "), /independently verified, enforceable zero-cost billing/);
+      if (provider.AI_PROVIDER === "cloudflare") {
+        assert.match(config.missing.join(" "), /not approved for the verified zero-cost plan/);
+      } else {
+        assert.match(config.missing.join(" "), /independently verified, enforceable zero-cost billing/);
+      }
       await assert.rejects(
         model.createModelClient(env).chat([{ role: "user", content: "safe test" }], []),
         /not configured/,
@@ -152,6 +182,24 @@ test("production model guard ignores free labels and prevents every provider fro
   } finally {
     globalThis.fetch = previousFetch;
   }
+});
+
+test("Cloudflare is enabled only with its bound AI service and pinned zero-cost model", () => {
+  const provider = { run: async () => ({ response: "mock only" }) };
+  const config = model.getModelConfig({
+    NODE_ENV: "production", AI_PROVIDER: "cloudflare", AI: provider,
+  });
+  assert.equal(model.isZeroCostProviderVerified("cloudflare"), true);
+  assert.equal(model.isZeroCostProviderVerified("openai"), false);
+  assert.equal(config.configured, true);
+  assert.equal(config.model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
+  assert.equal(model.getModelConfig({
+    NODE_ENV: "production", AI_PROVIDER: "cloudflare",
+    AI_MODEL: "@cf/zai-org/glm-5.3", AI: provider,
+  }).configured, false);
+  assert.equal(model.getModelConfig({
+    NODE_ENV: "production", AI_PROVIDER: "cloudflare",
+  }).configured, false);
 });
 test("task status surfaces missing service configuration and actual query failures", async () => {
   const unavailable = /Task status is unavailable/;

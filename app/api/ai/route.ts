@@ -93,10 +93,27 @@ export async function POST(request: Request) {
   const token = (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return Response.json({ error: "Sign in to use GB-AI." }, { status: 401 });
   if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1") {
-    return Response.json(
-      { error: "Shared Worker inference is disabled until its zero-cost billing guard is deployed and verified." },
-      { status: 503 },
-    );
+    try {
+      const endpoint = "https://gbarena.kyle-mccutcheon58.workers.dev/api/ai";
+      const upstream = await fetch(endpoint, {
+        method: "POST", redirect: "error", cache: "no-store",
+        headers: {
+          Authorization: `Bearer ${token}`, "Content-Type": "application/json",
+          "Content-Length": String(Buffer.byteLength(raw)), Origin: new URL(endpoint).origin,
+        },
+        body: raw,
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(55000)]),
+      });
+      if (!upstream.headers.get("content-type")?.includes("application/json")) {
+        throw new Error("Invalid shared AI upstream response.");
+      }
+      return new Response(upstream.body, {
+        status: upstream.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      });
+    } catch {
+      console.error("GB-AI shared Worker request failed.");
+      return Response.json({ error: "The shared AI service is unavailable." }, { status: 503 });
+    }
   }
 
   let env: Record<string, unknown> = process.env;
