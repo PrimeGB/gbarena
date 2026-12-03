@@ -1,0 +1,623 @@
+.page {
+  min-height: 60vh;
+  padding: 28px 20px 56px;
+  color: #e8f0f8;
+  background:
+    radial-gradient(ellipse at 50% 0, rgba(38, 91, 137, 0.18), transparent 54%),
+    #090d12;
+}
+
+.shell {
+  width: min(100%, 1060px);
+  margin: 0 auto;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+  color: #9dcfff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 140ms ease;
+}
+
+.backLink:hover {
+  color: #fff;
+}
+
+.backLink span {
+  font-size: 22px;
+  line-height: 0.8;
+}
+
+.threadHero {
+  padding: 28px 30px 22px;
+  border: 1px solid rgba(111, 164, 208, 0.24);
+  border-radius: 18px;
+  background:
+    linear-gradient(130deg, rgba(19, 42, 63, 0.96), rgba(11, 22, 33, 0.98) 66%),
+    #0d1924;
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.22);
+}
+
+.heroTopline,
+.heroFooter,
+.authorLine,
+.sectionHeading,
+.replyHeader,
+.replyAuthor,
+.formFooter,
+.replyPrompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.eyebrow {
+  color: #f04b52;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.statusList,
+.metadata,
+.stats,
+.actionGroup,
+.replyActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.pinned {
+  border-color: rgba(242, 193, 78, 0.35);
+  color: #f3cf75;
+  background: rgba(130, 93, 23, 0.22);
+}
+
+.locked {
+  border-color: rgba(157, 181, 202, 0.26);
+  color: #c4d2df;
+  background: rgba(143, 166, 186, 0.11);
+}
+
+.hidden {
+  border-color: rgba(244, 98, 102, 0.36);
+  color: #ff9a9d;
+  background: rgba(150, 34, 39, 0.2);
+}
+
+.title {
+  max-width: 860px;
+  margin: 14px 0 18px;
+  color: #f4f8fc;
+  font-size: clamp(26px, 4vw, 38px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.14;
+  overflow-wrap: anywhere;
+}
+
+.authorLine {
+  justify-content: flex-start;
+  gap: 10px;
+  color: #a9bfd2;
+  font-size: 13px;
+}
+
+.authorLine strong,
+.replyAuthor strong {
+  color: #f0f6fc;
+}
+
+.authorLine time {
+  color: #869eb2;
+}
+
+.authorMark,
+.replyAvatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(137, 194, 240, 0.28);
+  border-radius: 50%;
+  color: #cfe8ff;
+  background: linear-gradient(145deg, #1d4b70, #132c43);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.heroFooter {
+  align-items: flex-end;
+  gap: 14px 22px;
+  margin-top: 21px;
+  padding-top: 17px;
+  border-top: 1px solid rgba(132, 170, 201, 0.16);
+}
+
+.metadata {
+  gap: 7px;
+}
+
+.metaChip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid rgba(128, 164, 193, 0.15);
+  border-radius: 8px;
+  color: #93aabd;
+  background: rgba(5, 14, 22, 0.34);
+  font-size: 11px;
+}
+
+.metaChip strong {
+  color: #d7e8f6;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.stats {
+  flex: 0 0 auto;
+  gap: 16px;
+  color: #92a9bc;
+  font-size: 12px;
+}
+
+.stats strong {
+  color: #deebf7;
+  font-size: 14px;
+}
+
+.postCard {
+  margin-top: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(111, 149, 181, 0.2);
+  border-radius: 16px;
+  background: #0e151d;
+}
+
+.postBody {
+  min-height: 100px;
+  padding: 25px 28px;
+  color: #d9e3ed;
+  font-size: 15px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: #74899b;
+  font-style: italic;
+}
+
+.postActions {
+  padding: 12px 20px;
+  border-top: 1px solid rgba(128, 158, 184, 0.15);
+  background: rgba(4, 10, 16, 0.38);
+}
+
+.actionGroup {
+  gap: 7px;
+}
+
+.actionButton {
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid rgba(126, 158, 185, 0.24);
+  border-radius: 7px;
+  color: #a9c5dc;
+  background: rgba(17, 33, 47, 0.72);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.actionButton:hover {
+  border-color: rgba(130, 190, 235, 0.55);
+  color: #f2f8fd;
+  background: rgba(28, 57, 79, 0.84);
+}
+
+.dangerAction {
+  color: #f29699;
+}
+
+.dangerAction:hover {
+  border-color: rgba(232, 90, 95, 0.55);
+  color: #ffc0c1;
+  background: rgba(108, 27, 31, 0.42);
+}
+
+.notice {
+  margin-top: 12px;
+  padding: 11px 14px;
+  border: 1px solid rgba(242, 193, 78, 0.3);
+  border-radius: 9px;
+  color: #efd38d;
+  background: rgba(97, 72, 22, 0.2);
+  font-size: 13px;
+}
+
+.repliesSection {
+  margin-top: 28px;
+}
+
+.sectionHeading {
+  justify-content: flex-start;
+  margin-bottom: 14px;
+}
+
+.sectionHeading h2 {
+  margin: 5px 0 0;
+  color: #f1f6fb;
+  font-size: 23px;
+  letter-spacing: -0.02em;
+}
+
+.sectionHeading h2 span {
+  margin-left: 5px;
+  color: #8ca4b8;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.noReplies,
+.replyCard,
+.replyPrompt,
+.lockedNotice,
+.replyForm,
+.emptyState {
+  border: 1px solid rgba(111, 149, 181, 0.2);
+  border-radius: 14px;
+  background: rgba(13, 21, 29, 0.92);
+}
+
+.noReplies {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 19px 21px;
+  color: #c3d3e1;
+}
+
+.noRepliesIcon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(107, 171, 221, 0.25);
+  border-radius: 11px;
+  color: #8bc6f4;
+  background: rgba(30, 82, 122, 0.2);
+  font-size: 22px;
+}
+
+.noReplies strong {
+  color: #edf5fc;
+  font-size: 14px;
+}
+
+.noReplies p {
+  margin: 4px 0 0;
+  color: #93a9bb;
+  font-size: 13px;
+}
+
+.replyList {
+  display: grid;
+  gap: 10px;
+}
+
+.replyCard {
+  padding: 17px 19px;
+  transition: border-color 140ms ease;
+}
+
+.replyCard:hover {
+  border-color: rgba(111, 164, 208, 0.34);
+}
+
+.replyHidden {
+  border-style: dashed;
+  opacity: 0.72;
+}
+
+.replyHeader {
+  gap: 12px;
+}
+
+.replyAuthor {
+  justify-content: flex-start;
+  gap: 10px;
+  color: #f0f6fc;
+  font-size: 13px;
+}
+
+.replyAuthor > div {
+  display: grid;
+  gap: 3px;
+}
+
+.replyAuthor time {
+  color: #8197a9;
+  font-size: 11px;
+}
+
+.replyAvatar {
+  width: 31px;
+  height: 31px;
+  font-size: 12px;
+}
+
+.replyActions {
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.replyActions .actionButton {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.replyBody {
+  margin: 14px 0 0 41px;
+  color: #c6d4e0;
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.replyPrompt {
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 13px;
+  padding: 17px 19px;
+}
+
+.replyPrompt p {
+  margin: 0;
+  color: #b7c8d7;
+  font-size: 13px;
+}
+
+.primaryButton,
+.secondaryButton {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #fff;
+  background: #c7212b;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.primaryButton:hover,
+.secondaryButton:hover {
+  background: #e02a34;
+  transform: translateY(-1px);
+}
+
+.primaryButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+  transform: none;
+}
+
+.lockedNotice {
+  margin-top: 13px;
+  padding: 14px 16px;
+  color: #b6c4d0;
+  font-size: 13px;
+}
+
+.lockedNotice span {
+  margin-right: 7px;
+}
+
+.replyForm {
+  display: grid;
+  gap: 10px;
+  margin-top: 13px;
+  padding: 18px;
+}
+
+.replyForm label {
+  color: #e8f1f9;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.replyForm textarea {
+  width: 100%;
+  min-height: 112px;
+  resize: vertical;
+  padding: 12px 13px;
+  border: 1px solid rgba(126, 158, 185, 0.28);
+  border-radius: 9px;
+  outline: none;
+  color: #e4edf5;
+  background: #080e14;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.replyForm textarea::placeholder {
+  color: #697f91;
+}
+
+.replyForm textarea:focus {
+  border-color: #4b93c8;
+  box-shadow: 0 0 0 3px rgba(75, 147, 200, 0.16);
+}
+
+.gbStaffAttribution {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 8px;
+  color: #a9bfd2;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.gbStaffAttribution input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #247be8;
+}
+
+.formFooter {
+  gap: 12px;
+  color: #8398aa;
+  font-size: 11px;
+}
+
+.emptyState {
+  max-width: 680px;
+  margin: 30px auto 0;
+  padding: 35px;
+  text-align: center;
+}
+
+.emptyState h1 {
+  margin: 9px 0 8px;
+  color: #f0f6fc;
+  font-size: 28px;
+}
+
+.emptyState p {
+  margin: 0 0 20px;
+  color: #9bb0c2;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.secondaryButton {
+  background: #1a496b;
+}
+
+.secondaryButton:hover {
+  background: #21648f;
+}
+
+.backLink:focus-visible,
+.actionButton:focus-visible,
+.primaryButton:focus-visible,
+.secondaryButton:focus-visible {
+  outline: 2px solid #8ccaff;
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .page {
+    padding: 20px 12px 40px;
+  }
+
+  .threadHero {
+    padding: 21px 18px 17px;
+    border-radius: 14px;
+  }
+
+  .title {
+    font-size: clamp(25px, 7vw, 33px);
+  }
+
+  .heroFooter {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .postBody {
+    padding: 20px 18px;
+  }
+
+  .postActions {
+    padding: 11px 13px;
+  }
+
+  .replyCard {
+    padding: 14px;
+  }
+
+  .replyHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .replyActions {
+    justify-content: flex-start;
+    margin-left: 41px;
+  }
+
+  .replyPrompt {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 420px) {
+  .page {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .heroTopline {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .metadata {
+    align-items: flex-start;
+  }
+
+  .stats {
+    gap: 14px;
+  }
+
+  .formFooter {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .formFooter .primaryButton {
+    width: 100%;
+  }
+}

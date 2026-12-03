@@ -172,6 +172,7 @@ function GbAiWorkspace({ identity }: { identity: string }) {
     const conversation = buildGbAiConversation(messages, question);
     setBusy(true);
     setPendingQuestion(question);
+    setDraft("");
     progressSteps.current = [];
     setProgress([]);
     setError("");
@@ -197,9 +198,11 @@ function GbAiWorkspace({ identity }: { identity: string }) {
       setProgressHistory((previous) => [...previous, progressSteps.current]);
       setContext(snapshot);
       if (typeof payload.conversationId === "string") conversationId.current = payload.conversationId;
-      setDraft("");
     } catch (reason: unknown) {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "GB-AI could not respond.");
+      if (!controller.signal.aborted) {
+        setError(reason instanceof Error ? reason.message : "GB-AI could not respond.");
+        setDraft((current) => current || question);
+      }
     } finally {
       if (!controller.signal.aborted) {
         setBusy(false);
@@ -285,7 +288,7 @@ function GbAiWorkspace({ identity }: { identity: string }) {
               {messages.length === 0 && !pendingQuestion && <div className="gai-welcome"><span className="gai-mini-orb" /><h3>What are we working on?</h3></div>}
               {messages.map((message, index) => <div key={index}>{message.role === "assistant" && progressHistory[Math.floor(index / 2)]?.length > 0 && <div className="gai-working">{progressHistory[Math.floor(index / 2)].map((step, stepIndex) => <p key={stepIndex}>{step}</p>)}</div>}<article className={`gai-message gai-message-${message.role}`}><h3>{message.role === "user" ? "You" : "GB"}</h3>{message.role === "assistant" ? <div className="gai-markdown"><ReactMarkdown>{message.content}</ReactMarkdown></div> : <p>{message.content}</p>}</article></div>)}
               {pendingQuestion && <article className="gai-message gai-message-user"><h3>You</h3><p>{pendingQuestion}</p></article>}
-              {busy && <div className="gai-working" role="status">{progress.length ? progress.map((step, index) => <p key={index}>{step}</p>) : "GB is working..."}</div>}
+              {busy && <div className="gai-working" role="status">{progress.length ? progress.map((step, index) => <p key={index}>{step}</p>) : <p>✨ Thinking through your request…</p>}</div>}
               {busy && partialAnswer && <article className="gai-message gai-message-assistant"><h3>GB</h3><div className="gai-markdown"><ReactMarkdown>{partialAnswer}</ReactMarkdown></div></article>}
               <div ref={end} />
             </div>
@@ -299,6 +302,12 @@ function GbAiWorkspace({ identity }: { identity: string }) {
                   event.currentTarget.form?.requestSubmit();
                 }
               }} rows={3} />
+              <div>
+                <span>Enter to send · Shift+Enter for a new line</span>
+                <button type="submit" aria-label="Send message" disabled={busy || checking || !draft.trim()}>
+                  Send<span aria-hidden="true">↑</span>
+                </button>
+              </div>
             </form>
           </section>
         </div>

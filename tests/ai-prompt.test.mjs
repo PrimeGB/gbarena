@@ -28,6 +28,10 @@ check("complex tasks get structure without option dumps", () => {
   if (!AI_SYSTEM_PROMPT.includes("A complex task gets a structured, thorough response")) throw new Error("complex-task rule missing");
   if (!AI_SYSTEM_PROMPT.includes("Do not open with menus")) throw new Error("menu guard missing");
 });
+check("assistant voice stays natural and progress remains truthful", () => {
+  if (!AI_SYSTEM_PROMPT.includes("Sound natural, warm and confident rather than canned or robotic")) throw new Error("natural voice rule missing");
+  if (!AI_SYSTEM_PROMPT.includes("do not add decorative symbols to every sentence")) throw new Error("symbol usage rule missing");
+});
 check("project context is delimited as data", () => {
   const prompt = buildAiSystemPrompt("ref", "ctx");
   if (!prompt.includes("<gb_project>")) throw new Error("project context delimiter missing");

@@ -40,9 +40,11 @@ test("capability inventory validation and progress copy stay truthful and readab
   assert.equal(helpers.parseGbAiCapabilities({ ...capabilities, tools: [{ ...capabilities.tools[0], handler: "secret" }] }).tools[0].name, "web_search");
   assert.equal(helpers.parseGbAiCapabilities({ ...capabilities, agents: [{ ...capabilities.agents[0], state: "online" }] }).agents[0].state, "online");
   assert.equal(helpers.parseGbAiCapabilities({ ...capabilities, connections: [{ ...capabilities.connections[0], state: "unknown" }] }), null);
-  assert.equal(helpers.formatGbAiProgress({ type: "tool_started", name: "web_deep_research" }), "Researching across public sources...");
-  assert.equal(helpers.formatGbAiProgress({ type: "tool_finished", name: "web_search", ok: false, needsApproval: false }), "Could not complete: searching public sources.");
-  assert.equal(helpers.formatGbAiProgress({ type: "tool_started", name: "unexpected_tool" }), "Checking a connected capability...");
+  assert.equal(helpers.formatGbAiProgress({ type: "tool_started", name: "web_deep_research" }), "🌐 Researching across public sources...");
+  assert.equal(helpers.formatGbAiProgress({ type: "tool_finished", name: "web_search", ok: false, needsApproval: false }), "⚠️ Could not complete: searching public sources.");
+  assert.equal(helpers.formatGbAiProgress({ type: "tool_finished", name: "inspect_team", ok: true, needsApproval: false }), "✅ Done: checking gamebattles data.");
+  assert.equal(helpers.formatGbAiProgress({ type: "tool_finished", name: "web_fetch", ok: false, needsApproval: true }), "⏳ Waiting for Founder confirmation: reading a public source.");
+  assert.equal(helpers.formatGbAiProgress({ type: "tool_started", name: "unexpected_tool" }), "🧭 Checking a connected capability...");
 });
 
 test("Agents panel groups truthful worker, connection and tool information", () => {
@@ -133,6 +135,7 @@ test("chat sends on Enter but preserves Shift+Enter and IME composition", () => 
   const visibleText = collectText(tree);
   assert.match(visibleText, /Command Center/);
   assert.match(visibleText, /Agents/);
+  assert.match(visibleText, /Send/);
   for (const removed of ["Founder workspace", "GB-AI model", "Staff area", "Ready to talk", "AI CORE / STANDBY", "Private session", "Founder confirmation"]) {
     assert.doesNotMatch(visibleText, new RegExp(removed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   }
@@ -152,6 +155,74 @@ test("chat sends on Enter but preserves Shift+Enter and IME composition", () => 
     });
     assert.equal(prevented, shouldSend);
     assert.equal(submitted, shouldSend);
+  }
+});
+
+test("chat clears the sent draft before the response stream completes", async () => {
+  const states = [
+    { identity: "founder", allowed: true, error: "" }, null, [], "hello", false, "", [], "", [], false,
+    "conversation", "overview", "chat", "", null, "", [], null, "",
+  ];
+  const stateChanges = [];
+  let stateIndex = 0;
+  let resolveFetch;
+  const page = load("app/staff/gb-ai/page.tsx", {
+    react: {
+      useState: (initial) => {
+        const index = stateIndex++;
+        const value = states[index] ?? initial;
+        return [value, (next) => {
+          const updated = typeof next === "function" ? next(states[index]) : next;
+          states[index] = updated;
+          stateChanges.push({ index, value: updated });
+        }];
+      },
+      useEffect: () => {},
+      useRef: () => ({ current: null }),
+    },
+    "react/jsx-runtime": { Fragment, jsx, jsxs },
+    "next/link": {},
+    "react-markdown": {},
+    "@/lib/supabase": { supabase: { auth: { getSession: async () => ({
+      data: { session: { access_token: "test-token" } }, error: null,
+    }) } } },
+    "@/lib/useUser": { useUser: () => ({ user: { id: "founder" }, loading: false }) },
+    "@/lib/gbAi": helpers,
+    "./AiCore": {},
+    "./AgentsPanel": { default: () => null },
+    "./SchedulePanel": {},
+    "./gb-ai.css": {},
+  });
+  const workspace = page.default();
+  const tree = workspace.type(workspace.props);
+  const findComposer = (node) => {
+    if (!node || typeof node !== "object") return null;
+    if (node.type === "form" && node.props.className === "gai-composer") return node;
+    const children = node.props?.children;
+    for (const child of Array.isArray(children) ? children : [children]) {
+      const found = findComposer(child);
+      if (found) return found;
+    }
+    return null;
+  };
+  const composer = findComposer(tree);
+  assert.ok(composer);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = () => new Promise((resolve) => { resolveFetch = resolve; });
+  try {
+    const submission = composer.props.onSubmit({ preventDefault() {} });
+    assert.ok(stateChanges.some((change) => change.index === 3 && change.value === ""));
+    await Promise.resolve();
+    assert.equal(typeof resolveFetch, "function");
+    resolveFetch(new Response(JSON.stringify({
+      answer: "Done.",
+      context: snapshot,
+      conversationId: "conversation-1",
+    }), { headers: { "Content-Type": "application/json" } }));
+    await submission;
+    assert.equal(states[3], "");
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
 

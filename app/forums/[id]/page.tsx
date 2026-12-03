@@ -1,20 +1,25 @@
 "use client";
 
 import Link from "next/link";
-
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
+import styles from "./thread.module.css";
 
 type ForumPost = {
   id: number;
-  user_id: string;
-  author: string;
-  category: string;
-  system: string;
-  game: string;
+  user_id: string | null;
+  author: string | null;
+  category: string | null;
+  system: string | null;
+  game: string | null;
+  ladder: string | null;
+  type: string | null;
   subject: string;
-  message: string;
+  message: string | null;
+  replies: number | null;
+  views: number | null;
+  created_at: string;
   pinned: boolean;
   locked: boolean;
   hidden: boolean;
@@ -22,51 +27,103 @@ type ForumPost = {
 
 type ForumReply = {
   id: number;
-  user_id: string;
-  author: string;
+  user_id: string | null;
+  author: string | null;
   message: string;
   hidden: boolean;
+  created_at: string;
 };
 
+function formatTimestamp(value: string | null | undefined) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
 export default function ForumThreadPage() {
-  const params = useParams();
-  const id = params?.id as string | undefined;
+  const params = useParams<{ id: string }>();
+  const id = params?.id;
   const [post, setPost] = useState<ForumPost | null>(null);
   const [replies, setReplies] = useState<ForumReply[]>([]);
   const [replyText, setReplyText] = useState("");
   const [userId, setUserId] = useState<string | null>(null);
   const [isStaff, setIsStaff] = useState(false);
   const [canManageThreads, setCanManageThreads] = useState(false);
+  const [canPostAsGbStaff, setCanPostAsGbStaff] = useState(false);
+  const [postAsGbStaff, setPostAsGbStaff] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async () => {
-    if (!id) return;
+    if (!id) {
+      setLoaded(true);
+      return;
+    }
+
+    setLoaded(false);
+    setLoadError("");
     const { data: sessionData } = await supabase.auth.getSession();
     const uid = sessionData.session?.user.id ?? null;
     setUserId(uid);
 
     if (uid) {
-      const [moderation, administration] = await Promise.all([
+      const [moderation, administration, profile] = await Promise.all([
         supabase.rpc("has_staff_permission", { permission_key: "basic_moderation" }),
         supabase.rpc("has_staff_permission", { permission_key: "staff_access" }),
+        supabase.from("profiles").select("role").eq("id", uid).maybeSingle(),
       ]);
-      if (moderation.error || administration.error) {
-        setMessage(`Staff permissions could not be checked: ${moderation.error?.message || administration.error?.message}`);
+      if (moderation.error || administration.error || profile.error) {
+        setMessage(`Staff permissions could not be checked: ${moderation.error?.message || administration.error?.message || profile.error?.message}`);
       }
       setIsStaff(moderation.data === true);
       setCanManageThreads(administration.data === true);
+      setCanPostAsGbStaff(administration.data === true && profile.data?.role === "owner");
+    } else {
+      setIsStaff(false);
+      setCanManageThreads(false);
+      setCanPostAsGbStaff(false);
+      setPostAsGbStaff(false);
     }
 
-    const { data: p } = await supabase.from("forum_posts").select("*").eq("id", id).maybeSingle();
-    setPost(p || null);
+    const { data: loadedPost, error: postError } = await supabase
+      .from("forum_posts")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
 
-    const { data: r } = await supabase
+    if (postError) {
+      setPost(null);
+      setReplies([]);
+      setLoadError("This thread could not be loaded. Please try again.");
+      setLoaded(true);
+      return;
+    }
+
+    if (!loadedPost) {
+      setPost(null);
+      setReplies([]);
+      setLoaded(true);
+      return;
+    }
+
+    setPost(loadedPost);
+    const { data: loadedReplies, error: repliesError } = await supabase
       .from("forum_replies")
       .select("*")
       .eq("post_id", id)
       .order("created_at", { ascending: true });
-    setReplies(r || []);
+
+    if (repliesError) {
+      setReplies([]);
+      setLoadError("The thread loaded, but its replies could not be retrieved.");
+    } else {
+      setReplies(loadedReplies || []);
+    }
     setLoaded(true);
   }, [id]);
 
@@ -79,13 +136,58 @@ export default function ForumThreadPage() {
     e.preventDefault();
     setMessage("");
     if (!replyText.trim() || !id) return;
-    const { error } = await supabase.from("forum_replies").insert([{ post_id: Number(id), message: replyText.trim() }]);
+
+    if (postAsGbStaff) {
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !data.session) {
+        setMessage("Sign in again before posting as GB-Staff.");
+        return;
+      }
+
+      try {
+        const response = await fetch("/api/staff/forum/gb-ai", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${data.session.access_token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ action: "create_reply", postId: Number(id), message: replyText.trim() }),
+          cache: "no-store",
+        });
+        const result: unknown = await response.json();
+        const inserted = typeof result === "object" && result !== null && "posted" in result && result.posted === true;
+        const attributed = typeof result === "object" && result !== null && "posted" in result &&
+          result.posted === true && "author" in result && result.author === "GB-Staff";
+        if (!response.ok || !attributed) {
+          const errorMessage = typeof result === "object" && result !== null && "error" in result &&
+            typeof result.error === "string" ? result.error : "The GB-Staff reply was not confirmed.";
+          if (inserted) {
+            setReplyText("");
+            setPostAsGbStaff(false);
+            void load();
+          }
+          setMessage(errorMessage);
+          return;
+        }
+        setReplyText("");
+        setPostAsGbStaff(false);
+        setMessage("Reply posted as GB-Staff.");
+        void load();
+      } catch {
+        setMessage("The GB-Staff reply request failed. Please retry.");
+      }
+      return;
+    }
+
+    const { error } = await supabase
+      .from("forum_replies")
+      .insert([{ post_id: Number(id), message: replyText.trim() }]);
     if (error) {
       setMessage(error.message);
       return;
     }
     setReplyText("");
-    load();
+    void load();
   }
 
   async function report(targetType: "post" | "reply", targetId: number) {
@@ -101,20 +203,51 @@ export default function ForumThreadPage() {
     if (!id) return;
     const { error } = await supabase.from("forum_posts").update(fields).eq("id", id);
     if (error) setMessage(error.message);
-    else load();
+    else void load();
   }
 
   async function hideReply(replyId: number, hidden: boolean) {
     const { error } = await supabase.from("forum_replies").update({ hidden }).eq("id", replyId);
     if (error) setMessage(error.message);
-    else load();
+    else void load();
+  }
+
+  async function labelReplyAsGbStaff(replyId: number) {
+    const { data, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !data.session) {
+      setMessage("Sign in again before changing reply attribution.");
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/staff/forum/gb-ai", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${data.session.access_token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action: "label_reply", replyId }),
+        cache: "no-store",
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        const errorMessage = typeof result === "object" && result !== null && "error" in result &&
+          typeof result.error === "string" ? result.error : "Reply attribution could not be updated.";
+        setMessage(errorMessage);
+        return;
+      }
+      setMessage("Reply attribution updated to GB-Staff.");
+      void load();
+    } catch {
+      setMessage("The attribution request failed. Please retry.");
+    }
   }
 
   async function deleteReply(replyId: number) {
     if (!window.confirm("Delete this reply?")) return;
     const { error } = await supabase.from("forum_replies").delete().eq("id", replyId);
     if (error) setMessage(error.message);
-    else load();
+    else void load();
   }
 
   async function deleteThread() {
@@ -125,107 +258,226 @@ export default function ForumThreadPage() {
     else window.location.assign("/forums");
   }
 
-  const linkBtn = { background: "none", border: "none", color: "#8193a1", cursor: "pointer", fontSize: 11, marginLeft: 10, padding: 0 } as const;
-
   if (!post) {
     return (
-      <div style={{ padding: 20, color: "#d7e2ee", background: "#000", minHeight: "60vh" }}>
-        <h2>{loaded ? "Thread not found" : "Loading..."}</h2>
-        {loaded && <p>The requested forum thread could not be located.</p>}
-        <Link href="/forums" style={{ color: "#7fc0ff" }}>
-          Back to forums
-        </Link>
-      </div>
+      <main className={styles.page}>
+        <div className={styles.shell}>
+          <Link className={styles.backLink} href="/forums">
+            <span aria-hidden="true">‹</span> Forums
+          </Link>
+          <section className={styles.emptyState} aria-live="polite">
+            <span className={styles.eyebrow}>Community</span>
+            <h1>{loaded ? "Thread not found" : "Loading thread"}</h1>
+            <p>
+              {loadError ||
+                (loaded ? "The requested forum thread could not be located." : "Getting the conversation ready…")}
+            </p>
+            {loaded && <Link className={styles.secondaryButton} href="/forums">Back to forums</Link>}
+          </section>
+        </div>
+      </main>
     );
   }
 
+  const metadata = [
+    { label: "Board", value: post.category },
+    { label: "Platform", value: post.system },
+    { label: "Game", value: post.game },
+    { label: "Ladder", value: post.ladder },
+    { label: "Post type", value: post.type },
+  ].filter((item): item is { label: string; value: string } => Boolean(item.value?.trim()));
+
+  const createdAt = formatTimestamp(post.created_at);
+
   return (
-    <div style={{ padding: 20, color: "#d7e2ee", background: "#000", minHeight: "60vh" }}>
-      <h2 style={{ color: "#7fc0ff" }}>
-        {post.pinned ? "📌 " : ""}
-        {post.locked ? "🔒 " : ""}
-        {post.subject}
-        {post.hidden ? " (hidden)" : ""}
-      </h2>
-      <div style={{ marginBottom: 8, color: "#a9c3db" }}>
-        By {post.author} — {post.category} — {post.system} / {post.game}
-      </div>
-      <div style={{ background: "#07111b", padding: 14, border: "1px solid #3b7fc2" }}>
-        <p style={{ whiteSpace: "pre-wrap" }}>{post.message || "(no message)"}</p>
-      </div>
+    <main className={styles.page}>
+      <div className={styles.shell}>
+        <Link className={styles.backLink} href="/forums">
+          <span aria-hidden="true">‹</span> Forums
+        </Link>
 
-      <div style={{ marginTop: 8 }}>
-        {userId && post.user_id !== userId && (
-          <button type="button" style={{ ...linkBtn, marginLeft: 0 }} onClick={() => report("post", post.id)}>
-            Report
-          </button>
-        )}
-        {isStaff && (
-          <>
-            {canManageThreads && <button type="button" style={linkBtn} onClick={() => updatePost({ pinned: !post.pinned })}>
-              {post.pinned ? "Unpin" : "Pin"}
-            </button>}
-            {canManageThreads && <button type="button" style={linkBtn} onClick={() => updatePost({ locked: !post.locked })}>
-              {post.locked ? "Unlock" : "Lock"}
-            </button>}
-            <button type="button" style={linkBtn} onClick={() => updatePost({ hidden: !post.hidden })}>
-              {post.hidden ? "Unhide" : "Hide"}
-            </button>
-          </>
-        )}
-        {userId && (canManageThreads || post.user_id === userId) && (
-          <button type="button" style={linkBtn} onClick={deleteThread}>Delete thread</button>
-        )}
-      </div>
+        <header className={styles.threadHero}>
+          <div className={styles.heroTopline}>
+            <span className={styles.eyebrow}>Community thread</span>
+            <div className={styles.statusList} aria-label="Thread status">
+              {post.pinned && <span className={`${styles.statusBadge} ${styles.pinned}`}>Pinned</span>}
+              {post.locked && <span className={`${styles.statusBadge} ${styles.locked}`}>Locked</span>}
+              {post.hidden && <span className={`${styles.statusBadge} ${styles.hidden}`}>Hidden</span>}
+            </div>
+          </div>
+          <h1 className={styles.title}>{post.subject}</h1>
+          <div className={styles.authorLine}>
+            <span className={styles.authorMark} aria-hidden="true">
+              {(post.author || "P").slice(0, 1).toUpperCase()}
+            </span>
+            <span>
+              Posted by <strong>{post.author || "Player"}</strong>
+              {createdAt && <time dateTime={post.created_at}> · {createdAt}</time>}
+            </span>
+          </div>
+          <div className={styles.heroFooter}>
+            <div className={styles.metadata}>
+              {metadata.map((item) => (
+                <span className={styles.metaChip} key={item.label}>
+                  <span>{item.label}</span>
+                  <strong>{item.value}</strong>
+                </span>
+              ))}
+            </div>
+            <div className={styles.stats} aria-label="Thread activity">
+              <span><strong>{post.replies ?? replies.length}</strong> replies</span>
+              <span><strong>{post.views ?? 0}</strong> views</span>
+            </div>
+          </div>
+        </header>
 
-      {message && <div style={{ marginTop: 10, color: "#f2c14e", fontSize: 13 }}>{message}</div>}
-
-      <div style={{ marginTop: 18 }}>
-        <h3 style={{ color: "#f2c14e" }}>Replies</h3>
-        {replies.length === 0 && <div style={{ color: "#a9c3db" }}>No replies yet.</div>}
-        {replies.map((r) => (
-          <div key={r.id} style={{ borderTop: "1px solid #13293d", padding: 10, opacity: r.hidden ? 0.5 : 1 }}>
-            <div style={{ color: "#7fc0ff", fontWeight: 700 }}>
-              {r.author}
-              {userId && r.user_id !== userId && (
-                <button type="button" style={linkBtn} onClick={() => report("reply", r.id)}>
-                  Report
-                </button>
-              )}
-              {(isStaff || r.user_id === userId) && (
-                <button type="button" style={linkBtn} onClick={() => deleteReply(r.id)}>
-                  Delete
+        <article className={styles.postCard}>
+          <div className={styles.postBody}>{post.message || <span className={styles.muted}>(no message)</span>}</div>
+          <div className={styles.postActions}>
+            <div className={styles.actionGroup}>
+              {userId && post.user_id !== userId && (
+                <button className={styles.actionButton} type="button" onClick={() => report("post", post.id)}>
+                  Report thread
                 </button>
               )}
               {isStaff && (
-                <button type="button" style={linkBtn} onClick={() => hideReply(r.id, !r.hidden)}>
-                  {r.hidden ? "Unhide" : "Hide"}
+                <>
+                  {canManageThreads && (
+                    <button className={styles.actionButton} type="button" onClick={() => updatePost({ pinned: !post.pinned })}>
+                      {post.pinned ? "Unpin" : "Pin"}
+                    </button>
+                  )}
+                  {canManageThreads && (
+                    <button className={styles.actionButton} type="button" onClick={() => updatePost({ locked: !post.locked })}>
+                      {post.locked ? "Unlock" : "Lock"}
+                    </button>
+                  )}
+                  <button className={styles.actionButton} type="button" onClick={() => updatePost({ hidden: !post.hidden })}>
+                    {post.hidden ? "Unhide" : "Hide"}
+                  </button>
+                </>
+              )}
+              {userId && (canManageThreads || post.user_id === userId) && (
+                <button className={`${styles.actionButton} ${styles.dangerAction}`} type="button" onClick={deleteThread}>
+                  Delete thread
                 </button>
               )}
             </div>
-            <div style={{ color: "#a9c3db", whiteSpace: "pre-wrap" }}>{r.message}</div>
           </div>
-        ))}
+        </article>
 
-        {!userId ? (
-          <div style={{ marginTop: 12, color: "#a9c3db" }}>
-            <Link href="/login" style={{ color: "#7fc0ff" }}>Log in</Link> to reply.
+        {(message || loadError) && (
+          <div className={styles.notice} role={loadError ? "alert" : "status"}>
+            {message || loadError}
           </div>
-        ) : post.locked ? (
-          <div style={{ marginTop: 12, color: "#a9c3db" }}>This thread is locked.</div>
-        ) : (
-          <form onSubmit={submitReply} style={{ marginTop: 12 }}>
-            <textarea value={replyText} onChange={(e) => setReplyText(e.target.value)} style={{ width: "100%", minHeight: 80, padding: 8 }} />
-            <button style={{ marginTop: 8, background: "#c40000", color: "#fff", padding: "8px 12px", border: "none" }} type="submit">Reply</button>
-          </form>
         )}
-      </div>
 
-      <div style={{ marginTop: 12 }}>
-        <Link href="/forums" style={{ color: "#cfeefe" }}>
-          Back to forums
-        </Link>
+        <section className={styles.repliesSection} aria-labelledby="replies-heading">
+          <div className={styles.sectionHeading}>
+            <div>
+              <span className={styles.eyebrow}>The conversation</span>
+              <h2 id="replies-heading">Replies <span>{replies.length}</span></h2>
+            </div>
+          </div>
+
+          {replies.length === 0 ? (
+            <div className={styles.noReplies}>
+              <span className={styles.noRepliesIcon} aria-hidden="true">↳</span>
+              <div>
+                <strong>Start the conversation</strong>
+                <p>There are no replies yet. Share a helpful response with the community.</p>
+              </div>
+            </div>
+          ) : (
+            <div className={styles.replyList}>
+              {replies.map((reply) => {
+                const replyCreatedAt = formatTimestamp(reply.created_at);
+                return (
+                  <article className={`${styles.replyCard} ${reply.hidden ? styles.replyHidden : ""}`} key={reply.id}>
+                    <div className={styles.replyHeader}>
+                      <div className={styles.replyAuthor}>
+                        <span className={styles.replyAvatar} aria-hidden="true">
+                          {(reply.author || "P").slice(0, 1).toUpperCase()}
+                        </span>
+                        <div>
+                          <strong>{reply.author || "Player"}</strong>
+                          {replyCreatedAt && <time dateTime={reply.created_at}>{replyCreatedAt}</time>}
+                        </div>
+                      </div>
+                      <div className={styles.replyActions}>
+                        {reply.hidden && <span className={`${styles.statusBadge} ${styles.hidden}`}>Hidden</span>}
+                        {userId && reply.user_id !== userId && (
+                          <button className={styles.actionButton} type="button" onClick={() => report("reply", reply.id)}>
+                            Report
+                          </button>
+                        )}
+                        {(isStaff || reply.user_id === userId) && (
+                          <button className={`${styles.actionButton} ${styles.dangerAction}`} type="button" onClick={() => deleteReply(reply.id)}>
+                            Delete
+                          </button>
+                        )}
+                        {isStaff && (
+                          <button className={styles.actionButton} type="button" onClick={() => hideReply(reply.id, !reply.hidden)}>
+                            {reply.hidden ? "Unhide" : "Hide"}
+                          </button>
+                        )}
+                        {canManageThreads && reply.user_id === userId && reply.author !== "GB-Staff" && (
+                          <button
+                            className={styles.actionButton}
+                            type="button"
+                            onClick={() => labelReplyAsGbStaff(reply.id)}
+                          >
+                            Use GB-Staff attribution
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className={styles.replyBody}>{reply.message}</div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {!userId ? (
+            <div className={styles.replyPrompt}>
+              <p>Join the conversation and share your thoughts.</p>
+              <Link className={styles.primaryButton} href="/login">Log in to reply</Link>
+            </div>
+          ) : post.locked ? (
+            <div className={styles.lockedNotice}>
+              <span aria-hidden="true">🔒</span> This thread is locked. New replies are turned off.
+            </div>
+          ) : (
+            <form className={styles.replyForm} onSubmit={submitReply}>
+              <label htmlFor="reply-message">Write a reply</label>
+              <textarea
+                id="reply-message"
+                value={replyText}
+                onChange={(e) => setReplyText(e.target.value)}
+                placeholder="Add something helpful to the conversation…"
+                required
+              />
+              {canPostAsGbStaff && (
+                <label className={styles.gbStaffAttribution}>
+                  <input
+                    type="checkbox"
+                    checked={postAsGbStaff}
+                    onChange={(event) => setPostAsGbStaff(event.target.checked)}
+                  />
+                  Post this AI-written update as GB-Staff
+                </label>
+              )}
+              <div className={styles.formFooter}>
+                <span>Keep it respectful and on topic.</span>
+                <button className={styles.primaryButton} type="submit" disabled={!replyText.trim()}>
+                  {postAsGbStaff ? "Post as GB-Staff" : "Post reply"}
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

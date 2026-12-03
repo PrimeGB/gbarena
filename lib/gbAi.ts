@@ -40,28 +40,28 @@ export const GB_AI_CONTEXT_FIELDS = [
 
 const AGENT_STATES: GbAiAgentState[] = ["available", "blocked", "online", "configured", "offline", "disabled"];
 const CONNECTION_STATES: GbAiConnectionState[] = ["connected", "configured", "available", "needs_connection", "disabled"];
-const PROGRESS_LABELS: Record<string, string> = {
-  web_search: "Searching public sources",
-  web_fetch: "Reading a public source",
-  web_deep_research: "Researching across public sources",
-  memory_recall: "Checking saved project knowledge",
-  memory_remember: "Saving verified project knowledge",
-  project_search: "Searching project context",
-  project_read: "Reading project context",
-  project_architecture: "Reviewing project structure",
-  inspect_team: "Checking GameBattles data",
-  specialist_panel: "Reviewing specialist findings",
-  delegate: "Consulting a specialist",
-  local_agent_status: "Checking worker status",
-  local_create_task: "Creating a development task",
-  local_list_tasks: "Checking development tasks",
-  local_task_status: "Checking task progress",
-  local_task_checkpoint: "Reviewing task recovery details",
-  discord_guild_info: "Checking Discord details",
-  discord_list_channels: "Checking Discord channels",
-  discord_list_roles: "Checking Discord roles",
-  vercel_list_deployments: "Checking deployment status",
-  cloudflare_list_workers: "Checking Worker status",
+const PROGRESS_LABELS: Record<string, { icon: string; label: string }> = {
+  web_search: { icon: "🔎", label: "Searching public sources" },
+  web_fetch: { icon: "📖", label: "Reading a public source" },
+  web_deep_research: { icon: "🌐", label: "Researching across public sources" },
+  memory_recall: { icon: "🧠", label: "Checking saved project knowledge" },
+  memory_remember: { icon: "📌", label: "Saving verified project knowledge" },
+  project_search: { icon: "🔍", label: "Searching project context" },
+  project_read: { icon: "📄", label: "Reading project context" },
+  project_architecture: { icon: "🏗️", label: "Reviewing project structure" },
+  inspect_team: { icon: "🎮", label: "Checking GameBattles data" },
+  specialist_panel: { icon: "🤝", label: "Reviewing specialist findings" },
+  delegate: { icon: "🤝", label: "Consulting a specialist" },
+  local_agent_status: { icon: "🟢", label: "Checking worker status" },
+  local_create_task: { icon: "🛠️", label: "Creating a development task" },
+  local_list_tasks: { icon: "📋", label: "Checking development tasks" },
+  local_task_status: { icon: "⏱️", label: "Checking task progress" },
+  local_task_checkpoint: { icon: "🧷", label: "Reviewing task recovery details" },
+  discord_guild_info: { icon: "💬", label: "Checking Discord details" },
+  discord_list_channels: { icon: "💬", label: "Checking Discord channels" },
+  discord_list_roles: { icon: "💬", label: "Checking Discord roles" },
+  vercel_list_deployments: { icon: "🚀", label: "Checking deployment status" },
+  cloudflare_list_workers: { icon: "☁️", label: "Checking Worker status" },
 };
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -100,19 +100,21 @@ export function parseGbAiCapabilities(value: unknown): GbAiCapabilities | null {
 
 export function formatGbAiProgress(progress: GbAiProgress): string | null {
   if (progress.type === "started" || progress.type === "text_delta") return null;
-  const label = PROGRESS_LABELS[progress.name] ??
-    (progress.name.startsWith("inspect_") ? "Checking GameBattles data"
-      : progress.name.startsWith("discord_") ? "Working with Discord"
-        : progress.name.startsWith("local_") ? "Checking task coordination"
-          : progress.name.startsWith("memory_") ? "Checking shared project knowledge"
-            : progress.name.startsWith("project_") ? "Checking project information"
-              : progress.name.startsWith("scheduler_") ? "Checking scheduled work"
-                : progress.name.startsWith("vercel_") ? "Checking deployment information"
-                  : progress.name.startsWith("cloudflare_") ? "Checking Cloudflare information"
-                    : "Checking a connected capability");
-  if (progress.type === "tool_started") return `${label}...`;
-  if (progress.needsApproval) return `Waiting for Founder confirmation: ${label.toLowerCase()}.`;
-  return progress.ok ? `Done: ${label.toLowerCase()}.` : `Could not complete: ${label.toLowerCase()}.`;
+  const presentation = PROGRESS_LABELS[progress.name] ??
+    (progress.name.startsWith("inspect_") ? { icon: "🎮", label: "Checking GameBattles data" }
+      : progress.name.startsWith("discord_") ? { icon: "💬", label: "Working with Discord" }
+        : progress.name.startsWith("local_") ? { icon: "🛠️", label: "Checking task coordination" }
+          : progress.name.startsWith("memory_") ? { icon: "🧠", label: "Checking shared project knowledge" }
+            : progress.name.startsWith("project_") ? { icon: "📂", label: "Checking project information" }
+              : progress.name.startsWith("scheduler_") ? { icon: "🗓️", label: "Checking scheduled work" }
+                : progress.name.startsWith("vercel_") ? { icon: "🚀", label: "Checking deployment information" }
+                  : progress.name.startsWith("cloudflare_") ? { icon: "☁️", label: "Checking Cloudflare information" }
+                    : { icon: "🧭", label: "Checking a connected capability" });
+  if (progress.type === "tool_started") return `${presentation.icon} ${presentation.label}...`;
+  if (progress.needsApproval) return `⏳ Waiting for Founder confirmation: ${presentation.label.toLowerCase()}.`;
+  return progress.ok
+    ? `✅ Done: ${presentation.label.toLowerCase()}.`
+    : `⚠️ Could not complete: ${presentation.label.toLowerCase()}.`;
 }
 
 export function parseGbAiMessages(value: unknown): GbAiMessage[] | null {
