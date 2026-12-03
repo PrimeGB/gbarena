@@ -35,7 +35,7 @@ async function handle(request: Request) {
   }
   const wantsStream = request.method === "POST" && request.headers.get("accept")?.includes("application/x-ndjson");
   try {
-    if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1") {
+    if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1" && request.method !== "GET") {
       const response = await fetch(WORKER_ENDPOINT + new URL(request.url).search, {
         method: request.method,
         headers: {

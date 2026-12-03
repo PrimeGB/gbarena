@@ -643,6 +643,35 @@ test("Vercel relays Founder JSON requests only to the fixed Worker and never for
   }
 });
 
+test("Vercel reads Founder capability inventory locally when Worker inference is enabled", async () => {
+  const previousEnv = process.env.VERCEL_ENV;
+  const previousWorker = process.env.GB_AI_USE_WORKER;
+  const previousFetch = globalThis.fetch;
+  process.env.VERCEL_ENV = "production";
+  process.env.GB_AI_USE_WORKER = "1";
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    throw new Error("Read-only inventory must not call the Worker.");
+  };
+  try {
+    const h = harness({ blocked: true });
+    const response = await h.route.GET(new Request("https://example.test/api/staff/gb-ai", {
+      headers: { Authorization: "Bearer test-token" },
+    }));
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.capabilities.tools[0].name, "web_fetch");
+    assert.equal(fetchCalls, 0);
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = previousEnv;
+    if (previousWorker === undefined) delete process.env.GB_AI_USE_WORKER;
+    else process.env.GB_AI_USE_WORKER = previousWorker;
+  }
+});
+
 test("Vercel preserves Founder Worker progress streams without buffering", async () => {
   const previousEnv = process.env.VERCEL_ENV;
   const previousWorker = process.env.GB_AI_USE_WORKER;
