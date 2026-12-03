@@ -261,7 +261,7 @@ function GbAiWorkspace({ identity }: { identity: string }) {
                         <option value="">Existing deployment configuration</option>
                         {modelSettings.providers.map((provider) => <option key={provider} value={provider}>{provider}</option>)}
                       </select></label>
-                      {modelSettings.provider && <label>Model <input value={modelSettings.model} maxLength={160} required pattern="[A-Za-z0-9_@./:-]+" disabled={busy} onChange={(event) => setModelSettings({ ...modelSettings, model: event.target.value })} /></label>}
+                      {modelSettings.provider && <label>Model <input value={modelSettings.model} maxLength={160} required pattern="^(?:\w|@|\.|/|:|-){1,160}$" disabled={busy} onChange={(event) => setModelSettings({ ...modelSettings, model: event.target.value })} /></label>}
                       <button type="submit" disabled={busy}>Save model</button>
                       <p>New provider choices require verified zero-charge access. Credentials are never shown here.</p>
                     </form>}

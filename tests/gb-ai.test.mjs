@@ -85,6 +85,15 @@ test("chat sends on Enter but preserves Shift+Enter and IME composition", () => 
   }
 });
 
+test("Founder model input pattern is valid in Unicode-set mode", () => {
+  const source = readFileSync("app/staff/gb-ai/page.tsx", "utf8");
+  const pattern = source.match(/pattern="([^"]+)"/)?.[1];
+  assert.ok(pattern);
+  const validate = new RegExp(pattern, "v");
+  assert.equal(validate.test("@cf/meta/llama-3.3-70b-instruct-fp8-fast"), true);
+  assert.equal(validate.test("model with spaces"), false);
+});
+
 test("planner accepts both dated tasks and completed reminders", () => {
   const items = [
     { id: "task", title: "Plan next community cup", kind: "task", dueAt: "2026-12-01T18:00:00.000Z", completed: false },
