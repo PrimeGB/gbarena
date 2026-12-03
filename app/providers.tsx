@@ -41,6 +41,8 @@ function CopilotPageContext() {
 }
 
 export default function Providers({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const isGbAiWorkspace = pathname === "/staff/gb-ai" || pathname.startsWith("/staff/gb-ai/");
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const authHeadersValue = useMemo(
     () => (accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
@@ -66,7 +68,7 @@ export default function Providers({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
-      {accessToken ? (
+      {accessToken && !isGbAiWorkspace ? (
         <CopilotKit
           runtimeUrl="/api/copilotkit"
           headers={authHeadersValue}

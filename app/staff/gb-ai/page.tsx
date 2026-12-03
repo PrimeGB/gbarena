@@ -5,8 +5,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@/lib/useUser";
-import { buildGbAiConversation, isRecord, parseGbAiContext, readGbAiStream, type GbAiContext, type GbAiMessage, type GbAiProgress } from "@/lib/gbAi";
+import { buildGbAiConversation, formatGbAiProgress, isRecord, parseGbAiCapabilities, parseGbAiContext, readGbAiStream, type GbAiCapabilities, type GbAiContext, type GbAiMessage, type GbAiProgress } from "@/lib/gbAi";
 import AiCore from "./AiCore";
+import AgentsPanel from "./AgentsPanel";
 import SchedulePanel from "./SchedulePanel";
 import "./gb-ai.css";
 
@@ -55,9 +56,8 @@ function GbAiWorkspace({ identity }: { identity: string }) {
   const [progress, setProgress] = useState<string[]>([]);
   const [pendingQuestion, setPendingQuestion] = useState("");
   const [progressHistory, setProgressHistory] = useState<string[][]>([]);
-  const [connected, setConnected] = useState(false);
   const [checking, setChecking] = useState(true);
-  const [workspace, setWorkspace] = useState<"conversation" | "discord" | "site" | "schedule" | "commands">("conversation");
+  const [workspace, setWorkspace] = useState<"conversation" | "agents" | "discord" | "site" | "schedule" | "commands">("conversation");
   const [siteView, setSiteView] = useState<"overview" | "competition" | "queues">("overview");
   const [mobileView, setMobileView] = useState<"core" | "chat">("core");
   const [partialAnswer, setPartialAnswer] = useState("");
@@ -66,6 +66,8 @@ function GbAiWorkspace({ identity }: { identity: string }) {
   } | null>(null);
   const [workerStatus, setWorkerStatus] = useState("");
   const [taskStatus, setTaskStatus] = useState<string[]>([]);
+  const [capabilities, setCapabilities] = useState<GbAiCapabilities | null>(null);
+  const [capabilityError, setCapabilityError] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController | null>(null);
   const progressSteps = useRef<string[]>([]);
@@ -100,8 +102,15 @@ function GbAiWorkspace({ identity }: { identity: string }) {
       const snapshot = parseGbAiContext(payload.context);
       if (!snapshot) throw new Error("The AI connection response is incomplete.");
       if (controller.signal.aborted) return;
-      setConnected(payload.connected === true);
       setContext(snapshot);
+      const inventory = parseGbAiCapabilities(payload.capabilities);
+      if (inventory) {
+        setCapabilities(inventory);
+        setCapabilityError("");
+      } else {
+        setCapabilities(null);
+        setCapabilityError("The agent and tool inventory could not be validated.");
+      }
       if (isRecord(payload.runtime)) {
         const runtime = payload.runtime;
         if (typeof runtime.blocked === "string") setError(runtime.blocked);
@@ -143,7 +152,11 @@ function GbAiWorkspace({ identity }: { identity: string }) {
         setProgressHistory(payload.messages.filter((message) => message.role === "assistant").map(() => []));
       }
     }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "The AI connection could not be checked.");
+      if (!controller.signal.aborted) {
+        const message = reason instanceof Error ? reason.message : "The AI connection could not be checked.";
+        setError(message);
+        setCapabilityError(message);
+      }
     }).finally(() => { if (!controller.signal.aborted) setChecking(false); });
     return () => controller.abort();
   }, [allowed]);
@@ -170,10 +183,8 @@ function GbAiWorkspace({ identity }: { identity: string }) {
           setPartialAnswer((previous) => (previous + event.text).slice(-8000));
           return;
         }
-        const name = event.name.replace(/_/g, " ");
-        const text = event.type === "tool_started"
-          ? `Running ${name}...`
-          : event.needsApproval ? `${name} needs confirmation.` : event.ok ? `Finished ${name}.` : `${name} could not be completed.`;
+        const text = formatGbAiProgress(event);
+        if (!text) return;
         progressSteps.current = [...progressSteps.current, text].slice(-16);
         setProgress(progressSteps.current);
       }, conversationId: conversationId.current });
@@ -185,7 +196,6 @@ function GbAiWorkspace({ identity }: { identity: string }) {
       setMessages((previous) => [...previous, { role: "user", content: question }, { role: "assistant", content: answer }]);
       setProgressHistory((previous) => [...previous, progressSteps.current]);
       setContext(snapshot);
-      setConnected(true);
       if (typeof payload.conversationId === "string") conversationId.current = payload.conversationId;
       setDraft("");
     } catch (reason: unknown) {
@@ -224,7 +234,6 @@ function GbAiWorkspace({ identity }: { identity: string }) {
     return <main className="gai-page gai-access"><h1>GB-AI</h1><p role="alert">{access?.error || "This workspace is available only to Founders with staff access."}</p><Link href="/staff/dashboard">Back to staff area</Link></main>;
   }
 
-  const state = busy ? "Thinking" : checking ? "Connecting" : connected ? "Ready to talk" : "Connection unavailable";
   const metrics = siteView === "competition"
     ? [["Matches", "matches"], ["Match posts", "open_match_posts"], ["Tournaments", "active_tournaments"]]
     : siteView === "queues"
@@ -235,22 +244,22 @@ function GbAiWorkspace({ identity }: { identity: string }) {
       <div className="gai-shell">
         <div className="gai-grid" data-mobile-view={mobileView}>
           <aside className="gai-sidebar" aria-label="Workspace tools">
-            <div className="gai-sidebar-brand"><span>Founder workspace</span></div>
+            <div className="gai-sidebar-brand"><span>Command Center</span></div>
             <nav className="gai-workspace-nav">
-              <button className={workspace === "conversation" ? "gai-active" : ""} aria-pressed={workspace === "conversation"} onClick={() => { setWorkspace("conversation"); setMobileView("chat"); }}><span aria-hidden="true">&#9671;</span>Conversation</button>
+              <button className={workspace === "conversation" ? "gai-active" : ""} aria-pressed={workspace === "conversation"} onClick={() => { setWorkspace("conversation"); setMobileView("chat"); }}><span aria-hidden="true">&#9671;</span>Chat</button>
+              <button className={workspace === "agents" ? "gai-active" : ""} aria-pressed={workspace === "agents"} onClick={() => { setWorkspace("agents"); setMobileView("core"); }}><span aria-hidden="true">&#9673;</span>Agents</button>
               {shortcuts.map(([title, prompt], index) => <button key={title} disabled={busy} onClick={() => { setDraft(prompt); setWorkspace("conversation"); setMobileView("chat"); }}><span aria-hidden="true">{["\u25ce", "\u2197", "\u270e"][index]}</span>{title}</button>)}
               <button className={workspace === "discord" ? "gai-active" : ""} aria-pressed={workspace === "discord"} onClick={() => { setWorkspace("discord"); setMobileView("core"); }}><span aria-hidden="true">&#9839;</span>Discord</button>
               <button className={workspace === "site" ? "gai-active" : ""} aria-pressed={workspace === "site"} onClick={() => { setWorkspace("site"); setMobileView("core"); }}><span aria-hidden="true">&#9638;</span>Site info</button>
               <button className={workspace === "schedule" ? "gai-active" : ""} aria-pressed={workspace === "schedule"} onClick={() => { setWorkspace("schedule"); setMobileView("core"); }}><span aria-hidden="true">&#9719;</span>Schedule</button>
               <button className={workspace === "commands" ? "gai-active" : ""} aria-pressed={workspace === "commands"} onClick={() => { setWorkspace("commands"); setMobileView("core"); }}><span aria-hidden="true">&#10003;</span>Confirmed commands</button>
             </nav>
-            <div className="gai-sidebar-bottom"><span><span className="gai-indicator" />GB-AI model</span><Link href="/staff/dashboard">&larr; Staff area</Link></div>
             <div className="gai-mobile-switch"><button aria-pressed={mobileView === "core"} onClick={() => setMobileView("core")}>AI Core</button><button aria-pressed={mobileView === "chat"} onClick={() => setMobileView("chat")}>Chat</button></div>
           </aside>
-          <section className="gai-core" aria-label="GB-AI core">
-            <div className="gai-core-status"><span><span className={`gai-indicator ${connected ? "" : "gai-offline"}`} />{state}</span></div>
+          <section className="gai-core" aria-label="GameBattles Core">
+            {workspace === "agents" ? <AgentsPanel capabilities={capabilities} loading={checking} error={capabilityError} /> : <>
             <AiCore thinking={busy} />
-            {workspace === "discord" ? <section className="gai-context-panel" aria-label="Discord workspace"><h2>Discord</h2><div className="gai-discord-links"><a href="https://discord.com/channels/1508229536058183791" target="_blank" rel="noopener noreferrer">Open GameBattles Community &rarr;</a><button onClick={() => { setDraft("Help me plan the next steps for the GameBattles Discord community. Only describe capabilities that are actually connected."); setMobileView("chat"); }}>Discuss Discord with GB-AI</button></div><p>Use /gb ping in Discord to check the bot. This chat does not read or send Discord messages.</p></section>
+            {workspace === "discord" ? <section className="gai-context-panel" aria-label="Discord workspace"><h2>Discord</h2><div className="gai-discord-links"><a href="https://discord.com/channels/1508229536058183791" target="_blank" rel="noopener noreferrer">Open GameBattles Community &rarr;</a><button onClick={() => { setDraft("Help me plan the next steps for the GameBattles Discord community. Only describe capabilities that are actually connected."); setMobileView("chat"); }}>Discuss Discord with GB</button></div><p>Use /gb ping in Discord to check the bot. This chat does not read or send Discord messages.</p></section>
               : workspace === "schedule" ? <SchedulePanel key={identity} identity={identity} />
                 : workspace === "commands" ? <section className="gai-context-panel gai-schedule" aria-label="Confirmed commands">
                     <header><h2>Worker &amp; model controls</h2></header>
@@ -268,15 +277,16 @@ function GbAiWorkspace({ identity }: { identity: string }) {
                     <div className="gai-schedule-items">{taskStatus.length ? taskStatus.map((task, index) => <article key={index}><div><span>{task}</span></div></article>) : <p>No task status has been returned.</p>}</div>
                   </section>
                 : workspace === "site" ? <section className="gai-context-panel" aria-label="Site information"><div className="gai-context-tabs">{(["overview", "competition", "queues"] as const).map((tab) => <button key={tab} aria-pressed={siteView === tab} onClick={() => setSiteView(tab)}>{tab === "queues" ? "Work queues" : tab}</button>)}</div><dl>{metrics.map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{context ? context[key].toLocaleString() : "--"}</dd></div>)}</dl></section>
-                : <div className="gai-core-bottom"><span>AI CORE / {busy ? "PROCESSING" : "STANDBY"}</span></div>}
+                : null}
+            </>}
           </section>
-          <section className="gai-chat" aria-label="Private conversation">
+          <section className="gai-chat" aria-label="GB chat">
             <div className="gai-transcript" role="log" aria-label="Conversation history" aria-live="polite" aria-relevant="additions">
               {messages.length === 0 && !pendingQuestion && <div className="gai-welcome"><span className="gai-mini-orb" /><h3>What are we working on?</h3></div>}
-              {messages.map((message, index) => <div key={index}>{message.role === "assistant" && progressHistory[Math.floor(index / 2)]?.length > 0 && <div className="gai-working">{progressHistory[Math.floor(index / 2)].map((step, stepIndex) => <p key={stepIndex}>{step}</p>)}</div>}<article className={`gai-message gai-message-${message.role}`}><h3>{message.role === "user" ? "You" : "GB-AI"}</h3>{message.role === "assistant" ? <div className="gai-markdown"><ReactMarkdown>{message.content}</ReactMarkdown></div> : <p>{message.content}</p>}</article></div>)}
+              {messages.map((message, index) => <div key={index}>{message.role === "assistant" && progressHistory[Math.floor(index / 2)]?.length > 0 && <div className="gai-working">{progressHistory[Math.floor(index / 2)].map((step, stepIndex) => <p key={stepIndex}>{step}</p>)}</div>}<article className={`gai-message gai-message-${message.role}`}><h3>{message.role === "user" ? "You" : "GB"}</h3>{message.role === "assistant" ? <div className="gai-markdown"><ReactMarkdown>{message.content}</ReactMarkdown></div> : <p>{message.content}</p>}</article></div>)}
               {pendingQuestion && <article className="gai-message gai-message-user"><h3>You</h3><p>{pendingQuestion}</p></article>}
-              {busy && <div className="gai-working" role="status">{progress.length ? progress.map((step, index) => <p key={index}>{step}</p>) : "GB-AI is working..."}</div>}
-              {busy && partialAnswer && <article className="gai-message gai-message-assistant"><h3>GB-AI</h3><div className="gai-markdown"><ReactMarkdown>{partialAnswer}</ReactMarkdown></div></article>}
+              {busy && <div className="gai-working" role="status">{progress.length ? progress.map((step, index) => <p key={index}>{step}</p>) : "GB is working..."}</div>}
+              {busy && partialAnswer && <article className="gai-message gai-message-assistant"><h3>GB</h3><div className="gai-markdown"><ReactMarkdown>{partialAnswer}</ReactMarkdown></div></article>}
               <div ref={end} />
             </div>
             <form onSubmit={send} className="gai-composer">
@@ -289,7 +299,6 @@ function GbAiWorkspace({ identity }: { identity: string }) {
                   event.currentTarget.form?.requestSubmit();
                 }
               }} rows={3} />
-              <p>Private session &middot; Tools enabled &middot; Destructive actions need Founder confirmation</p>
             </form>
           </section>
         </div>

@@ -193,7 +193,7 @@ export default function AiCore({ thinking }: { thinking: boolean }) {
         <path className="gai-plate-inner" d="M32 16H88L104 30H256L272 16H328L344 32V60L336 74V106L344 120V148L328 164H272L256 150H104L88 164H32L16 148V120L24 106V74L16 60V32Z" />
         <path className="gai-plate-pulse" d="M28 8H92L108 22H252L268 8H332L352 28V64L344 76V104L352 116V152L332 172H268L252 158H108L92 172H28L8 152V116L16 104V76L8 64V28Z" />
       </svg>
-      <strong>GB-AI</strong><span>GAMEBATTLES CORE</span>
+      <strong>GameBattles Core</strong>
     </div>
   </div>;
 }

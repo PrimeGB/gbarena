@@ -40,4 +40,5 @@ export { runAgentLoop } from "./agentLoop";
 export { createApprovalStore } from "./approvals";
 export { createRunController, cancelRun, releaseRun } from "./cancel";
 export { buildContext, resolveIdentity, permissionsForRole } from "./server";
+export { listSpecialistNames } from "./adapters/specialists";
 export * from "./types";

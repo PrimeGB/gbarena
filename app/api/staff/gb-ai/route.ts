@@ -4,7 +4,7 @@ import { buildGbAiConversation, isRecord, parseGbAiContext, parseGbAiMessages } 
 import { createModelClient } from "@/lib/ai/model";
 import { getProjectContext } from "@/lib/ai/projectContext";
 import { buildAiSystemPrompt, formatAiReference, formatToolCatalog, AI_AGENT_TOOL_INSTRUCTIONS } from "@/lib/aiPrompt";
-import { runAgentLoop, buildContext, resolveIdentity } from "@/lib/aiTools";
+import { runAgentLoop, buildContext, buildRegistry, listSpecialistNames, resolveIdentity } from "@/lib/aiTools";
 import type { AgentProgress } from "@/lib/aiTools/agentLoop";
 import { logAiActivity, recallKnowledge } from "@/lib/aiMemory";
 import { runtimeModel, workspaceHistory, workspaceStatus, WorkspaceError } from "@/lib/ai/workspace";
@@ -14,6 +14,11 @@ const WORKER_ENDPOINT = "https://gbarena.kyle-mccutcheon58.workers.dev/api/staff
 
 function failure(error: string, status: number) {
   return Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+function hasSetting(env: Record<string, unknown>, key: string): boolean {
+  const value = env[key];
+  return typeof value === "string" && value.trim().length > 0;
 }
 
 function adminClient(env: Record<string, unknown>): SupabaseClient | null {
@@ -99,9 +104,72 @@ async function handle(request: Request) {
     }
     if (request.method === "GET") {
       const history = await workspaceHistory(client, user.id, new URL(request.url).searchParams.get("conversationId"));
+      const heartbeat = typeof runtime.cloud.heartbeat === "string" ? Date.parse(runtime.cloud.heartbeat) : Number.NaN;
+      const heartbeatAge = Date.now() - heartbeat;
+      const referenceWorkerState = !runtime.cloud.enabled ? "disabled"
+        : Number.isFinite(heartbeat) && heartbeatAge >= 0 && heartbeatAge < 120000 ? "online" : "configured";
+      const specialistName = (id: string) => id.split("_").map((part) => part[0].toUpperCase() + part.slice(1)).join(" ");
+      const capabilities = {
+        agents: [
+          ...listSpecialistNames().map((id) => ({
+            id, name: specialistName(id), kind: "on_demand" as const,
+            state: runtime.active.configured ? "available" as const : "blocked" as const,
+            detail: "Runs on demand using the shared model; it is not a separate always-running agent.",
+          })),
+          {
+            id: "public_reference_worker", name: "Public reference worker", kind: "background" as const,
+            state: referenceWorkerState,
+            detail: runtime.cloud.enabled
+              ? `Periodic public research only; it does not edit code or run inference. ${Number.isFinite(heartbeat) ? `Last heartbeat: ${new Date(heartbeat).toISOString()}.` : "No heartbeat has been recorded."}`
+              : "Disabled; no background research is running.",
+          },
+        ],
+        tools: buildRegistry().list(),
+        connections: [
+          { name: "GameBattles data and conversation history", state: "connected", detail: "Founder site data and conversation history loaded successfully." },
+          {
+            name: "Protected inference route",
+            state: runtime.active.configured ? "configured" : "disabled",
+            detail: runtime.active.configured
+              ? `${runtime.active.provider} / ${runtime.active.model} is selected. Loading this inventory sends no inference request.`
+              : "No verified zero-cost inference provider is enabled.",
+          },
+          { name: "Public page reader", state: "available", detail: "Registered to read public pages on demand." },
+          {
+            name: "Web search",
+            state: hasSetting(envRecord, "SEARCH_API_KEY") || hasSetting(envRecord, "TAVILY_API_KEY") || hasSetting(envRecord, "BRAVE_SEARCH_API_KEY") ? "configured" : "needs_connection",
+            detail: "Configuration only; this view does not send a search request or verify provider pricing.",
+          },
+          {
+            name: "Discord bot",
+            state: hasSetting(envRecord, "DISCORD_BOT_TOKEN") ? "configured" : "needs_connection",
+            detail: "Configuration presence only; no Discord request is made here.",
+          },
+          {
+            name: "Vercel deployment tools",
+            state: hasSetting(envRecord, "VERCEL_TOKEN") && hasSetting(envRecord, "VERCEL_PROJECT_ID") ? "configured" : "needs_connection",
+            detail: "Configuration presence only; deployments still require the registered approval flow.",
+          },
+          {
+            name: "Cloudflare account tools",
+            state: hasSetting(envRecord, "CLOUDFLARE_API_TOKEN") && hasSetting(envRecord, "CLOUDFLARE_ACCOUNT_ID") ? "configured" : "needs_connection",
+            detail: "Configuration presence only; no Cloudflare API request is made here.",
+          },
+          {
+            name: "Private local task handoff",
+            state: hasSetting(envRecord, "LOCAL_AGENT_TOKEN") ? "configured" : "needs_connection",
+            detail: "Configuration does not prove a local worker is online; check its heartbeat with the worker-status tool.",
+          },
+          {
+            name: "Repository and terminal executor",
+            state: "disabled",
+            detail: "Not registered until isolated executor safety is independently verified.",
+          },
+        ],
+      };
       return Response.json({
         connected: runtime.active.configured, context, model: model.config.provider,
-        ...history, runtime: { ...runtime, env: undefined }, status: await workspaceStatus(admin),
+        ...history, runtime: { ...runtime, env: undefined }, status: await workspaceStatus(admin), capabilities,
       }, {
         headers: { "Cache-Control": "no-store" },
       });

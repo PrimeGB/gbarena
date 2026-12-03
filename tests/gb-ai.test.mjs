@@ -4,6 +4,7 @@ import { test } from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
+import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import ts from "typescript";
 
 function load(path, modules = {}) {
@@ -29,6 +30,63 @@ test("assistant Markdown renders readable formatting without executing unsafe HT
   assert.doesNotMatch(html, /<script>|href="javascript:/i);
 });
 
+test("capability inventory validation and progress copy stay truthful and readable", () => {
+  const capabilities = {
+    agents: [{ id: "research", name: "Research", kind: "on_demand", state: "available", detail: "Runs on demand." }],
+    tools: [{ name: "web_search", description: "Search public pages.", risk: "read", approval: "none", permission: "staff_access" }],
+    connections: [{ name: "Web search", state: "configured", detail: "Configuration only." }],
+  };
+  assert.deepEqual(helpers.parseGbAiCapabilities(capabilities), capabilities);
+  assert.equal(helpers.parseGbAiCapabilities({ ...capabilities, tools: [{ ...capabilities.tools[0], handler: "secret" }] }).tools[0].name, "web_search");
+  assert.equal(helpers.parseGbAiCapabilities({ ...capabilities, agents: [{ ...capabilities.agents[0], state: "online" }] }).agents[0].state, "online");
+  assert.equal(helpers.parseGbAiCapabilities({ ...capabilities, connections: [{ ...capabilities.connections[0], state: "unknown" }] }), null);
+  assert.equal(helpers.formatGbAiProgress({ type: "tool_started", name: "web_deep_research" }), "Researching across public sources...");
+  assert.equal(helpers.formatGbAiProgress({ type: "tool_finished", name: "web_search", ok: false, needsApproval: false }), "Could not complete: searching public sources.");
+  assert.equal(helpers.formatGbAiProgress({ type: "tool_started", name: "unexpected_tool" }), "Checking a connected capability...");
+});
+
+test("Agents panel groups truthful worker, connection and tool information", () => {
+  const panel = load("app/staff/gb-ai/AgentsPanel.tsx", { "@/lib/gbAi": helpers, "react/jsx-runtime": { Fragment, jsx, jsxs } });
+  const inventory = {
+    agents: [{ id: "research", name: "Research", kind: "on_demand", state: "available", detail: "Runs on demand on the shared model." }],
+    tools: [{ name: "web_search", description: "Search public sources.", risk: "read", approval: "none", permission: "staff_access" }],
+    connections: [{ name: "Private local task handoff", state: "configured", detail: "Configured; worker heartbeat not verified." }],
+  };
+  const html = renderToStaticMarkup(panel.default({ capabilities: inventory, loading: false, error: "" }));
+  assert.match(html, /Agents &amp; connections/);
+  assert.match(html, /Research/);
+  assert.match(html, /Private local task handoff/);
+  assert.match(html, /worker heartbeat not verified/);
+  assert.match(html, /web_search/);
+  assert.match(html, /Approval: none/);
+});
+
+test("global Copilot sidebar is hidden only on the Founder GB-AI workspace", () => {
+  const CopilotSidebar = () => null;
+  const jsxStub = (type, props) => ({ type, props });
+  const findSidebar = (node) => {
+    if (!node || typeof node !== "object") return false;
+    if (node.type === CopilotSidebar) return true;
+    const children = node.props?.children;
+    return (Array.isArray(children) ? children : [children]).some(findSidebar);
+  };
+  const renderAt = (pathname) => {
+    const providers = load("app/providers.tsx", {
+      react: { useEffect: () => {}, useMemo: (callback) => callback(), useState: () => ["founder-token", () => {}] },
+      "@supabase/supabase-js": {},
+      "@copilotkit/react-core": { CopilotKit: () => null, useCopilotAction: () => {}, useCopilotReadable: () => {} },
+      "@copilotkit/react-ui": { CopilotSidebar },
+      "next/navigation": { usePathname: () => pathname },
+      "react/jsx-runtime": { Fragment, jsx: jsxStub, jsxs: jsxStub },
+      "@copilotkit/react-ui/styles.css": {},
+    });
+    return findSidebar(providers.default({ children: "page" }));
+  };
+  assert.equal(renderAt("/staff/gb-ai"), false);
+  assert.equal(renderAt("/staff/gb-ai/settings"), false);
+  assert.equal(renderAt("/staff/dashboard"), true);
+});
+
 test("chat sends on Enter but preserves Shift+Enter and IME composition", () => {
   const states = [
     { identity: "founder", allowed: true, error: "" }, null, [], "hello", false, "", [], "", [], false, false,
@@ -42,13 +100,14 @@ test("chat sends on Enter but preserves Shift+Enter and IME composition", () => 
       useEffect: () => {},
       useRef: () => ({ current: null }),
     },
-    "react/jsx-runtime": { jsx, jsxs: jsx },
+    "react/jsx-runtime": { Fragment, jsx, jsxs: jsx },
     "next/link": {},
     "react-markdown": {},
     "@/lib/supabase": {},
     "@/lib/useUser": { useUser: () => ({ user: { id: "founder" }, loading: false }) },
     "@/lib/gbAi": helpers,
     "./AiCore": {},
+    "./AgentsPanel": { default: () => null },
     "./SchedulePanel": {},
     "./gb-ai.css": {},
   });
@@ -64,8 +123,19 @@ test("chat sends on Enter but preserves Shift+Enter and IME composition", () => 
     }
     return null;
   };
+  const collectText = (node) => {
+    if (typeof node === "string" || typeof node === "number") return String(node);
+    if (Array.isArray(node)) return node.map(collectText).join(" ");
+    return node && typeof node === "object" ? collectText(node.props?.children) : "";
+  };
   const textarea = findTextarea(tree);
   assert.ok(textarea);
+  const visibleText = collectText(tree);
+  assert.match(visibleText, /Command Center/);
+  assert.match(visibleText, /Agents/);
+  for (const removed of ["Founder workspace", "GB-AI model", "Staff area", "Ready to talk", "AI CORE / STANDBY", "Private session", "Founder confirmation"]) {
+    assert.doesNotMatch(visibleText, new RegExp(removed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
   assert.equal(textarea.props.placeholder, "Chat...");
   assert.equal(textarea.props.enterKeyHint, "send");
   assert.equal(textarea.props["aria-describedby"], "gai-message-help");
@@ -140,14 +210,20 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
         const reply = await model.chat(messages);
         return { reply: reply.text, trace: [] };
       },
+      buildRegistry: () => ({ list: () => [
+        { name: "web_fetch", description: "Fetch a public page.", risk: "read", approval: "none", permission: "staff_access" },
+      ] }),
       buildContext: () => ({ registry: { list: () => [], specs: () => [] }, ctx: { signal: new AbortController().signal } }),
+      listSpecialistNames: () => ["research", "qa"],
       resolveIdentity: async () => ({ isStaff: true, isFounder: true }),
     },
     "@/lib/aiMemory": { logAiActivity: async () => {}, recallKnowledge: async () => [] },
     "@/lib/ai/workspace": {
       WorkspaceError: class extends Error { constructor(message, status) { super(message); this.status = status; } },
       runtimeModel: async (_client, env) => ({
-        env: { ...env, PRIVATE_TEST_KEY: "never-return-this-key" }, blocked, active: { configured: !blocked }, settings: {}, providers: [],
+        env: { ...env, PRIVATE_TEST_KEY: "never-return-this-key" }, blocked,
+        active: { configured: !blocked, provider: "cloudflare", model: "@cf/test-model" },
+        cloud: { enabled: true, heartbeat: new Date().toISOString() }, settings: {}, providers: [],
       }),
       workspaceHistory: async () => history ?? ({ conversationId: null, lastMessageId: 0, messages: [] }),
       workspaceStatus: async (client) => {
@@ -170,6 +246,13 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
       DISCORD_AI_LIMIT: { limit: async () => ({ success: !limited }) },
       NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
       SUPABASE_SERVICE_ROLE_KEY: "private-test-service-key",
+      DISCORD_BOT_TOKEN: "secret-value",
+      SEARCH_API_KEY: "secret-value",
+      VERCEL_TOKEN: "secret-value",
+      VERCEL_PROJECT_ID: "test-project",
+      CLOUDFLARE_API_TOKEN: "secret-value",
+      CLOUDFLARE_ACCOUNT_ID: "test-account",
+      LOCAL_AGENT_TOKEN: "secret-value",
     } }) },
   });
   return { route, calls, modelCalls };
@@ -243,6 +326,20 @@ test("shared history restores without secrets and authoritative turns replace su
   }));
   assert.equal(response.status, 200);
   assert.deepEqual(h.modelCalls[0].slice(1), [...history.messages, { role: "user", content: "Follow-up" }]);
+});
+
+test("Founder inventory exposes registered capabilities without returning environment secrets", async () => {
+  const h = harness();
+  const response = await h.route.GET(new Request("https://example.test/api/staff/gb-ai", {
+    headers: { Authorization: "Bearer test-token" },
+  }));
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.deepEqual(payload.capabilities.agents.map((agent) => agent.id), ["research", "qa", "public_reference_worker"]);
+  assert.deepEqual(payload.capabilities.tools.map((tool) => tool.name), ["web_fetch"]);
+  assert.equal(payload.capabilities.connections.find((connection) => connection.name === "Web search").state, "configured");
+  assert.equal(payload.capabilities.connections.find((connection) => connection.name === "Repository and terminal executor").state, "disabled");
+  assert.doesNotMatch(JSON.stringify(payload.capabilities), /never-return|private-test-service-key|secret-value/);
 });
 
 test("storage conflicts and malformed settings never return success", async () => {

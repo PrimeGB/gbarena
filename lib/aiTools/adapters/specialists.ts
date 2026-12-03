@@ -22,6 +22,10 @@ const SPECIALISTS: Record<string, string> = {
     "You are an architecture specialist. Read the existing structure, reason about trade-offs, and produce a concrete implementation plan with stages and risks. Do not rewrite working systems unnecessarily.",
 };
 
+export function listSpecialistNames(): string[] {
+  return Object.keys(SPECIALISTS);
+}
+
 export function specialistTools(): ToolDefinition[] {
   return [
     {
