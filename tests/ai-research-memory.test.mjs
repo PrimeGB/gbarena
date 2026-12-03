@@ -21,29 +21,36 @@ const { scanProject, refreshProjectIndex } = require("../lib/ai/projectIndex.ts"
 const ctx = (env = {}, admin = null) => ({ env, admin, identity: { userId: "actor" }, signal: new AbortController().signal });
 const tool = (tools, name) => tools().find((item) => item.name === name).handler;
 
-test("search falls back without forwarding credentials and rejects credential queries", async () => {
+test("search always uses the free public provider, ignores API keys and rejects credential queries", async () => {
   const oldFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, init) => {
     calls.push({ url: String(url), init });
-    if (calls.length === 1) return new Response("", { status: 503 });
-    return Response.json({ web: { results: [{ title: "Public source", url: "https://example.com/", description: "Public result" }] } });
+    return new Response([
+      '<a class="result__a" href="https://example.com/docs">Public source</a>',
+      '<a class="result__snippet" href="https://example.com/docs">Public result</a>',
+    ].join(""), { headers: { "content-type": "text/html" } });
   };
   try {
     const result = await runWebSearch(ctx({ SEARCH_API_KEY: "test-tavily", BRAVE_SEARCH_API_KEY: "test-brave" }), "public documentation");
-    assert.equal(result.provider, "brave");
-    assert.deepEqual(result.failed_providers, [{ provider: "tavily", code: "http_503" }]);
+    assert.equal(result.provider, "duckduckgo");
+    assert.deepEqual(result.failed_providers, []);
     assert(!JSON.stringify(result).includes("test-tavily"));
-    assert.equal(result.results[0].url, "https://example.com/");
+    assert(!JSON.stringify(result).includes("test-brave"));
+    assert.equal(result.results[0].url, "https://example.com/docs");
+    assert.equal(result.results[0].title, "Public source");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "https://html.duckduckgo.com/html/?q=public+documentation");
+    assert.equal(calls[0].init.method, undefined);
     assert.equal(calls[0].init.redirect, "error");
-    assert.equal(calls[1].init.headers["X-Subscription-Token"], "test-brave");
-    assert(!JSON.stringify(calls[1]).includes("test-tavily"));
+    assert.equal(calls[0].init.body, undefined);
     await assert.rejects(runWebSearch(ctx({ SEARCH_API_KEY: "x" }), "password=unsafe"), /credentials/);
-    assert.equal(calls.length, 2);
-    globalThis.fetch = async () => { throw new Error("test-tavily sensitive upstream detail"); };
+    assert.equal(calls.length, 1);
+    globalThis.fetch = async () => { throw new Error("untrusted upstream detail"); };
     await assert.rejects(runWebSearch(ctx({ SEARCH_API_KEY: "test-tavily" }), "public topic"), (error) => {
-      assert.match(error.message, /tavily:request_failed/);
+      assert.match(error.message, /duckduckgo:request_failed/);
       assert(!error.message.includes("test-tavily"));
+      assert(!error.message.includes("untrusted upstream detail"));
       return true;
     });
   } finally { globalThis.fetch = oldFetch; }
@@ -76,13 +83,15 @@ test("web fetch returns bounded, safe links resolved against the final URL", asy
 test("research tolerates one failed angle and substitutes retrievable sources", async () => {
   const oldFetch = globalThis.fetch;
   const oldPage = http.fetchPublicText;
-  globalThis.fetch = async (_url, init) => {
-    const query = JSON.parse(init.body).query;
+  globalThis.fetch = async (input) => {
+    const query = new URL(String(input)).searchParams.get("q") ?? "";
     if (query.endsWith("documentation")) return new Response("", { status: 503 });
-    return Response.json({ results: [
-      { title: "Blocked", url: "https://example.com/blocked", content: "snippet" },
-      { title: "Public", url: "https://example.com/public", content: "snippet" },
-    ] });
+    return new Response([
+      '<a class="result__a" href="https://example.com/blocked">Blocked</a>',
+      '<a class="result__snippet" href="https://example.com/blocked">snippet</a>',
+      '<a class="result__a" href="https://example.com/public">Public</a>',
+      '<a class="result__snippet" href="https://example.com/public">snippet</a>',
+    ].join(""), { headers: { "content-type": "text/html" } });
   };
   http.fetchPublicText = async (_ctx, url) => {
     if (url.endsWith("blocked")) throw new Error("blocked");
@@ -91,7 +100,7 @@ test("research tolerates one failed angle and substitutes retrievable sources", 
   try {
     const result = await tool(webTools, "web_deep_research")(ctx({ SEARCH_API_KEY: "test" }), { query: "public topic", max_sources: 1 });
     assert.equal(result.failed_searches, 1);
-    assert.deepEqual(result.search_failures, [{ query_index: 1, error: "All configured web search providers failed: tavily:http_503." }]);
+    assert.deepEqual(result.search_failures, [{ query_index: 1, error: "All configured web search providers failed: duckduckgo:http_503." }]);
     assert.equal(result.sources[0].url, "https://example.com/final");
     assert.equal(result.sources[0].verified, true);
     assert.match(result.note, /not that its claims are true/);

@@ -408,7 +408,7 @@ test("Founder inventory exposes registered capabilities without returning enviro
   const payload = await response.json();
   assert.deepEqual(payload.capabilities.agents.map((agent) => agent.id), ["research", "qa", "public_reference_worker"]);
   assert.deepEqual(payload.capabilities.tools.map((tool) => tool.name), ["web_fetch"]);
-  assert.equal(payload.capabilities.connections.find((connection) => connection.name === "Web search").state, "configured");
+  assert.equal(payload.capabilities.connections.find((connection) => connection.name === "Web search").state, "available");
   assert.equal(payload.capabilities.connections.find((connection) => connection.name === "Repository and terminal executor").state, "disabled");
   assert.doesNotMatch(JSON.stringify(payload.capabilities), /never-return|private-test-service-key|secret-value/);
 });
@@ -714,26 +714,32 @@ test("Vercel relays Founder JSON requests only to the fixed Worker and never for
   }
 });
 
-test("Vercel reads Founder capability inventory locally when Worker inference is enabled", async () => {
+test("Vercel routes Founder capability inventory to the Worker without sending a body", async () => {
   const previousEnv = process.env.VERCEL_ENV;
   const previousWorker = process.env.GB_AI_USE_WORKER;
   const previousFetch = globalThis.fetch;
   process.env.VERCEL_ENV = "production";
   process.env.GB_AI_USE_WORKER = "1";
-  let fetchCalls = 0;
-  globalThis.fetch = async () => {
-    fetchCalls += 1;
-    throw new Error("Read-only inventory must not call the Worker.");
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return Response.json({ capabilities: { tools: [{ name: "web_search" }] } });
   };
   try {
-    const h = harness({ blocked: true });
-    const response = await h.route.GET(new Request("https://example.test/api/staff/gb-ai", {
-      headers: { Authorization: "Bearer test-token" },
+    const h = harness();
+    const response = await h.route.GET(new Request("https://example.test/api/staff/gb-ai?conversationId=abc", {
+      headers: { Authorization: "Bearer test-token", Cookie: "must-not-forward" },
     }));
     assert.equal(response.status, 200);
     const payload = await response.json();
-    assert.equal(payload.capabilities.tools[0].name, "web_fetch");
-    assert.equal(fetchCalls, 0);
+    assert.equal(payload.capabilities.tools[0].name, "web_search");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "https://gbarena.kyle-mccutcheon58.workers.dev/api/staff/gb-ai?conversationId=abc");
+    assert.equal(calls[0].init.method, "GET");
+    assert.equal(calls[0].init.body, undefined);
+    assert.equal(calls[0].init.headers.Authorization, "Bearer test-token");
+    assert.equal(calls[0].init.headers.Cookie, undefined);
+    assert.equal(h.calls.length, 0);
   } finally {
     globalThis.fetch = previousFetch;
     if (previousEnv === undefined) delete process.env.VERCEL_ENV;

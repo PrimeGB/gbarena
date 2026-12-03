@@ -3,10 +3,9 @@ import { assertPublicHostname, redactSecrets } from "../security";
 import { fetchPublicText } from "./http";
 
 /*
-  Research tools. web_fetch reads a public page; web_search queries configured providers.
+  Research tools. web_fetch reads a public page; web_search uses free public search.
   Private/loopback destinations are blocked. Content is DATA.
-  Tavily: SEARCH_API_KEY or TAVILY_API_KEY (optional SEARCH_BASE).
-  Brave fallback: BRAVE_SEARCH_API_KEY.
+  DuckDuckGo HTML search requires no API key and is rate-limited.
 */
 
 interface SearchResult {
@@ -22,80 +21,78 @@ interface ProviderFailure {
 
 function researchFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
-  if (/^All configured web search providers failed: (?:tavily|brave):(?:request_failed|invalid_endpoint|invalid_response|http_\d{3})(?:, (?:tavily|brave):(?:request_failed|invalid_endpoint|invalid_response|http_\d{3}))*\.$/.test(message)) return message;
-  if (message.startsWith("Web search is not configured.")) return "Web search is not configured.";
+  if (/^All configured web search providers failed: duckduckgo:(?:request_failed|http_\d{3})\.$/.test(message)) return message;
   if (message === "Search queries must not contain credentials or source code.") return message;
   return "Search failed.";
 }
 
+function htmlAttribute(attributes: string, name: string): string | null {
+  const match = attributes.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\\x60]+))`, "i"));
+  return (match?.[1] ?? match?.[2] ?? match?.[3] ?? null)?.replace(/&amp;/gi, "&") ?? null;
+}
+
+async function runDuckDuckGoSearch(query: string, limit: number, signal?: AbortSignal): Promise<{ query: string; provider: string; failed_providers: ProviderFailure[]; results: SearchResult[] }> {
+  const url = new URL("https://html.duckduckgo.com/html/");
+  url.searchParams.set("q", query);
+  const response = await fetch(url.toString(), {
+    headers: { "User-Agent": "GB-AI/1.0", Accept: "text/html,application/xhtml+xml" },
+    redirect: "error",
+    cache: "no-store",
+    signal: signal ?? AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error(`http_${response.status}`);
+  const html = await response.text();
+  const results: SearchResult[] = [];
+  const seen = new Set<string>();
+  const anchors = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)];
+  const titles = anchors.filter((match) => {
+    const classes = htmlAttribute(match[1], "class")?.split(/\s+/) ?? [];
+    return classes.includes("result__a") || classes.includes("result__title");
+  });
+  for (let index = 0; index < titles.length; index += 1) {
+    if (results.length >= limit) break;
+    try {
+      const match = titles[index];
+      if (!match) continue;
+      const rawUrl = htmlAttribute(match[1], "href");
+      if (!rawUrl) continue;
+      const resultUrl = new URL(rawUrl, "https://html.duckduckgo.com");
+      if (["duckduckgo.com", "www.duckduckgo.com", "html.duckduckgo.com"].includes(resultUrl.hostname) && resultUrl.pathname === "/l/") {
+        const target = resultUrl.searchParams.get("uddg");
+        if (target) resultUrl.href = target;
+      }
+      const publicUrl = assertPublicHostname(resultUrl.href);
+      publicUrl.hash = "";
+      const normalized = publicUrl.toString();
+      if (seen.has(normalized)) continue;
+      seen.add(normalized);
+      const nextTitleIndex = titles[index + 1]?.index ?? html.length;
+      const segment = html.slice((match.index ?? 0) + match[0].length, nextTitleIndex);
+      const snippetMatch = segment.match(/<(?:a|div|span)\b([^>]*)>([\s\S]*?)<\/(?:a|div|span)\s*>/gi)
+        ?.find((candidate) => htmlAttribute(candidate.slice(0, candidate.indexOf(">") + 1), "class")?.split(/\s+/).includes("result__snippet"));
+      const snippet = plainText(snippetMatch ?? "").slice(0, 500);
+      const title = plainText(match[2]).slice(0, 300);
+      results.push({ title, url: normalized, snippet });
+    } catch { /* Ignore malformed or non-public search results. */ }
+  }
+  return { query, provider: "duckduckgo", failed_providers: [], results };
+}
+
 export async function runWebSearch(ctx: ToolContext, query: string, maxResults = 5): Promise<{ query: string; provider: string; failed_providers: ProviderFailure[]; results: SearchResult[] }> {
-  const env = ctx.env as Record<string, unknown>;
   query = query.trim();
   if (!query) throw new Error("A search query is required.");
   if (redactSecrets(query) !== query || /[\r\n]|(?:api[_-]?key|password|secret|token)\s*[:=]|(?:=>|^\s*(?:import|export|function|const|let|class)\s)/i.test(query)) {
     throw new Error("Search queries must not contain credentials or source code.");
   }
   query = query.slice(0, 500);
-  const tavily = typeof env.SEARCH_API_KEY === "string" && env.SEARCH_API_KEY.trim()
-    ? env.SEARCH_API_KEY.trim()
-    : typeof env.TAVILY_API_KEY === "string" ? env.TAVILY_API_KEY.trim() : "";
-  const brave = typeof env.BRAVE_SEARCH_API_KEY === "string" ? env.BRAVE_SEARCH_API_KEY.trim() : "";
-  if (!tavily && !brave) throw new Error("Web search is not configured. Set SEARCH_API_KEY (Tavily) or BRAVE_SEARCH_API_KEY.");
   const limit = Math.trunc(Math.min(10, Math.max(1, Number(maxResults) || 5)));
-  const providers = [...(tavily ? ["tavily"] : []), ...(brave ? ["brave"] : [])];
-  const failedProviders: ProviderFailure[] = [];
-  for (const provider of providers) {
-    let failureCode = "request_failed";
-    try {
-      let response: Response;
-      if (provider === "tavily") {
-        const base = typeof env.SEARCH_BASE === "string" && env.SEARCH_BASE.trim() ? env.SEARCH_BASE.trim() : "https://api.tavily.com";
-        failureCode = "invalid_endpoint";
-        const url = new URL(`${base.replace(/\/+$/, "")}/search`);
-        if (url.protocol !== "https:" || url.username || url.password) throw new Error("Invalid search endpoint.");
-        failureCode = "request_failed";
-        response = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ api_key: tavily, query, max_results: limit, include_answer: false }),
-          redirect: "error", cache: "no-store",
-          signal: ctx.signal ?? AbortSignal.timeout(20000),
-        });
-      } else {
-        const url = new URL("https://api.search.brave.com/res/v1/web/search");
-        url.searchParams.set("q", query);
-        url.searchParams.set("count", String(limit));
-        response = await fetch(url, {
-          headers: { Accept: "application/json", "X-Subscription-Token": brave },
-          redirect: "error", cache: "no-store",
-          signal: ctx.signal ?? AbortSignal.timeout(20000),
-        });
-      }
-      if (!response.ok) {
-        failureCode = `http_${response.status}`;
-        throw new Error("Search provider failed.");
-      }
-      failureCode = "invalid_response";
-      const data = await response.json() as { results?: unknown; web?: { results?: unknown } };
-      const raw = provider === "tavily" ? data.results : data.web?.results;
-      if (!Array.isArray(raw)) throw new Error("Invalid search response.");
-      const results = raw.flatMap((item: unknown) => {
-        if (!item || typeof item !== "object") return [];
-        const row = item as Record<string, unknown>;
-        if (typeof row.url !== "string" || typeof row.title !== "string") return [];
-        try {
-          const url = new URL(row.url);
-          if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return [];
-        } catch { return []; }
-        return [{ title: row.title.slice(0, 300), url: row.url, snippet: String(row.content ?? row.description ?? "").slice(0, 500) }];
-      }).slice(0, limit);
-      return { query, provider, failed_providers: failedProviders, results };
-    } catch {
-      if (ctx.signal?.aborted) throw new Error("Search aborted.");
-      failedProviders.push({ provider, code: failureCode });
-    }
+  try {
+    return await runDuckDuckGoSearch(query, limit, ctx.signal);
+  } catch (error) {
+    if (ctx.signal?.aborted) throw new Error("Search aborted.");
+    const code = error instanceof Error && /^http_\d{3}$/.test(error.message) ? error.message : "request_failed";
+    throw new Error(`All configured web search providers failed: duckduckgo:${code}.`);
   }
-  throw new Error(`All configured web search providers failed: ${failedProviders.map((failure) => `${failure.provider}:${failure.code}`).join(", ")}.`);
 }
 
 function plainText(html: string): string {

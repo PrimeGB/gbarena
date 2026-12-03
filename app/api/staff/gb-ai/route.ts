@@ -35,7 +35,7 @@ async function handle(request: Request) {
   }
   const wantsStream = request.method === "POST" && request.headers.get("accept")?.includes("application/x-ndjson");
   try {
-    if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1" && request.method !== "GET") {
+    if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1") {
       const response = await fetch(WORKER_ENDPOINT + new URL(request.url).search, {
         method: request.method,
         headers: {
@@ -137,8 +137,8 @@ async function handle(request: Request) {
           { name: "Public page reader", state: "available", detail: "Registered to read public pages on demand." },
           {
             name: "Web search",
-            state: hasSetting(envRecord, "SEARCH_API_KEY") || hasSetting(envRecord, "TAVILY_API_KEY") || hasSetting(envRecord, "BRAVE_SEARCH_API_KEY") ? "configured" : "needs_connection",
-            detail: "Configuration only; this view does not send a search request or verify provider pricing.",
+            state: "available",
+            detail: "Free DuckDuckGo public search is available without an API key; it is rate-limited. Loading this inventory sends no search request.",
           },
           {
             name: "Discord bot",
