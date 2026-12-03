@@ -188,7 +188,7 @@ export default function AiCore({ thinking }: { thinking: boolean }) {
     <canvas ref={canvas} />
     <div className="gai-core-plate">
       <svg viewBox="0 0 360 180" preserveAspectRatio="none" focusable="false">
-        <defs><linearGradient id="gai-rgb-frame"><stop stopColor="#ff466b" /><stop offset=".25" stopColor="#57ff94" /><stop offset=".5" stopColor="#448aff" /><stop offset=".75" stopColor="#43eeff" /><stop offset="1" stopColor="#e65cff" /></linearGradient></defs>
+        <defs><linearGradient id="gai-rgb-frame"><stop stopColor="#e7f2ff" /><stop offset=".2" stopColor="#1a73ff" /><stop offset=".5" stopColor="#0b4fe8" /><stop offset=".8" stopColor="#4b8cff" /><stop offset="1" stopColor="#e7f2ff" /></linearGradient></defs>
         <path d="M28 8H92L108 22H252L268 8H332L352 28V64L344 76V104L352 116V152L332 172H268L252 158H108L92 172H28L8 152V116L16 104V76L8 64V28Z" />
         <path className="gai-plate-inner" d="M32 16H88L104 30H256L272 16H328L344 32V60L336 74V106L344 120V148L328 164H272L256 150H104L88 164H32L16 148V120L24 106V74L16 60V32Z" />
         <path className="gai-plate-pulse" d="M28 8H92L108 22H252L268 8H332L352 28V64L344 76V104L352 116V152L332 172H268L252 158H108L92 172H28L8 152V116L16 104V76L8 64V28Z" />
