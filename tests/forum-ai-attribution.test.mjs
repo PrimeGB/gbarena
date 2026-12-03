@@ -16,17 +16,17 @@ function loadRoute(createClient) {
   return exports;
 }
 
-function mockClients(role = "owner", attributionFails = false) {
+function mockClients({ staffAccess = true, portal = true, attributionFails = false } = {}) {
   const calls = [];
   const createClient = (_url, key) => {
     if (key === "anon-test") {
       return {
-        auth: { getUser: async () => ({ data: { user: { id: "founder-id" } }, error: null }) },
-        rpc: async (name) => ({ data: name === "staff_has_portal_access", error: null }),
+        auth: { getUser: async () => ({ data: { user: { id: "staff-user-id" } }, error: null }) },
+        rpc: async (name) => ({
+          data: name === "has_staff_permission" ? staffAccess : name === "staff_has_portal_access" ? portal : null,
+          error: null,
+        }),
         from(table) {
-          if (table === "profiles") {
-            return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { role }, error: null }) }) }) };
-          }
           if (table === "forum_replies") {
             return {
               insert: (rows) => ({
@@ -63,7 +63,7 @@ function mockClients(role = "owner", attributionFails = false) {
                 async maybeSingle() {
                   calls.filters = filters;
                   return {
-                    data: !attributionFails && filters.user_id === "founder-id" ? { id: filters.id } : null,
+                    data: !attributionFails && filters.user_id === "staff-user-id" ? { id: filters.id } : null,
                     error: null,
                   };
                 },
@@ -86,7 +86,7 @@ function request(payload) {
   });
 }
 
-test("GB-Staff reply attribution requires an authenticated Founder and only changes their own post", async () => {
+test("GB-Staff reply attribution requires authorized staff and only changes their own post", async () => {
   const previous = {
     url: process.env.NEXT_PUBLIC_SUPABASE_URL,
     anon: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
@@ -96,17 +96,19 @@ test("GB-Staff reply attribution requires an authenticated Founder and only chan
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-test";
   try {
-    const regular = mockClients("member");
-    const denied = await loadRoute(regular.createClient).POST(request({ action: "label_reply", replyId: 73 }));
-    assert.equal(denied.status, 403);
-    assert.equal(regular.calls.update, undefined);
+    for (const permissions of [{ staffAccess: false }, { portal: false }]) {
+      const regular = mockClients(permissions);
+      const denied = await loadRoute(regular.createClient).POST(request({ action: "label_reply", replyId: 73 }));
+      assert.equal(denied.status, 403);
+      assert.equal(regular.calls.update, undefined);
+    }
 
-    const founder = mockClients();
-    const response = await loadRoute(founder.createClient).POST(request({ action: "label_reply", replyId: 73 }));
+    const staff = mockClients();
+    const response = await loadRoute(staff.createClient).POST(request({ action: "label_reply", replyId: 73 }));
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { updated: true, replyId: 73 });
-    assert.deepEqual(founder.calls.update, { author: "GB-Staff" });
-    assert.deepEqual(founder.calls.filters, { id: 73, user_id: "founder-id" });
+    assert.deepEqual(staff.calls.update, { author: "GB-Staff" });
+    assert.deepEqual(staff.calls.filters, { id: 73, user_id: "staff-user-id" });
   } finally {
     if (previous.url === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     else process.env.NEXT_PUBLIC_SUPABASE_URL = previous.url;
@@ -117,7 +119,7 @@ test("GB-Staff reply attribution requires an authenticated Founder and only chan
   }
 });
 
-test("GB-Staff reply creation preserves the Founder row and server attribution", async () => {
+test("GB-Staff reply creation preserves the staff user's reply and server attribution", async () => {
   const previous = {
     url: process.env.NEXT_PUBLIC_SUPABASE_URL,
     anon: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
@@ -127,15 +129,15 @@ test("GB-Staff reply creation preserves the Founder row and server attribution",
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-test";
   try {
-    const founder = mockClients();
-    const response = await loadRoute(founder.createClient).POST(request({
+    const staff = mockClients();
+    const response = await loadRoute(staff.createClient).POST(request({
       action: "create_reply", postId: 8, message: "  Update from GB-Staff  ",
     }));
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { posted: true, replyId: 91, author: "GB-Staff" });
-    assert.deepEqual(founder.calls.insert, { post_id: 8, message: "Update from GB-Staff" });
-    assert.deepEqual(founder.calls.update, { author: "GB-Staff" });
-    assert.deepEqual(founder.calls.filters, { id: 91, user_id: "founder-id" });
+    assert.deepEqual(staff.calls.insert, { post_id: 8, message: "Update from GB-Staff" });
+    assert.deepEqual(staff.calls.update, { author: "GB-Staff" });
+    assert.deepEqual(staff.calls.filters, { id: 91, user_id: "staff-user-id" });
   } finally {
     if (previous.url === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     else process.env.NEXT_PUBLIC_SUPABASE_URL = previous.url;
@@ -156,8 +158,8 @@ test("GB-Staff reply creation identifies a saved reply when attribution fails so
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-test";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-test";
   try {
-    const founder = mockClients("owner", true);
-    const response = await loadRoute(founder.createClient).POST(request({
+    const staff = mockClients({ attributionFails: true });
+    const response = await loadRoute(staff.createClient).POST(request({
       action: "create_reply", postId: 8, message: "Update from GB-Staff",
     }));
     assert.equal(response.status, 503);
@@ -166,7 +168,7 @@ test("GB-Staff reply creation identifies a saved reply when attribution fails so
       posted: true,
       replyId: 91,
     });
-    assert.equal(founder.calls.insert.post_id, 8);
+    assert.equal(staff.calls.insert.post_id, 8);
   } finally {
     if (previous.url === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     else process.env.NEXT_PUBLIC_SUPABASE_URL = previous.url;

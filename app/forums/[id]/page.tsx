@@ -72,17 +72,16 @@ export default function ForumThreadPage() {
     setUserId(uid);
 
     if (uid) {
-      const [moderation, administration, profile] = await Promise.all([
+      const [moderation, administration] = await Promise.all([
         supabase.rpc("has_staff_permission", { permission_key: "basic_moderation" }),
         supabase.rpc("has_staff_permission", { permission_key: "staff_access" }),
-        supabase.from("profiles").select("role").eq("id", uid).maybeSingle(),
       ]);
-      if (moderation.error || administration.error || profile.error) {
-        setMessage(`Staff permissions could not be checked: ${moderation.error?.message || administration.error?.message || profile.error?.message}`);
+      if (moderation.error || administration.error) {
+        setMessage(`Staff permissions could not be checked: ${moderation.error?.message || administration.error?.message}`);
       }
       setIsStaff(moderation.data === true);
       setCanManageThreads(administration.data === true);
-      setCanPostAsGbStaff(administration.data === true && profile.data?.role === "owner");
+      setCanPostAsGbStaff(administration.data === true);
     } else {
       setIsStaff(false);
       setCanManageThreads(false);

@@ -42,16 +42,16 @@ export async function POST(request: Request) {
   const user = userData.user;
   if (userError || !user) return failure("Your session expired. Sign in again.", 401);
 
-  const [profile, portal] = await Promise.all([
-    userClient.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+  const [staffAccess, portal] = await Promise.all([
+    userClient.rpc("has_staff_permission", { permission_key: "staff_access" }),
     userClient.rpc("staff_has_portal_access"),
   ]);
-  if (profile.error || portal.error) {
+  if (staffAccess.error || portal.error) {
     console.error("GB-Staff forum authorization lookup failed.");
-    return failure("Founder access could not be checked.", 503);
+    return failure("Staff access could not be checked.", 503);
   }
-  if (profile.data?.role !== "owner" || portal.data !== true) {
-    return failure("GB-Staff forum posting is available only to Founders.", 403);
+  if (staffAccess.data !== true || portal.data !== true) {
+    return failure("GB-Staff forum posting is available only to authorized staff.", 403);
   }
 
   let body: string;
