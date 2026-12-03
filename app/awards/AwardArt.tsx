@@ -6,6 +6,7 @@ import ServiceAwardArt, { hasServiceAward, serviceAwardAccent } from "./ServiceA
 import NewTrophyArt, { hasNewTrophy, newTrophyAccent } from "./NewTrophyArt";
 import EarlyCommunityArt, { earlyCommunityAccent, hasEarlyCommunityArt } from "./EarlyCommunityArt";
 import CreatorAwardArt from "./CreatorAwardArt";
+import OgAwardArt from "./OgAwardArt";
 import { awardEmblem } from "./emblems";
 
 // Illustrated art (public/awards/art/N.png) for the awards that have a hand-made emblem.
@@ -71,7 +72,7 @@ function pickTone(name: string, group: string): Tone {
 export function awardAccent(name: string, group: string) {
   if (name === "GB Affiliate") return "#64d8f4";
   if (name === "GB Ambassador") return "#f0c46b";
-  if (name === "OG-GB") return "#f2c46d";
+  if (name === "OG-GB") return "#58cfff";
   if (hasEarlyCommunityArt(name)) return earlyCommunityAccent(name);
   if (hasNewTrophy(name)) return newTrophyAccent(name);
   if (hasServiceAward(name)) return serviceAwardAccent(name);
@@ -81,7 +82,6 @@ export function awardAccent(name: string, group: string) {
 }
 
 export const AWARD_CSS = `
-.og-award-placeholder{display:flex;width:100%;align-items:center;justify-content:center;color:#a9c3db;font-size:11px;letter-spacing:1px;text-transform:uppercase}
 .award-card{position:relative;overflow:hidden;text-align:center;transition:transform .25s,box-shadow .25s,border-color .25s}
 .award-card:hover{transform:translateY(-4px);border-color:var(--accent)!important;box-shadow:0 8px 26px -6px var(--accent)}
 .award-stage{margin-bottom:8px;border-radius:6px;background:radial-gradient(circle at 50% 42%,#1b4163 0%,#0b1d30 55%,#050b12 100%);position:relative}
@@ -381,7 +381,7 @@ function EmblemArt({ name, group, height = 150 }: { name: string; group: string;
 
 export default function AwardArt({ name, group, height }: { name: string; group: string; height?: number }) {
   if (name === "GB Affiliate" || name === "GB Ambassador") return <CreatorAwardArt name={name} height={height} />;
-  if (name === "OG-GB") return <span role="img" aria-label="OG-GB artwork coming soon" className="og-award-placeholder" style={{ height: height || 150 }}>Artwork coming soon</span>;
+  if (name === "OG-GB") return <OgAwardArt height={height} />;
   if (hasEarlyCommunityArt(name)) return <EarlyCommunityArt name={name} height={height} />;
   if (hasNewTrophy(name)) return <NewTrophyArt name={name} height={height} />;
   if (hasServiceAward(name)) return <ServiceAwardArt name={name} height={height} />;

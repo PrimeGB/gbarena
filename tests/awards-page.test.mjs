@@ -29,7 +29,25 @@ test("the awards page offers categories and links to seasons and challenges", ()
   }
   assert.match(markup, /Special Awards/);
   assert.match(markup, /href="\/challenges"/);
+  assert.match(markup, /href="\/awards\/og-gb"/);
+  assert.match(markup, /Click to claim/);
   assert.doesNotMatch(markup, /awards-hall/);
+});
+
+test("OG-GB artwork renders with unique SVG definitions for multiple awards", () => {
+  const artCompiled = ts.transpileModule(readFileSync("app/awards/OgAwardArt.tsx", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  new Function("require", "exports", artCompiled)(require, exports);
+  const markup = renderToStaticMarkup(React.createElement(React.Fragment, null,
+    React.createElement(exports.default),
+    React.createElement(exports.default)));
+  assert.equal((markup.match(/aria-label="OG-GB award"/g) || []).length, 2);
+  assert.equal((markup.match(/<canvas/g) || []).length, 2);
+  const ids = [...markup.matchAll(/id="(og-[^"]+)"/g)].map((match) => match[1]);
+  assert.equal(ids.length, 12);
+  assert.equal(new Set(ids).size, ids.length);
 });
 
 test("creator program awards have distinct artwork and accessible names", () => {

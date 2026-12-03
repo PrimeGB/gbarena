@@ -67,6 +67,11 @@ export default function AwardsPage() {
             <p>Big wins, unforgettable moments and the milestones along the way. There&apos;s always something worth playing for.</p>
             <div className="aw-actions"><a className="aw-primary" href="#explore">Explore awards ↓</a><Link className="aw-secondary" href="/challenges">Your challenges →</Link></div>
           </div>
+          <Link className="aw-og-claim" href="/awards/og-gb">
+            <AwardArt name="OG-GB" group="Legacy" height={150} />
+            <strong>OG-GB</strong>
+            <span>Click to claim →</span>
+          </Link>
         </header>
 
         {featured.length > 0 && <section className="aw-showcase" aria-labelledby="aw-showcase-title">
@@ -99,7 +104,7 @@ export default function AwardsPage() {
             <p className="aw-count">{visible.length} {visible.length === 1 ? "award" : "awards"} · {category}</p>
             {visible.length === 0 ? <p className="aw-empty">No awards found here yet. Try another category or search.</p> : <div className="aw-grid">
               {visible.map((award) => <details className="aw-card" key={award.name} style={{ ["--accent" as string]: awardAccent(award.name, award.award_group) }}>
-                <summary>{award.name !== "OG-GB" && <div className="aw-card-art"><AwardArt name={award.name} group={award.award_group} /></div>}<span className="aw-card-group">{award.name === "OG-GB" ? "Special Award" : award.award_group}</span><strong>{award.name}</strong><span className="aw-card-prompt">How to earn +</span></summary>
+                <summary><div className="aw-card-art"><AwardArt name={award.name} group={award.award_group} /></div><span className="aw-card-group">{award.name === "OG-GB" ? "Special Award" : award.award_group}</span><strong>{award.name}</strong><span className="aw-card-prompt">How to earn +</span></summary>
                 <div className="aw-card-details"><p>{award.purpose}</p><p className="aw-method">{award.auto ? "Earned automatically" : "Staff reviewed or granted"}</p>{award.name === "OG-GB" && <Link href="/awards/og-gb">Click here to claim OG-GB →</Link>}</div>
               </details>)}
             </div>}

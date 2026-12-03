@@ -6,8 +6,13 @@
   font-family: Tahoma, Verdana, Arial, sans-serif;
 }
 .aw-shell { max-width: 1180px; margin: auto; }
-.aw-hero { text-align: center; padding: 12px 0 34px; }
+.aw-hero { position: relative; text-align: center; padding: 12px 175px 34px; }
 .aw-hero-copy { max-width: 760px; margin: auto; }
+.aw-og-claim { position: absolute; top: 0; right: 0; display: flex; width: 150px; flex-direction: column; align-items: center; color: #e8f5fb; text-decoration: none; }
+.aw-og-claim strong { margin-top: -5px; font-size: 13px; }
+.aw-og-claim > span:last-child { margin-top: 5px; color: #9cdbf4; font-size: 11px; font-weight: 700; }
+.aw-og-claim:hover > span:last-child { text-decoration: underline; }
+.aw-og-claim:focus-visible { outline: 2px solid #9cdbf4; outline-offset: 3px; }
 .aw-eyebrow { margin: 0 0 12px; color: #e6c27a; font-size: 10px; font-weight: 900; letter-spacing: 2.2px; }
 .aw-hero h1, .aw-claim-hero h1 { margin: 0; color: #fff; font-size: clamp(32px, 4vw, 48px); line-height: 1.12; letter-spacing: -1px; }
 .aw-hero-copy > p:not(.aw-eyebrow), .aw-claim-hero p:not(.aw-eyebrow) { color: #b7cbdc; font-size: 15px; line-height: 1.7; }
@@ -70,6 +75,9 @@
 @media (max-width: 650px) {
   .aw-page { padding: 30px 16px 60px; }
   .aw-hero { padding: 4px 0 28px; }
+  .aw-og-claim { position: static; width: auto; flex-direction: row; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .aw-og-claim .og-award-art { width: 88px !important; height: 88px !important; }
+  .aw-og-claim strong, .aw-og-claim > span:last-child { margin-top: 0; }
   .aw-showcase { padding: 25px 0 32px; }
   .aw-showcase-heading, .aw-section-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
   .aw-featured { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; }
