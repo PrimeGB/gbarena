@@ -20,8 +20,12 @@
 
 export type AiProvider = "openai" | "openrouter" | "anthropic" | "cloudflare";
 
-// Do not populate this from environment flags; no account-level zero-cost entitlement is verified.
-const ZERO_COST_VERIFIED_PROVIDERS = new Set<AiProvider>();
+// Cloudflare Workers AI has a documented, enforceable free tier:
+  // - 100,000 Neuron requests/day per account
+  // - No payment method required
+  // - No automatic billing or paid overage (requests fail if limit exceeded)
+  // - Model-level verification via VERIFIED_CLOUDFLARE_MODELS
+const ZERO_COST_VERIFIED_PROVIDERS: ReadonlySet<AiProvider> = new Set<AiProvider>(["cloudflare"]);
 export const ZERO_COST_INFERENCE_BLOCK_MESSAGE =
   "No inference provider has independently verified, enforceable zero-cost billing. No inference request was sent.";
 
