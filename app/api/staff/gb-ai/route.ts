@@ -1,7 +1,11 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { buildGbAiConversation, isRecord, parseGbAiContext, parseGbAiMessages } from "@/lib/gbAi";
-import { createModelClient } from "@/lib/ai/model";
+import {
+  createModelClient,
+  isZeroCostProviderVerified,
+  ZERO_COST_INFERENCE_BLOCK_MESSAGE,
+} from "@/lib/ai/model";
 import { getProjectContext } from "@/lib/ai/projectContext";
 import { buildAiSystemPrompt, formatAiReference, formatToolCatalog, AI_AGENT_TOOL_INSTRUCTIONS } from "@/lib/aiPrompt";
 import { runAgentLoop, buildContext, buildRegistry, listSpecialistNames, resolveIdentity } from "@/lib/aiTools";
@@ -36,6 +40,9 @@ async function handle(request: Request) {
   const wantsStream = request.method === "POST" && request.headers.get("accept")?.includes("application/x-ndjson");
   try {
     if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1") {
+    if (request.method === "POST" && !isZeroCostProviderVerified("cloudflare")) {
+      return failure(ZERO_COST_INFERENCE_BLOCK_MESSAGE, 503);
+    }
       const response = await fetch(WORKER_ENDPOINT + new URL(request.url).search, {
         method: request.method,
         headers: {

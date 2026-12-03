@@ -258,6 +258,8 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
   const route = load("app/api/staff/gb-ai/route.ts", {
     "@/lib/gbAi": helpers,
     "@/lib/ai/model": {
+      isZeroCostProviderVerified: () => false,
+      ZERO_COST_INFERENCE_BLOCK_MESSAGE: "No inference provider has independently verified, enforceable zero-cost billing. No inference request was sent.",
       createModelClient: () => ({
         config: { configured: true, provider: "test", missing: [] },
         chat: async (messages) => {
@@ -674,7 +676,7 @@ test("streamed body limit applies without a content-length header", async () => 
   assert.equal(h.calls.length, 0);
 });
 
-test("Vercel relays Founder JSON requests only to the fixed Worker and never forwards cookies", async () => {
+test("Vercel blocks Founder inference forwarding while zero-cost billing is unverified", async () => {
   const previousEnv = process.env.VERCEL_ENV;
   const previousWorker = process.env.GB_AI_USE_WORKER;
   const previousFetch = globalThis.fetch;
@@ -682,12 +684,7 @@ test("Vercel relays Founder JSON requests only to the fixed Worker and never for
   process.env.GB_AI_USE_WORKER = "1";
   try {
     const calls = [];
-    globalThis.fetch = async (url, init) => {
-      calls.push({ url, init });
-      return new Response(JSON.stringify({ connected: true, model: "cloudflare" }), {
-        status: 200, headers: { "content-type": "application/json" },
-      });
-    };
+    globalThis.fetch = async (url, init) => { calls.push({ url, init }); throw new Error("Worker must not be called."); };
     const h = harness();
     const body = JSON.stringify({ messages: [{ role: "user", content: "safe mock" }] });
     const upstreamRequest = new Request("https://example.test/api/staff/gb-ai?conversationId=abc", {
@@ -697,13 +694,9 @@ test("Vercel relays Founder JSON requests only to the fixed Worker and never for
       }, body,
     });
     const response = await h.route.POST(upstreamRequest);
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { connected: true, model: "cloudflare" });
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, "https://gbarena.kyle-mccutcheon58.workers.dev/api/staff/gb-ai?conversationId=abc");
-    assert.equal(calls[0].init.headers.Authorization, "Bearer test-token");
-    assert.equal(calls[0].init.headers.Cookie, undefined);
-    assert.equal(calls[0].init.body, body);
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /independently verified, enforceable zero-cost billing/);
+    assert.equal(calls.length, 0);
     assert.equal(h.calls.length, 0);
   } finally {
     globalThis.fetch = previousFetch;
@@ -749,35 +742,22 @@ test("Vercel routes Founder capability inventory to the Worker without sending a
   }
 });
 
-test("Vercel preserves Founder Worker progress streams without buffering", async () => {
+test("Vercel blocks Founder inference streams while zero-cost billing is unverified", async () => {
   const previousEnv = process.env.VERCEL_ENV;
   const previousWorker = process.env.GB_AI_USE_WORKER;
   const previousFetch = globalThis.fetch;
   process.env.VERCEL_ENV = "production";
   process.env.GB_AI_USE_WORKER = "1";
   try {
-    const encoder = new TextEncoder();
-    globalThis.fetch = async (url, init) => {
-      assert.equal(url, "https://gbarena.kyle-mccutcheon58.workers.dev/api/staff/gb-ai");
-      assert.equal(init.headers.Accept, "application/x-ndjson");
-      const responseStream = new ReadableStream({
-        start(controller) {
-          controller.enqueue(encoder.encode('{"type":"started"}\n'));
-          controller.enqueue(encoder.encode('{"type":"result","answer":"mock"}\n'));
-          controller.close();
-        },
-      });
-      return new Response(responseStream, {
-        status: 200, headers: { "content-type": "application/x-ndjson" },
-      });
-    };
+    const calls = [];
+    globalThis.fetch = async (...args) => { calls.push(args); throw new Error("Worker must not be called."); };
     const req = request();
     req.headers.set("Accept", "application/x-ndjson");
     const h = harness();
     const response = await h.route.POST(req);
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get("content-type"), "application/x-ndjson");
-    assert.equal(await response.text(), '{"type":"started"}\n{"type":"result","answer":"mock"}\n');
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /independently verified, enforceable zero-cost billing/);
+    assert.equal(calls.length, 0);
     assert.equal(h.calls.length, 0);
   } finally {
     globalThis.fetch = previousFetch;

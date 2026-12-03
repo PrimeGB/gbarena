@@ -20,9 +20,8 @@
 
 export type AiProvider = "openai" | "openrouter" | "anthropic" | "cloudflare";
 
-// Do not populate this from environment flags; only enforceable zero-cost billing controls qualify.
-// The current Cloudflare account is on Workers Free, whose AI quota stops at its daily limit.
-const ZERO_COST_VERIFIED_PROVIDERS = new Set<AiProvider>(["cloudflare"]);
+// Do not populate this from environment flags; no account-level zero-cost entitlement is verified.
+const ZERO_COST_VERIFIED_PROVIDERS = new Set<AiProvider>();
 export const ZERO_COST_INFERENCE_BLOCK_MESSAGE =
   "No inference provider has independently verified, enforceable zero-cost billing. No inference request was sent.";
 
