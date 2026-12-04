@@ -90,7 +90,7 @@ export default function AwardDetailsDialog({ award, playerName, onClose, catalog
   const purpose = catalog?.find((item) => item.name === award?.name)?.purpose;
   const date = award ? new Date(award.granted_at) : null;
   const validDate = date && Number.isFinite(date.getTime());
-  const specificReason = award?.reason && !award.reason.startsWith("Awarded automatically:") ? award.reason : null;
+  const specificReason = award?.name !== "GB-OG" && award?.reason && !award.reason.startsWith("Awarded automatically:") ? award.reason : null;
 
   return (
     <>
@@ -106,7 +106,7 @@ export default function AwardDetailsDialog({ award, playerName, onClose, catalog
             <div className="award-details-art"><AwardArt name={award.name} group={award.award_group} height={120} /></div>
             <h2 id="award-details-title">{award.name}</h2>
             <div className="award-details-info">
-              <h3>How to earn it</h3>
+              <h3>{award.name === "GB-OG" ? "Awarded for" : "How to earn it"}</h3>
               {error ? (
                 <p role="alert">{error} <button type="button" onClick={retry}>Try again</button></p>
               ) : !catalog ? <p>Loading award details...</p>

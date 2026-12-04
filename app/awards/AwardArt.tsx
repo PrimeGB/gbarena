@@ -72,7 +72,7 @@ function pickTone(name: string, group: string): Tone {
 export function awardAccent(name: string, group: string) {
   if (name === "GB Affiliate") return "#64d8f4";
   if (name === "GB Ambassador") return "#f0c46b";
-  if (name === "OG-GB") return "#58cfff";
+  if (name === "GB-OG") return "#58cfff";
   if (hasEarlyCommunityArt(name)) return earlyCommunityAccent(name);
   if (hasNewTrophy(name)) return newTrophyAccent(name);
   if (hasServiceAward(name)) return serviceAwardAccent(name);
@@ -381,7 +381,7 @@ function EmblemArt({ name, group, height = 150 }: { name: string; group: string;
 
 export default function AwardArt({ name, group, height }: { name: string; group: string; height?: number }) {
   if (name === "GB Affiliate" || name === "GB Ambassador") return <CreatorAwardArt name={name} height={height} />;
-  if (name === "OG-GB") return <OgAwardArt height={height} />;
+  if (name === "GB-OG") return <OgAwardArt height={height} />;
   if (hasEarlyCommunityArt(name)) return <EarlyCommunityArt name={name} height={height} />;
   if (hasNewTrophy(name)) return <NewTrophyArt name={name} height={height} />;
   if (hasServiceAward(name)) return <ServiceAwardArt name={name} height={height} />;

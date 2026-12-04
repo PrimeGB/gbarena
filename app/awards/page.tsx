@@ -17,7 +17,7 @@ function inCategory(award: PublicAward, category: Category) {
   const text = `${award.name} ${award.award_group} ${award.purpose}`.toLowerCase();
   const label = `${award.name} ${award.award_group}`.toLowerCase();
   switch (category) {
-    case "All": return award.name !== "OG-GB";
+    case "All": return award.name !== "GB-OG";
     case "Season": return /\bseason(al)?\b/.test(text);
     case "Yearly": return /\byearly\b|\bannual\b|\bof the year\b/.test(label);
     case "Monthly": return award.cadences?.includes("monthly") === true || /\bmonth(ly)?\b/.test(label) || /\bcalendar month\b/.test(award.purpose.toLowerCase());
@@ -25,7 +25,7 @@ function inCategory(award: PublicAward, category: Category) {
     case "Weekend": return /\bweekend\b/.test(label);
     case "Automatic": return award.auto === true;
     case "Hard to Earn": return /legend|immortal|undefeated|world champion|dominant force|ladder ascent|hall of fame/i.test(text);
-    case "Special Awards": return /legacy|special|launch|tester|founder/i.test(award.award_group) || award.name === "OG-GB";
+    case "Special Awards": return /legacy|special|launch|tester|founder/i.test(award.award_group) || award.name === "GB-OG";
     case "Site Awards": return /site interaction|community/i.test(award.award_group);
     case "Staff": return /\bstaff\b|service/i.test(award.award_group);
   }
@@ -67,9 +67,9 @@ export default function AwardsPage() {
             <p>Big wins, unforgettable moments and the milestones along the way. There&apos;s always something worth playing for.</p>
             <div className="aw-actions"><a className="aw-primary" href="#explore">Explore awards ↓</a><Link className="aw-secondary" href="/challenges">Your challenges →</Link></div>
           </div>
-          <Link className="aw-og-claim" href="/awards/og-gb">
-            <AwardArt name="OG-GB" group="Legacy" height={150} />
-            <strong>OG-GB</strong>
+          <Link className="aw-og-claim" href="/awards/gb-og">
+            <AwardArt name="GB-OG" group="Legacy" height={150} />
+            <strong>GB-OG</strong>
             <span>Click to claim →</span>
           </Link>
         </header>
@@ -104,8 +104,8 @@ export default function AwardsPage() {
             <p className="aw-count">{visible.length} {visible.length === 1 ? "award" : "awards"} · {category}</p>
             {visible.length === 0 ? <p className="aw-empty">No awards found here yet. Try another category or search.</p> : <div className="aw-grid">
               {visible.map((award) => <details className="aw-card" key={award.name} style={{ ["--accent" as string]: awardAccent(award.name, award.award_group) }}>
-                <summary><div className="aw-card-art"><AwardArt name={award.name} group={award.award_group} /></div><span className="aw-card-group">{award.name === "OG-GB" ? "Special Award" : award.award_group}</span><strong>{award.name}</strong><span className="aw-card-prompt">How to earn +</span></summary>
-                <div className="aw-card-details"><p>{award.purpose}</p><p className="aw-method">{award.auto ? "Earned automatically" : "Staff reviewed or granted"}</p>{award.name === "OG-GB" && <Link href="/awards/og-gb">Click here to claim OG-GB →</Link>}</div>
+                <summary><div className="aw-card-art"><AwardArt name={award.name} group={award.award_group} /></div><span className="aw-card-group">{award.name === "GB-OG" ? "Special Award" : award.award_group}</span><strong>{award.name}</strong><span className="aw-card-prompt">How to earn +</span></summary>
+                <div className="aw-card-details"><p>{award.purpose}</p><p className="aw-method">{award.auto ? "Earned automatically" : "Staff reviewed or granted"}</p>{award.name === "GB-OG" && <Link href="/awards/gb-og">Click here to claim GB-OG →</Link>}</div>
               </details>)}
             </div>}
           </>}

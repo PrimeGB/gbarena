@@ -21,7 +21,7 @@ type Template = {
 
 const WELCOME_COMMUNITY = "GameBattles is live and ready to use, and we’re working on it every day. You’ll see updates and improvements often as we keep building a better place to compete.";
 const WELCOME_LADDERS = "The ladders are a little quiet right now, and we’re sorry about that. We’re just getting back on our feet and growing the community. Every player who joins helps bring the competition back.";
-const WELCOME_OG = "Claim the OG-GB award and tell us about your original account. Share your old username, rank, and any details that help us verify your story. Our staff will review your claim.";
+const WELCOME_OG = "Claim the GB-OG award and tell us about your original account. Share your old username, rank, and any details that help us verify your story. Our staff will review your claim.";
 
 function buildTemplate(type: string, subject: string, body: string, relatedType: string, relatedId: string): Template {
   const inboxHref = `${SITE}/profile/inbox`;
@@ -193,15 +193,15 @@ function render(template: Template) {
 <div style="color:#83d6fa;font-size:11px;font-weight:bold;letter-spacing:1.3px;">FOR THE ORIGINALS</div>
 <h2 style="margin:7px 0 9px;color:#ffffff;font-size:18px;line-height:1.3;">Played on the original GameBattles?</h2>
 <p style="margin:0 0 14px;color:#b9c7d6;font-size:14px;line-height:1.6;">${escapeHtml(WELCOME_OG)}</p>
-<a href="${SITE}/awards/og-gb" style="color:#83d6fa;text-decoration:underline;font-size:14px;font-weight:bold;">Claim your OG-GB award →</a>
+<a href="${SITE}/awards/gb-og" style="color:#83d6fa;text-decoration:underline;font-size:14px;font-weight:bold;">Claim your GB-OG award →</a>
 </td>
-<td style="padding:20px 0 0;vertical-align:top;width:130px;"><img src="${SITE}/awards/og-gb-email.png" width="130" alt="OG-GB Original award" style="display:block;width:130px;max-width:100%;height:auto;border:0;"></td>
+<td style="padding:20px 0 0;vertical-align:top;width:130px;"><img src="${SITE}/awards/gb-og-email.png" width="130" alt="GB-OG Original award" style="display:block;width:130px;max-width:100%;height:auto;border:0;"></td>
 </tr></table>` : "";
   const text = [
     template.heading,
     template.intro,
     template.details,
-    template.welcome ? `Building something together\n\n${WELCOME_COMMUNITY}\n\n${WELCOME_LADDERS}\n\nPlayed on the original GameBattles?\n\n${WELCOME_OG}\n\nClaim your OG-GB award: ${SITE}/awards/og-gb` : undefined,
+    template.welcome ? `Building something together\n\n${WELCOME_COMMUNITY}\n\n${WELCOME_LADDERS}\n\nPlayed on the original GameBattles?\n\n${WELCOME_OG}\n\nClaim your GB-OG award: ${SITE}/awards/gb-og` : undefined,
     `${template.button}: ${template.href}`,
     `GameBattles — ${SITE}`,
   ].filter(Boolean).join("\n\n");

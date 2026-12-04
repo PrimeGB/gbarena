@@ -79,6 +79,18 @@ test("award details show the catalog description, recipient, earned date, and ma
   assert.equal(page.dialog.open, false);
 });
 
+test("GB-OG earned details show recognition and date without the submitted story", async () => {
+  const original = { ...award, name: "GB-OG", reason: "Original username: private story" };
+  const page = harness([{ data: [{ name: original.name, purpose: "For players who were part of the original GameBattles." }], error: null }]);
+  page.render(original);
+  await flush();
+  const markup = renderToStaticMarkup(page.render(original));
+  assert.match(markup, /Awarded for<\/h3>/);
+  assert.match(markup, /For players who were part of the original GameBattles/);
+  assert.match(markup, /<time dateTime="2026-01-02T12:00:00Z">/i);
+  assert.doesNotMatch(markup, /private story|How to earn it|Submit your story/);
+});
+
 test("catalog errors are visible and retryable; automatic reasons are not repeated", async () => {
   const page = harness([
     { data: null, error: { message: "offline" } },

@@ -28,7 +28,7 @@ export default function OgAwardArt({ height = 150 }: { height?: number }) {
     mask.height = canvas.height;
     const maskContext = mask.getContext("2d");
     if (!ctx || !maskContext) {
-      console.error("OG-GB flame animation requires a 2D canvas context.");
+      console.error("GB-OG flame animation requires a 2D canvas context.");
       return;
     }
 
@@ -100,7 +100,7 @@ export default function OgAwardArt({ height = 150 }: { height?: number }) {
     };
   }, []);
 
-  return <span className="award-art og-award-art" role="img" aria-label="OG-GB award" style={{ display: "inline-block", position: "relative", width: height, height, maxWidth: "100%", verticalAlign: "middle" }}>
+  return <span className="award-art og-award-art" role="img" aria-label="GB-OG award" style={{ display: "inline-block", position: "relative", width: height, height, maxWidth: "100%", verticalAlign: "middle" }}>
     <canvas ref={canvasRef} width={160} height={160} aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", filter: "drop-shadow(0 0 11px #168cff)" }} />
     <svg viewBox="0 0 400 400" aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
       <defs>

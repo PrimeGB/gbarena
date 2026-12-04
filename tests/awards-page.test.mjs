@@ -29,12 +29,12 @@ test("the awards page offers categories and links to seasons and challenges", ()
   }
   assert.match(markup, /Special Awards/);
   assert.match(markup, /href="\/challenges"/);
-  assert.match(markup, /href="\/awards\/og-gb"/);
+  assert.match(markup, /href="\/awards\/gb-og"/);
   assert.match(markup, /Click to claim/);
   assert.doesNotMatch(markup, /awards-hall/);
 });
 
-test("OG-GB artwork renders with unique SVG definitions for multiple awards", () => {
+test("GB-OG artwork renders with unique SVG definitions for multiple awards", () => {
   const artCompiled = ts.transpileModule(readFileSync("app/awards/OgAwardArt.tsx", "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
@@ -43,7 +43,7 @@ test("OG-GB artwork renders with unique SVG definitions for multiple awards", ()
   const markup = renderToStaticMarkup(React.createElement(React.Fragment, null,
     React.createElement(exports.default),
     React.createElement(exports.default)));
-  assert.equal((markup.match(/aria-label="OG-GB award"/g) || []).length, 2);
+  assert.equal((markup.match(/aria-label="GB-OG award"/g) || []).length, 2);
   assert.equal((markup.match(/<canvas/g) || []).length, 2);
   const ids = [...markup.matchAll(/id="(og-[^"]+)"/g)].map((match) => match[1]);
   assert.equal(ids.length, 12);
@@ -79,7 +79,7 @@ test("award filters use scheduled cadence and preserve how-to-earn details", asy
     { name: "On Fire Trophy", award_group: "Login Rewards", purpose: "Sign in three days in a row.", auto: true },
     { name: "Frostbite Trophy", award_group: "Events", purpose: "Win 3 ladder matches.", auto: true, cadences: ["weekly"] },
     { name: "Daily Grind Trophy", award_group: "Daily Challenges", purpose: "Each day of the week has a different challenge.", auto: true },
-    { name: "OG-GB", award_group: "Legacy", purpose: "Share your history.", auto: false, cadences: [] },
+    { name: "GB-OG", award_group: "Legacy", purpose: "Original GameBattles player.", auto: false, cadences: [] },
   ];
   const mocks = {
     react,
@@ -107,17 +107,17 @@ test("award filters use scheduled cadence and preserve how-to-earn details", asy
   assert.match(markup, /EARN ME/);
   assert.match(markup, /Sign in three days in a row/);
   assert.match(markup, /Win 3 ladder matches/);
-  assert.doesNotMatch(markup, /Click here to claim OG-GB/);
+  assert.doesNotMatch(markup, /Click here to claim GB-OG/);
   find(page, (el) => el.type === "button" && el.props.children === "Weekly").props.onClick();
   page = render();
   markup = renderToStaticMarkup(page);
   assert.match(markup, /Frostbite Trophy/);
   assert.doesNotMatch(markup.split('<section id="explore"')[1], /Daily Grind Trophy/);
-  assert.doesNotMatch(markup, /Click here to claim OG-GB/);
+  assert.doesNotMatch(markup, /Click here to claim GB-OG/);
   find(page, (el) => el.type === "button" && el.props.children === "Special Awards").props.onClick();
   page = render();
   markup = renderToStaticMarkup(page);
-  assert.match(markup, /Click here to claim OG-GB/);
+  assert.match(markup, /Click here to claim GB-OG/);
   find(page, (el) => el.type === "button" && el.props.children === "Season").props.onClick();
   page = render();
   markup = renderToStaticMarkup(page);
@@ -127,8 +127,8 @@ test("award filters use scheduled cadence and preserve how-to-earn details", asy
   assert.match(renderToStaticMarkup(render()), /No awards found here yet/);
 });
 
-test("OG-GB claims submit the applicant's details and surface review errors", async () => {
-  const claimCompiled = ts.transpileModule(readFileSync("app/awards/og-gb/page.tsx", "utf8"), {
+test("GB-OG claims submit the applicant's details and surface review errors", async () => {
+  const claimCompiled = ts.transpileModule(readFileSync("app/awards/gb-og/page.tsx", "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const states = [];
@@ -170,8 +170,8 @@ test("OG-GB claims submit the applicant's details and surface review errors", as
   assert.match(renderToStaticMarkup(render()), /staff review queue/);
 });
 
-test("signing in from the OG-GB claim returns to the claim page", () => {
-  const claimCompiled = ts.transpileModule(readFileSync("app/awards/og-gb/page.tsx", "utf8"), {
+test("signing in from the GB-OG claim returns to the claim page", () => {
+  const claimCompiled = ts.transpileModule(readFileSync("app/awards/gb-og/page.tsx", "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const mocks = {
@@ -182,7 +182,19 @@ test("signing in from the OG-GB claim returns to the claim page", () => {
   };
   const exports = {};
   new Function("require", "exports", claimCompiled)((name) => mocks[name] || require(name), exports);
-  assert.match(renderToStaticMarkup(React.createElement(exports.default)), /href="\/login\?next=%2Fawards%2Fog-gb"/);
+  assert.match(renderToStaticMarkup(React.createElement(exports.default)), /href="\/login\?next=%2Fawards%2Fgb-og"/);
+});
+
+test("old claim links redirect to GB-OG", () => {
+  const redirectCompiled = ts.transpileModule(readFileSync("app/awards/og-gb/page.tsx", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  let destination;
+  new Function("require", "exports", redirectCompiled)((name) =>
+    name === "next/navigation" ? { redirect: (path) => { destination = path; } } : require(name), exports);
+  exports.default();
+  assert.equal(destination, "/awards/gb-og");
 });
 
 test("home and support links use the same name as the awards page", () => {

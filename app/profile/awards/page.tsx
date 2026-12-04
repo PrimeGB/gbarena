@@ -228,7 +228,7 @@ function PlayerAwardsContent() {
               <div className="award-stage"><AwardArt name={award.name} group={award.award_group} /></div>
               <strong className="pa-name">{award.name}</strong>
               <p className="pa-group">{award.award_group}</p>
-              {award.reason && <p className="pa-meta">{award.reason}</p>}
+              {award.name === "GB-OG" ? <p className="pa-meta">For players who were part of the original GameBattles.</p> : award.reason && <p className="pa-meta">{award.reason}</p>}
               <p className="pa-meta">Awarded {new Date(award.granted_at).toLocaleDateString()}</p>
               <button className="pa-card-button" type="button" aria-label={`View ${award.name} details`} aria-haspopup="dialog" onClick={() => setSelectedAward({ playerId: viewedUserId, award })} />
             </article>
