@@ -168,6 +168,18 @@ function buildTemplate(type: string, subject: string, body: string, relatedType:
       "",
     );
   }
+  if (type === "founder_notification") {
+    const href = relatedId ? `${SITE}/staff/${encodeURIComponent(relatedType || "")}/${encodeURIComponent(relatedId)}` : `${SITE}/staff`;
+    return make(
+      subject || "GameBattles Founder Notification",
+      subject || "New Activity Requiring Attention",
+      "A new item requires your review on GameBattles.",
+      "Review in Staff Portal",
+      href,
+      "#c40000",
+      body.trim().slice(0, 2000),
+    );
+  }
 
   return make(
     subject ? `GameBattles update: ${subject}` : "A new update on GameBattles",
