@@ -12,23 +12,30 @@
 .event-night{background:radial-gradient(circle at 78% 65%,#ae690d,#38220e 40%,#11111b 78%)}
 .event-community{background:radial-gradient(circle at 78% 30%,#156d76,#083143 40%,#07111d 78%)}
 .construction{background:repeating-linear-gradient(135deg,#171e24 0 42px,#1c252c 43px 44px,#111820 45px 88px)}
+.slow-start{background:radial-gradient(ellipse at 75% 55%,#60431c,#172638 47%,#081321 80%)}
+.good-things{background:linear-gradient(#59bed412 1px,transparent 1px),linear-gradient(90deg,#59bed412 1px,transparent 1px),radial-gradient(ellipse at 24% 54%,#215d76,#12334a 48%,#071827 82%);background-size:36px 36px,36px 36px,auto}
+.good-things::before{background:linear-gradient(260deg,#030914f5 0%,#06101de8 44%,#06101d44 100%)}
 .blueprint{background:linear-gradient(#1a516455 1px,transparent 1px),linear-gradient(90deg,#1a516455 1px,transparent 1px),#082036;background-size:32px 32px}
 .affiliate{background:radial-gradient(circle at 78% 45%,#966c20,#34250c 35%,#0e111c 75%)}
 .affiliate-community{background:radial-gradient(circle at 75% 50%,#396c6a,#122d38 35%,#0d1420 75%)}
 .affiliate-creator{background:radial-gradient(circle at 80% 42%,#774d91,#2c1c46 38%,#101021 75%)}
 .games{background:radial-gradient(circle at 78% 48%,#254b68,#10263d 38%,#070d17 78%)}
 .copy{position:absolute;left:6.5%;top:48%;width:51%;transform:translateY(-50%);z-index:2}
+.good-things .copy{left:auto;right:6.5%}
 .tag{display:block;color:#ffca66;font-size:clamp(9px,1.25cqw,12px);font-weight:900;letter-spacing:.18em;text-transform:uppercase}
 .tag::before{content:"";display:inline-block;width:22px;height:2px;margin:0 9px 3px 0;background:currentColor}
 .copy h2{margin:14px 0 12px;font-size:clamp(25px,5.5cqw,56px);line-height:1;font-weight:900;letter-spacing:-.04em;text-transform:uppercase;text-shadow:0 3px 18px #000}
 .copy h2 em{font-style:normal;color:#ffca66}
+.good-things .tag,.good-things .copy h2 em{color:#86e6f4}
 .rivalry .copy h2 em{color:#ff6969}
 .blueprint .copy h2 em,.event-community .copy h2 em,.affiliate-community .copy h2 em{color:#81e7ed}
 .copy p{max-width:390px;margin:0;color:#e0e9f2;font-size:clamp(11px,1.5cqw,15px);line-height:1.55;text-shadow:0 2px 6px #000}
 .cta{display:inline-flex;align-items:center;gap:20px;margin-top:22px;padding:12px 16px;border:1px solid #ffdc92;background:#f3be58;color:#1b1304;font-size:clamp(10px,1.2cqw,12px);font-weight:900;text-transform:uppercase;text-decoration:none;box-shadow:0 8px 26px #0009}
+.good-things .cta{background:#83d9ec;border-color:#bcf5ff;color:#092332}
 .rivalry .cta{background:#d53540;border-color:#ff8b89;color:#fff}
 .cta:hover,.cta:focus-visible{filter:brightness(1.15);outline:2px solid #fff;outline-offset:3px}
 .art{position:absolute;right:4%;top:13%;width:42%;height:72%;display:grid;place-items:center;pointer-events:none}
+.good-things .art{right:auto;left:4%}
 .gameArtworkGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:7px;width:100%;height:100%;padding:7px;transform:rotate(4deg);filter:drop-shadow(0 12px 18px #000b)}
 .gameArtworkGrid img{width:100%;height:100%;min-width:0;object-fit:cover;border:1px solid #a9d9f6aa;box-shadow:0 6px 12px #0009}
 .versus{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;width:100%;transform:rotate(-5deg);filter:drop-shadow(0 10px 20px #000b)}
@@ -52,6 +59,8 @@
 .event-night .bracket{padding:20px;border:1px solid #ffc47588;background:#23150fb8}
 .event-community .bracket{padding:20px;border-left:3px solid #80e7e6;background:#082634b8}
 .buildArt{width:90%;padding:20px 14px;text-align:center;border:2px solid #f3bb4e;background:#11191de8;transform:rotate(4deg);box-shadow:0 20px 35px #0008}
+.constructionCrew{width:100%;height:100%;background:url("/construction-crew.svg") center/contain no-repeat;filter:drop-shadow(0 16px 18px #0009)}
+.futureCrew{background-image:url("/construction-future.svg")}
 .buildArt strong,.buildArt span{display:block;margin:15px 0;font-size:clamp(13px,2.1cqw,21px);font-weight:900;letter-spacing:.08em;color:#f8cc6f}
 .buildArt span{font-size:clamp(8px,.9cqw,10px);color:#e6edf2}
 .stripes{height:13px;background:repeating-linear-gradient(135deg,#f3bb4e 0 12px,#161a1c 12px 24px)}
@@ -65,4 +74,4 @@
 .affiliate-creator .medal{border-radius:50% 50% 14% 14%;transform:rotate(-5deg);background:radial-gradient(circle at 40% 30%,#efd1ff,#7953a0 55%,#261638);border-color:#ebd4ff}
 .footer{position:absolute;left:6.5%;right:6.5%;bottom:6%;display:flex;justify-content:space-between;color:#91a9bc;font-size:clamp(8px,1cqw,10px);font-weight:bold;letter-spacing:.12em;text-transform:uppercase}
 .footer strong{color:#d8e9f9}
-@container (max-width:550px){.copy{left:6%;width:67%}.copy h2{font-size:clamp(23px,7cqw,38px)}.copy p{font-size:12px}.cta{margin-top:14px;padding:10px;gap:8px}.art{right:-8%;width:43%;opacity:.6}.player,.versus small{display:none}.footer span{display:none}}
+@container (max-width:550px){.copy{left:6%;width:67%}.good-things .copy{left:auto;right:6%}.copy h2{font-size:clamp(23px,7cqw,38px)}.copy p{font-size:12px}.cta{margin-top:14px;padding:10px;gap:8px}.art{right:-8%;width:43%;opacity:.6}.good-things .art{left:-8%;right:auto}.slow-start .art,.good-things .art{opacity:.9}.player,.versus small{display:none}.footer span{display:none}}

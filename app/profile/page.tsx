@@ -940,6 +940,8 @@ function ProfilePageContent() {
         .promo-banner:hover,.promo-banner:focus-visible{filter:brightness(1.12)}
         .promo-banner:focus-visible{outline:2px solid #fff;outline-offset:-3px}
         .promo-discord,.promo-invite,.promo-construction{background-image:linear-gradient(90deg,rgba(4,17,35,.96) 0%,rgba(9,29,53,.75) 45%,rgba(20,66,103,.1) 100%),url('/retro-systems/retro-lan-room.png')}
+        .promo-slow-start,.promo-good-things{background-color:#102639;background-image:linear-gradient(90deg,#061321 0%,#102639e8 57%,#10263922 100%),url('/construction-crew.svg');background-size:cover,auto 120%;background-position:center,right center;background-repeat:no-repeat}
+        .promo-good-things{background-image:linear-gradient(90deg,#061b2b 0%,#103a50e8 57%,#103a5022 100%),url('/construction-future.svg')}
         .promo-challenges,.promo-games{background-image:linear-gradient(90deg,rgba(5,25,32,.96) 0%,rgba(10,45,50,.74) 45%,rgba(5,20,30,.12) 100%),url('/games/r6-1.jpg')}
         .promo-tournaments,.promo-event{background-image:linear-gradient(90deg,rgba(31,8,11,.97) 0%,rgba(72,20,18,.72) 45%,rgba(31,8,11,.1) 100%),url('/games/r6-2.jpg')}
         .promo-ambassadors,.promo-affiliate{background-image:linear-gradient(90deg,rgba(34,23,9,.97) 0%,rgba(68,44,12,.72) 45%,rgba(21,26,38,.1) 100%),url('/retro-systems/retro-lan-room.png')}
@@ -2037,7 +2039,7 @@ function ProfilePageContent() {
               {promoIndex >= 6 ? (() => {
                 const promo = NEW_PROMOS[NEW_PROMO_KINDS[promoIndex - 6]];
                 return (
-                  <Link className={`promo-banner promo-${promo.category}`} href={promo.href}>
+                  <Link className={`promo-banner promo-${promo.category} promo-${NEW_PROMO_KINDS[promoIndex - 6]}`} href={promo.href}>
                     <span className="promo-copy">
                       <span className="promo-eyebrow">{promo.category === "games" ? "Explore the ladders" : promo.tag}</span>
                       <span className="promo-title">{promo.bannerTitle}</span>

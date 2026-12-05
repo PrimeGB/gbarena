@@ -25,3 +25,13 @@ test("manual and automatic navigation skip failed images in both directions", ()
   assert.equal(exports.nextHeroSlideIndex(slides, 2, loaded, -1), 0);
   assert.equal(exports.nextHeroSlideIndex(slides, 0, loaded, -1), 3);
 });
+
+test("the two community updates are present in both promo rotations", () => {
+  const slides = exports.buildHeroRotation([]);
+  for (const kind of ["slow-start", "good-things"]) {
+    assert.equal(slides.filter((slide) => slide.kind === kind).length, 1);
+    assert.ok(exports.NEW_PROMO_KINDS.includes(kind));
+    assert.ok(exports.NEW_PROMOS[kind].bannerTitle);
+    assert.ok(exports.NEW_PROMOS[kind].bannerText);
+  }
+});

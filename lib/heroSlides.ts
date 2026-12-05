@@ -8,7 +8,7 @@ export const CURATED_SLIDES: string[] = [
 export type NewPromoKind =
   | "rivalry" | "teammate" | "friends" | "rematch"
   | "event-bracket" | "event-night" | "event-community"
-  | "construction" | "blueprint"
+  | "construction" | "blueprint" | "slow-start" | "good-things"
   | "game-showcase"
   | "affiliate-awards" | "affiliate-community" | "affiliate-creator";
 
@@ -68,6 +68,16 @@ export const NEW_PROMOS: Record<NewPromoKind, {
     body: "Your feedback directly shapes GameBattles. Tell us what you want to see next.",
     href: "/suggestions", action: "Send feedback", bannerTitle: "BUILT WITH THE COMMUNITY", bannerText: "Help shape what's next.",
   },
+  "slow-start": {
+    category: "construction", tag: "A message from GameBattles", title: "Sorry for the", highlight: "slow start.",
+    body: "We're just getting started. Thanks for being here while we build GameBattles together.",
+    href: "/forums/1", action: "See site updates", bannerTitle: "SORRY FOR THE SLOW START", bannerText: "We're just getting started.",
+  },
+  "good-things": {
+    category: "construction", tag: "We're building for you", title: "Good things", highlight: "take time.",
+    body: "We promise a very active site in the coming future. Thanks for growing with us.",
+    href: "/forums/1", action: "See site updates", bannerTitle: "GOOD THINGS TAKE TIME", bannerText: "An active future is ahead.",
+  },
   "game-showcase": {
     category: "games", tag: "New ladders, more ways to compete", title: "Your game.", highlight: "Your ladder.",
     body: "Explore new game-specific ladders, team formats, settings and standings across GameBattles.",
@@ -104,9 +114,9 @@ export function isNewPromoKind(kind: HeroPromoKind | NewPromoKind): kind is NewP
 
 export function buildHeroRotation(images: string[]): HeroSlide[] {
   const promos: (HeroPromoKind | NewPromoKind)[] = [
-    "rivalry", "event-bracket", "affiliate-awards", "teammate", "game-showcase", "construction",
+    "rivalry", "slow-start", "event-bracket", "affiliate-awards", "teammate", "game-showcase", "construction",
     "tournaments", "event-night", "friends", "affiliate-community", "discord",
-    "rematch", "blueprint", "event-community", "challenges", "affiliate-creator",
+    "rematch", "good-things", "blueprint", "event-community", "challenges", "affiliate-creator",
     "ambassadors", "invite", "building",
   ];
   const slides: HeroSlide[] = [];

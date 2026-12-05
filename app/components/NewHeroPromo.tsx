@@ -43,7 +43,9 @@ export default function NewHeroPromo({ kind, onFocusChange }: {
             <small>FRIENDS · COMPETITION · COMMUNITY</small>
           </div>
         )}
-        {promo.category === "construction" && (
+        {(kind === "slow-start" || kind === "good-things") ? (
+          <div className={`${styles.constructionCrew} ${kind === "good-things" ? styles.futureCrew : ""}`} />
+        ) : promo.category === "construction" && (
           <div className={styles.buildArt}>
             <div className={styles.stripes} />
             <strong>{kind === "blueprint" ? "GB / 01" : "ALWAYS IMPROVING"}</strong>
