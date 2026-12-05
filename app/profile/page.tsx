@@ -1696,7 +1696,7 @@ function ProfilePageContent() {
           position:relative;
           background:radial-gradient(circle at 30% 25%,#1d4a74,#0a1521 75%);
           border:2px solid #3b86c4;
-          border-radius:18px;
+          border-radius:50%;
           box-shadow:0 0 0 3px rgba(11,29,44,.9),0 6px 18px rgba(0,0,0,.5),0 0 16px rgba(77,178,255,.25);
           display:flex;
           align-items:center;
@@ -1707,7 +1707,7 @@ function ProfilePageContent() {
           overflow:hidden;
         }
         .pf-avatar img.pf-avatar-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center; }
-        .pf-avatar img.pf-avatar-img[src*="mascot-founder-hd"]{object-fit:contain;box-sizing:border-box;padding:7%;background:#030b18}
+        .pf-avatar img.pf-avatar-img[src*="mascot-founder-hd"]{object-fit:contain;background:#030b18}
         .pf-identity{ flex:1; min-width:0; align-self:stretch; display:flex; flex-direction:column; justify-content:space-between; }
         .pf-name-row{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
         .pf-name{
