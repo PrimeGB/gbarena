@@ -20,7 +20,7 @@ import { supabase } from "../../lib/supabase";
 import { ladderPlatformLabel } from "../../lib/ladderCatalog";
 import { NEW_PROMOS, NEW_PROMO_KINDS } from "../../lib/heroSlides";
 import { isCreatorTheme, type CreatorStyle } from "../../lib/creatorProfileStyles";
-import { favoriteSystemClass, friendProfileFrameClass, hasFounderRgbGlow } from "../../lib/profileGlow";
+import { favoriteSystemClass, friendProfileFrameClass, hasFounderRgbGlow, profileAvatar } from "../../lib/profileGlow";
 import CreatorFrameArt from "./creator-style/CreatorFrameArt";
 import "./creator-styles.css";
 import "./founder-glow.css";
@@ -472,7 +472,7 @@ function ProfilePageContent() {
         friends.push({
           id: friend.id,
           username: appearance.username || "Unknown Player",
-          avatar_url: appearance.logo_url || appearance.avatar_url || null,
+          avatar_url: profileAvatar(appearance),
           frameClass: friendProfileFrameClass(appearance, creator),
         });
       }
@@ -591,6 +591,7 @@ function ProfilePageContent() {
       : rawRole ? rawRole.charAt(0).toUpperCase() + rawRole.slice(1) : "Member";
   const avatarUrl = profile?.avatar_url || "";
   const logoUrl = profile?.logo_url || "";
+  const displayAvatar = profile ? profileAvatar(profile) : null;
   const xboxGT = profile?.gt_xbox || profile?.xbox_gt || "";
   const psnGT = profile?.gt_playstation || profile?.psn_gt || "";
   const nintendoGT = profile?.gt_nintendo || profile?.nintendo_gt || "";
@@ -1706,6 +1707,7 @@ function ProfilePageContent() {
           overflow:hidden;
         }
         .pf-avatar img.pf-avatar-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center; }
+        .pf-avatar img.pf-avatar-img[src="/mascot-founder-hd.webp"]{object-fit:contain;box-sizing:border-box;padding:7%;background:#030b18}
         .pf-identity{ flex:1; min-width:0; align-self:stretch; display:flex; flex-direction:column; justify-content:space-between; }
         .pf-name-row{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
         .pf-name{
@@ -2125,10 +2127,10 @@ function ProfilePageContent() {
               </div>}
               <div className="pf-banner-top">
                 <div className={`pf-avatar${ambassador?.userId === viewedUserId ? " pf-avatar-amb" : ""}`}>
-                  {logoUrl || avatarUrl ? (
+                  {displayAvatar ? (
                     <>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img loading="lazy" decoding="async" className="pf-avatar-img" src={logoUrl || avatarUrl} alt={playerName} />
+                      <img loading="lazy" decoding="async" className="pf-avatar-img" src={displayAvatar} alt={playerName} />
                     </>
                   ) : (
                     <span>{playerName.slice(0, 2).toUpperCase()}</span>

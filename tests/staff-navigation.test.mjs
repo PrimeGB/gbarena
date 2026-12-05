@@ -27,7 +27,7 @@ function renderDashboard(hash, role = "owner", permissions = ["staff_reports"], 
   const user = { id: "owner", email: "owner@example.test" };
   const states = [
     role, permissions, staff, { recent_actions: [{ action: "example_action", target_type: "example", actor_username: "Staff", created_at: "2026-01-01", reason: "Example" }] },
-    [], true, false, "owner:owner@example.test",
+    null, "", [], true, false, "owner:owner@example.test",
   ];
   let stateIndex = 0;
   let notifications = 0;
@@ -50,6 +50,8 @@ function renderDashboard(hash, role = "owner", permissions = ["staff_reports"], 
     if (name.endsWith("/useUser")) return { useUser: () => ({ user, loading: false }) };
     if (name.endsWith("/supabase")) return { supabase: {} };
     if (name.endsWith("/StaffPlayerPicker")) return { __esModule: true, default: () => React.createElement("input", { "aria-label": "Find a player" }) };
+    if (name === "./FounderAuditCenter") return { __esModule: true, default: () => null };
+    if (name === "./MascotManagement") return { __esModule: true, default: () => React.createElement("section", null, "Mascot folder") };
     if (name.endsWith(".css")) return {};
     return require(name);
   };
@@ -64,6 +66,30 @@ function renderDashboard(hash, role = "owner", permissions = ["staff_reports"], 
     globalThis.window = previousWindow;
   }
 }
+
+test("the mascot folder is available only to founders", () => {
+  assert.match(renderDashboard("").markup, /href="#mascot-management"/);
+  assert.match(renderDashboard("#mascot-management").markup, /Mascot folder/);
+  assert.doesNotMatch(renderDashboard("", "admin", ["staff_reports"]).markup, /Mascot Folder/);
+  assert.doesNotMatch(renderDashboard("#mascot-management", "admin", ["staff_reports"]).markup, /Mascot folder/);
+});
+
+test("the mascot folder shows and links to both HD images", () => {
+  const component = readFileSync(new URL("../app/staff/dashboard/MascotManagement.tsx", import.meta.url), "utf8");
+  const compiledComponent = ts.transpileModule(component, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  new Function("require", "exports", compiledComponent)((name) => {
+    if (name.endsWith(".css")) return {};
+    return require(name);
+  }, exports);
+  const markup = renderToStaticMarkup(React.createElement(exports.default));
+  assert.match(markup, /<img[^>]+src="\/mascot-founder-hd\.webp"/);
+  assert.match(markup, /<img[^>]+src="\/mascot-gamebattles-hd\.webp"/);
+  assert.match(markup, /href="\/mascot-founder-hd\.webp" download/);
+  assert.match(markup, /href="\/mascot-gamebattles-hd\.webp" download/);
+});
 
 test("staff work areas use browser history links and restore views from the URL", () => {
   const home = renderDashboard("");

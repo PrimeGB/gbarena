@@ -1,0 +1,6 @@
+.mascot-management{padding:24px;color:#dce7f1}
+.mascot-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin:22px 0}
+.mascot-preview{display:grid;justify-items:center;gap:12px;margin:0;color:#f1f5f9;font-size:15px;font-weight:700}
+.mascot-preview img{display:block;width:100%;max-width:384px;height:auto}
+.mascot-preview a{color:#a7d6f9;font-size:12px}
+@media(max-width:650px){.mascot-management{padding:18px}.mascot-preview-grid{grid-template-columns:1fr}}

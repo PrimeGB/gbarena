@@ -13,6 +13,7 @@ import { supabase } from "../../../lib/supabase";
 import { useUser } from "../../../lib/useUser";
 import StaffPlayerPicker from "./StaffPlayerPicker";
 import FounderAuditCenter from "./FounderAuditCenter";
+import MascotManagement from "./MascotManagement";
 import "../staff-responsive.css";
 import "./staff-management.css";
 
@@ -33,7 +34,7 @@ type PermissionKey =
 
 type StaffRank = "member" | "staff" | "referee" | "admin";
 
-type DashboardView = "home" | "overview" | "reports" | "audit" | "access" | "roster";
+type DashboardView = "home" | "overview" | "reports" | "audit" | "access" | "roster" | "mascots";
 
 const viewHashes: Record<DashboardView, string> = {
   home: "#staff-work-areas",
@@ -42,6 +43,7 @@ const viewHashes: Record<DashboardView, string> = {
   audit: "#staff-audit",
   access: "#staff-access",
   roster: "#staff-directory",
+  mascots: "#mascot-management",
 };
 
 function subscribeToHashChange(onChange: () => void) {
@@ -206,6 +208,7 @@ export default function StaffDashboardPage() {
   const tiles: Tile[] = [
     isOwner && { key: "gb_ai", title: "GB-AI", description: "Your private AI command center. Talk with GB-AI about GameBattles and site operations.", cta: "Open GB-AI", href: "/staff/gb-ai" },
     isOwner && { key: "site_overview", title: "Site overview", description: "Founder-only site stats, searchable activity logs, account and team lookup, and open work queues.", cta: "Open site overview", view: "overview" },
+    isOwner && { key: "mascots", title: "Mascot Folder", description: "View and download the Founder and GameBattles mascots.", cta: "Open mascot folder", view: "mascots" },
     isOwner && { key: "credit_requests", title: "Pending credit purchases", description: "Founder-only. See players requesting credits, send PayPal payment details and add credits once paid.", cta: "Open purchases", href: "/staff/credit-requests" },
     isOwner && { key: "ambassadors", title: "Ambassador program", description: "Founder-only. Appoint creators, set their tier and manage their links. Perks apply instantly.", cta: "Manage ambassadors", href: "/staff/ambassadors" },
     isOwner && { key: "tournament_requests", title: "Friendly tournament requests", description: "Read players' event ideas and reply directly from your inbox.", cta: "Open inbox", href: "/profile/inbox" },
@@ -648,6 +651,8 @@ export default function StaffDashboardPage() {
                 &larr; Back to work areas
               </a>
             )}
+
+            {view === "mascots" && isOwner && <MascotManagement />}
 
             {view === "overview" && isOwner && (
               <section id="founder-overview" className="founder-overview" aria-labelledby="founder-overview-title">

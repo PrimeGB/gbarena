@@ -2,6 +2,13 @@ export function isFounderProfile(role: string | null | undefined, username: stri
   return role?.toLowerCase() === "owner" && username?.toLowerCase() === "prime";
 }
 
+export function profileAvatar(
+  profile: { role?: string | null; username?: string | null; avatar_url?: string | null; logo_url?: string | null },
+): string | null {
+  if (isFounderProfile(profile.role, profile.username)) return profile.avatar_url || profile.logo_url || null;
+  return profile.logo_url || profile.avatar_url || null;
+}
+
 export function hasFounderRgbGlow(role: string | null | undefined, username: string | null | undefined, glow: string | null | undefined): boolean {
   return isFounderProfile(role, username) && glow === "RGB";
 }

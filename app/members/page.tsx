@@ -213,6 +213,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
         .member-card:focus-visible{outline:2px solid #f2c14e;outline-offset:2px}
         .member-avatar{display:grid;width:42px;height:42px;flex:none;place-items:center;overflow:hidden;border:1px solid #34546e;border-radius:7px;background:linear-gradient(145deg,#1b3d56,#102031);color:#d7e8f4;font-size:12px;font-weight:900}
         .member-avatar img{width:100%;height:100%;object-fit:cover}
+        .member-avatar img[src="/mascot-founder-hd.webp"]{object-fit:contain;background:#030b18}
         .member-card-content{display:grid;min-width:0;gap:4px}
         .member-card-top{display:flex;align-items:center;gap:8px;min-width:0}
         .member-card-top strong{overflow:hidden;color:#f2c14e;font-size:12px;text-overflow:ellipsis;text-transform:uppercase;white-space:nowrap}

@@ -33,6 +33,14 @@ test("top friend rings follow the friend's profile frame, not the viewed profile
   assert.equal(glow.friendProfileFrameClass({ ...member, profile_glow: "RGB" }, null), "favorite-xbox");
 });
 
+test("Prime's avatar takes precedence over a separate profile logo", () => {
+  const profile = { username: "Prime", role: "owner", avatar_url: "/founder.png", logo_url: "/logo.png" };
+  assert.equal(glow.profileAvatar(profile), "/founder.png");
+  assert.equal(glow.profileAvatar({ ...profile, username: "Other" }), "/logo.png");
+  assert.equal(glow.profileAvatar({ ...profile, role: "member" }), "/logo.png");
+  assert.equal(glow.profileAvatar({ ...profile, avatar_url: null }), "/logo.png");
+});
+
 test("Founder RGB keeps the animated full border and glow treatment", () => {
   const css = readFileSync("app/profile/founder-glow.css", "utf8");
   assert.match(css, /\.profile-page\.founder-rgb \.wrapper::before\s*\{/);
