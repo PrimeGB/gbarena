@@ -1707,7 +1707,7 @@ function ProfilePageContent() {
           overflow:hidden;
         }
         .pf-avatar img.pf-avatar-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center; }
-        .pf-avatar img.pf-avatar-img[src="/mascot-founder-hd.webp"]{object-fit:contain;box-sizing:border-box;padding:7%;background:#030b18}
+        .pf-avatar img.pf-avatar-img[src*="mascot-founder-hd"]{object-fit:contain;box-sizing:border-box;padding:7%;background:#030b18}
         .pf-identity{ flex:1; min-width:0; align-self:stretch; display:flex; flex-direction:column; justify-content:space-between; }
         .pf-name-row{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
         .pf-name{
