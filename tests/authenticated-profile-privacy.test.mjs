@@ -7,6 +7,12 @@ const access = await readFile(new URL("../supabase/migrations/20261205210000_pri
 const correctType = await readFile(new URL("../supabase/migrations/20261205210030_correct_private_profile_birth_date_type.sql", import.meta.url), "utf8");
 const restrict = await readFile(new URL("../supabase/migrations/20261205210100_restrict_authenticated_profile_details.sql", import.meta.url), "utf8");
 const suspension = await readFile(new URL("../supabase/migrations/20261205220000_protect_profile_suspension_details.sql", import.meta.url), "utf8");
+const suspensionGuard = await readFile(new URL("../supabase/migrations/20261205220100_guard_profile_suspension_changes.sql", import.meta.url), "utf8");
+const suspensionManagement = await readFile(new URL("../supabase/migrations/20261127133500_account_suspension.sql", import.meta.url), "utf8");
+const staffSuspensionFunction = suspensionManagement.slice(
+  suspensionManagement.indexOf("create or replace function public.staff_set_user_suspended"),
+  suspensionManagement.indexOf("create or replace function public.gb_block_if_suspended")
+);
 const userA = "00000000-0000-0000-0000-000000000001";
 const userB = "00000000-0000-0000-0000-000000000002";
 const founder = "00000000-0000-0000-0000-000000000003";
@@ -28,7 +34,8 @@ async function setup() {
       xp int default 0, wins int default 0, losses int default 0, rating_points int default 0,
       rank_points int default 0, gb_wins int default 0, gb_losses int default 0,
       gb_rank_points int default 0, overall_wins int default 0, overall_losses int default 0,
-      gamertag_locks jsonb default '{}'::jsonb, suspended_at timestamptz, suspension_reason text
+      gamertag_locks jsonb default '{}'::jsonb, suspended boolean not null default false,
+      suspended_at timestamptz, suspension_reason text
     );
     alter table public.profiles enable row level security;
     create policy public_profiles on public.profiles for select to anon, authenticated using (true);
@@ -40,7 +47,7 @@ async function setup() {
     create function public.gb_is_db_role() returns boolean language sql stable
       as $$ select current_user in ('postgres', 'supabase_admin', 'service_role') $$;
     create function public.has_staff_permission(text) returns boolean language sql stable
-      as $$ select false $$;
+      as $$ select coalesce(current_setting('fixture.staff_access', true), 'no') = 'yes' $$;
     create function public.gb_gaming_id_cooldown_enabled() returns boolean language sql immutable
       as $$ select true $$;
     create function public.staff_has_portal_access() returns boolean language sql stable
@@ -60,12 +67,15 @@ async function setup() {
       ('${userB}', 'player-b', 'user', 'b@example.invalid', 'second@example.invalid', '2001-01-01', 'B', 'Taken'),
       ('${founder}', 'founder', 'owner', 'founder@example.invalid', null, null, null, null);
     update public.profiles set suspension_reason = 'Example reason' where id = '${userB}';
+    create table public.staff_activity_log(actor_id uuid, action text, target_type text, target_id text, reason text);
+    ${staffSuspensionFunction}
     ${access}
     ${correctType}
     create trigger profiles_guard_columns before insert or update on public.profiles
       for each row execute function public.gb_guard_profile_columns();
     ${restrict}
     ${suspension}
+    ${suspensionGuard}
   `);
   return db;
 }
@@ -146,6 +156,30 @@ test("unexpected authenticated table grants abort suspension privilege changes",
     await db.exec("drop function public.gb_private_suspension(uuid); grant select on public.profiles to authenticated");
     await assert.rejects(db.exec(`begin; ${suspension} commit;`), /Unexpected profile table SELECT grant/);
     await db.exec("rollback");
+  } finally {
+    await db.close();
+  }
+});
+
+test("users cannot alter suspension details, while authorized staff can manage them", async () => {
+  const db = await setup();
+  try {
+    await db.query("update public.profiles set suspended = true where id = $1", [userA]);
+    await identity(db, userA);
+    await db.exec("set role authenticated");
+    for (const change of ["suspended = false", "suspended_at = now()", "suspension_reason = 'changed'"]) {
+      await assert.rejects(db.query(`update public.profiles set ${change} where id = $1`, [userA]), /only be changed through staff management/);
+    }
+    await assert.rejects(
+      db.query("insert into public.profiles (id, username, suspended) values ($1, 'user', true) on conflict (id) do update set suspended = excluded.suspended", [userA]),
+      /only be changed through staff management/
+    );
+    await assert.rejects(db.query("select public.staff_set_user_suspended($1, true, 'reason')", [userB]), /Staff access required/);
+    await db.query("select set_config('fixture.staff_access', 'yes', false)");
+    await db.query("select public.staff_set_user_suspended($1, true, 'reason')", [userB]);
+    assert.equal((await db.query("select suspended from public.profiles where id = $1", [userB])).rows[0].suspended, true);
+    await db.query("select public.staff_set_user_suspended($1, false, null)", [userB]);
+    assert.equal((await db.query("select suspended from public.profiles where id = $1", [userB])).rows[0].suspended, false);
   } finally {
     await db.close();
   }
