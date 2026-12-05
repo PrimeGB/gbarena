@@ -63,30 +63,17 @@ test("Agents panel groups truthful worker, connection and tool information", () 
   assert.match(html, /Approval: none/);
 });
 
-test("global Copilot sidebar is hidden only on the Founder GB-AI workspace", () => {
-  const CopilotSidebar = () => null;
-  const jsxStub = (type, props) => ({ type, props });
-  const findSidebar = (node) => {
-    if (!node || typeof node !== "object") return false;
-    if (node.type === CopilotSidebar) return true;
-    const children = node.props?.children;
-    return (Array.isArray(children) ? children : [children]).some(findSidebar);
-  };
-  const renderAt = (pathname) => {
-    const providers = load("app/providers.tsx", {
-      react: { useEffect: () => {}, useMemo: (callback) => callback(), useState: () => ["founder-token", () => {}] },
-      "@supabase/supabase-js": {},
-      "@copilotkit/react-core": { CopilotKit: () => null, useCopilotAction: () => {}, useCopilotReadable: () => {} },
-      "@copilotkit/react-ui": { CopilotSidebar },
-      "next/navigation": { usePathname: () => pathname },
-      "react/jsx-runtime": { Fragment, jsx: jsxStub, jsxs: jsxStub },
-      "@copilotkit/react-ui/styles.css": {},
-    });
-    return findSidebar(providers.default({ children: "page" }));
-  };
-  assert.equal(renderAt("/staff/gb-ai"), false);
-  assert.equal(renderAt("/staff/gb-ai/settings"), false);
-  assert.equal(renderAt("/staff/dashboard"), true);
+test("the global layout does not mount a separate AI sidebar", () => {
+  const layout = readFileSync("app/layout.tsx", "utf8");
+  assert.doesNotMatch(layout, /Copilot|\.\/providers/);
+  assert.match(layout, /\{children\}/);
+});
+
+test("the retired sidebar endpoint does not run an AI assistant", async () => {
+  const { POST } = load("app/api/copilotkit/[[...slug]]/route.ts");
+  const response = POST();
+  assert.equal(response.status, 410);
+  assert.match((await response.json()).error, /Founder workspace/);
 });
 
 test("chat sends on Enter but preserves Shift+Enter and IME composition", () => {

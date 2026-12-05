@@ -5,7 +5,6 @@ import DevelopmentNotice from "./components/DevelopmentNotice";
 import HomeButton from "./components/HomeButton";
 import MobileBottomNav from "./components/MobileBottomNav";
 import NotificationBell from "./components/NotificationBell";
-import Providers from "./providers";
 import RecoveryRedirect from "./components/RecoveryRedirect";
 import ServiceWorkerRegister from "./components/ServiceWorkerRegister";
 import TopHomeBar from "./components/TopHomeBar";
@@ -66,17 +65,15 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Providers>
-          <ServiceWorkerRegister />
-          <TopHomeBar />
-          {children}
-          <MobileBottomNav />
-          <RecoveryRedirect />
-          <HomeButton />
-          <NotificationBell />
-          <ChallengeCheckIn />
-          <DevelopmentNotice />
-        </Providers>
+        <ServiceWorkerRegister />
+        <TopHomeBar />
+        {children}
+        <MobileBottomNav />
+        <RecoveryRedirect />
+        <HomeButton />
+        <NotificationBell />
+        <ChallengeCheckIn />
+        <DevelopmentNotice />
       </body>
     </html>
   );

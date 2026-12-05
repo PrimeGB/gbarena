@@ -29,14 +29,11 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.126",
-    "@copilotkit/react-core": "^1.90.2",
-    "@copilotkit/react-ui": "^1.90.2",
-    "@copilotkit/runtime": "^1.90.2",
-    "@opennextjs/cloudflare": "1.19.11",
+    "@opennextjs/cloudflare": "1.20.20",
     "@supabase/auth-ui-react": "^0.4.7",
     "@supabase/supabase-js": "^2.106.1",
     "ai": "^7.0.186",
-    "next": "16.2.6",
+    "next": "16.5.0",
     "openai": "^7.66.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
@@ -50,9 +47,14 @@
     "@types/react-dom": "^19",
     "cross-env": "10.1.0",
     "eslint": "^9",
-    "eslint-config-next": "16.2.6",
+    "eslint-config-next": "16.5.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "wrangler": "4.169.1"
+    "wrangler": "4.171.0"
+  },
+  "overrides": {
+    "@node-minify/terser": {
+      "terser": "5.51.4"
+    }
   }
 }

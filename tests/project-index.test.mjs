@@ -46,7 +46,7 @@ async function check(name, fn) {
 await check("index includes application routes", async () => {
   const entries = await scanProject(root);
   const paths = new Set(entries.map((entry) => entry.path));
-  if (!paths.has("app/api/copilotkit/[[...slug]]/route.ts")) throw new Error("CopilotKit route not indexed");
+  if (!paths.has("app/api/staff/gb-ai/route.ts")) throw new Error("GB-AI route not indexed");
   if (!paths.has("app/page.tsx")) throw new Error("home page not indexed");
 });
 
