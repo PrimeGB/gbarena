@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
 const access = await readFile(new URL("../supabase/migrations/20261205210000_private_profile_access.sql", import.meta.url), "utf8");
+const correctType = await readFile(new URL("../supabase/migrations/20261205210030_correct_private_profile_birth_date_type.sql", import.meta.url), "utf8");
 const restrict = await readFile(new URL("../supabase/migrations/20261205210100_restrict_authenticated_profile_details.sql", import.meta.url), "utf8");
 const userA = "00000000-0000-0000-0000-000000000001";
 const userB = "00000000-0000-0000-0000-000000000002";
@@ -21,7 +22,7 @@ async function setup() {
     grant execute on function auth.uid() to anon, authenticated;
     create table public.profiles (
       id uuid primary key, username text, role text, email text, secondary_email text,
-      date_of_birth date, full_name text, xbox_gt text, psn_gt text, nintendo_gt text,
+      date_of_birth text, full_name text, xbox_gt text, psn_gt text, nintendo_gt text,
       pc_gt text, gt_xbox text, gt_playstation text, gt_nintendo text, gt_pc text,
       xp int default 0, wins int default 0, losses int default 0, rating_points int default 0,
       rank_points int default 0, gb_wins int default 0, gb_losses int default 0,
@@ -58,6 +59,7 @@ async function setup() {
       ('${userB}', 'player-b', 'user', 'b@example.invalid', 'second@example.invalid', '2001-01-01', 'B', 'Taken'),
       ('${founder}', 'founder', 'owner', 'founder@example.invalid', null, null, null, null);
     ${access}
+    ${correctType}
     create trigger profiles_guard_columns before insert or update on public.profiles
       for each row execute function public.gb_guard_profile_columns();
     ${restrict}
@@ -81,8 +83,9 @@ test("private columns reject direct access while public profiles and own private
       await assert.rejects(db.query(`select ${column} from public.profiles where id = $1`, [userB]), /permission denied/);
     }
     await assert.rejects(db.query("select * from public.profiles"), /permission denied/);
-    const own = await db.query("select email from public.gb_private_profile($1)", [userA]);
+    const own = await db.query("select email, date_of_birth from public.gb_private_profile($1)", [userA]);
     assert.equal(own.rows[0].email, "a@example.invalid");
+    assert.equal(own.rows[0].date_of_birth, "2000-01-01");
     await assert.rejects(db.query("select * from public.gb_private_profile($1)", [userB]), /Founder access is required/);
     await db.exec("reset role; set role anon");
     await assert.rejects(db.query("select * from public.gb_private_profile($1)", [userA]), /permission denied/);
