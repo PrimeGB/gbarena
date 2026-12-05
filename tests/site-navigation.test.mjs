@@ -72,12 +72,15 @@ test("BF6 match snapshot shows the selected custom ruleset", () => {
     react: {
       ...React,
       useState(initial) {
-        const value = typeof initial === "function" ? initial() : initial;
-        if (value === "ESB Conquest Small") return React.useState("SnP T8 Conquest");
-        if (value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) {
-          return React.useState({ friendly_fire: "Off" });
-        }
-        return React.useState(value);
+        const [value, setValue] = React.useState(() => {
+          const value = typeof initial === "function" ? initial() : initial;
+          if (value === "ESB Conquest Small") return "SnP T8 Conquest";
+          if (value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) {
+            return { friendly_fire: "Off" };
+          }
+          return value;
+        });
+        return [value, setValue];
       },
     },
     "next/navigation": { useRouter: () => ({}), useSearchParams: () => new URLSearchParams("platform=pc&category=battlefield&game=battlefield-6&ladder=conquest-8v8") },
@@ -101,15 +104,15 @@ test("BF6 match snapshot shows the selected custom ruleset", () => {
 
 test("secondary profile and team navigation keeps its links without a duplicate Home option", () => {
   const SiteNav = load("app/components/SiteNav.tsx");
-  for (const props of [{}, { profileFriendsHref: "/profile/friends" }]) {
+  for (const props of [{}, { profileNavigation: true }]) {
     const markup = renderToStaticMarkup(React.createElement(SiteNav, props));
     assert.doesNotMatch(markup, />Home<\/a>/);
-    assert.match(markup, />Forums<\/a>/);
-    assert.match(markup, />Support<\/a>/);
+    assert.match(markup, />Support \/ Contact<\/a>/);
   }
-  const profile = renderToStaticMarkup(React.createElement(SiteNav, { profileFriendsHref: "/profile/friends" }));
-  assert.match(profile, />Friends<\/a>/);
-  assert.match(profile, />Awards<\/a>/);
+  const normal = renderToStaticMarkup(React.createElement(SiteNav));
+  assert.match(normal, />Forums<\/a>/);
+  const profile = renderToStaticMarkup(React.createElement(SiteNav, { profileNavigation: true }));
+  assert.match(profile, />Find Players<\/a>/);
 });
 
 test("the PC Battlefield ladder list has no secondary navigation bar", () => {
@@ -145,7 +148,7 @@ test("game and ladder pages do not render the old members and top rankings bar",
 
 test("other player actions omit gaming accounts and home while keeping player links", () => {
   const source = readFileSync("app/profile/page.tsx", "utf8");
-  const actions = source.slice(source.indexOf('{isViewingOwnProfile ? "Control Center" : "Player Actions"}'), source.indexOf("{isViewingOwnProfile && <ProfileFollowingFeed />"));
+  const actions = source.slice(source.indexOf("const controlCenterLinks ="), source.indexOf("const controlCenterLinks =") + 1800);
   assert.doesNotMatch(actions, /View Player Gaming Accounts|Back To Home/);
   assert.match(actions, /View Player Awards/);
   assert.match(actions, /View Player Friends/);

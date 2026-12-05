@@ -22,8 +22,15 @@ export default function SecurityPage() {
   }, []);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    let active = true;
+    void supabase.auth.getSession().then(async ({ data: sessionData }) => {
+      if (!active) return;
+      setLoggedIn(!!sessionData.session);
+      const { data } = await supabase.auth.mfa.listFactors();
+      if (active) setVerifiedFactor(data?.totp?.find((f) => f.status === "verified")?.id || "");
+    });
+    return () => { active = false; };
+  }, []);
 
   async function startEnroll() {
     setMessage("");

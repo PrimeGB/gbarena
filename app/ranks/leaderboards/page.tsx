@@ -33,9 +33,6 @@ export default function LeaderboardsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError("");
-    setResult(null);
 
     async function load() {
       try {
@@ -88,7 +85,15 @@ export default function LeaderboardsPage() {
             <button
               key={d}
               className={d === dim ? "lb-tab active" : "lb-tab"}
-              onClick={() => { setDim(d); setFilter(""); }}
+              onClick={() => {
+                if (d !== dim || filter !== "") {
+                  setLoading(true);
+                  setError("");
+                  setResult(null);
+                }
+                setDim(d);
+                setFilter("");
+              }}
             >
               {RANKING_DIMENSION_LABELS[d]}
             </button>
@@ -102,7 +107,12 @@ export default function LeaderboardsPage() {
               id="lb-filter-input"
               value={filter}
               placeholder={placeholder}
-              onChange={(e) => setFilter(e.target.value)}
+              onChange={(e) => {
+                setLoading(true);
+                setError("");
+                setResult(null);
+                setFilter(e.target.value);
+              }}
             />
           </div>
         )}

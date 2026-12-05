@@ -26,7 +26,7 @@ export default function AmbassadorApplyPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!user) { setLoaded(true); return; }
+    if (!user) return;
     let active = true;
     void supabase.rpc("gb_my_ambassador_application").then(({ data }) => {
       if (!active) return;

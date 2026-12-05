@@ -31,11 +31,7 @@ export default function RecruitPage() {
   const [text, setText] = useState("");
   const [message, setMessage] = useState("");
 
-  const load = useCallback(async () => {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const uid = sessionData.session?.user.id ?? null;
-    setUserId(uid);
-
+  const load = useCallback(async (uid: string | null) => {
     const { data } = await supabase
       .from("recruit_posts")
       .select("*")
@@ -48,7 +44,7 @@ export default function RecruitPage() {
     const ids = Array.from(new Set(rows.map((r) => r.team_id).filter(Boolean))) as string[];
     if (ids.length) {
       const { data: t } = await supabase.from("teams").select("id,name").in("id", ids);
-      setTeamNames(Object.fromEntries((t || []).map((x: any) => [x.id, x.name])));
+      setTeamNames(Object.fromEntries((t || []).map((x) => [x.id, x.name])));
     }
 
     if (uid) {
@@ -59,7 +55,14 @@ export default function RecruitPage() {
   }, []);
 
   useEffect(() => {
-    load();
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const uid = data.session?.user.id ?? null;
+      setUserId(uid);
+      void load(uid);
+    });
+    return () => { active = false; };
   }, [load]);
 
   async function submit(e: React.FormEvent) {
@@ -81,12 +84,12 @@ export default function RecruitPage() {
       return;
     }
     setText("");
-    load();
+    void load(userId);
   }
 
   async function remove(id: string) {
     await supabase.from("recruit_posts").delete().eq("id", id);
-    load();
+    void load(userId);
   }
 
   const shown = posts.filter((p) => filter === "all" || p.kind === filter);

@@ -48,6 +48,22 @@ type SearchResult = {
   gb_place: number | null;
 };
 
+type TeamMemberRow = {
+  user_id: string;
+  role: string | null;
+  status?: string | null;
+  invite_status?: string | null;
+  can_play?: boolean | null;
+};
+
+type RosterProfile = Record<string, unknown> & {
+  id?: string;
+  username?: string | null;
+  gb_rank_points?: number | null;
+  gb_wins?: number | null;
+  gb_losses?: number | null;
+};
+
 function prettyText(value: string | null | undefined) {
   if (!value) return "Unknown";
   value = rapidRoyalDisplayName(value);
@@ -95,7 +111,7 @@ function roleLabel(role: TeamRole) {
   return "Member";
 }
 
-function profileGamertag(profile: any, platform: string | null) {
+function profileGamertag(profile: RosterProfile, platform: string | null) {
   const p = String(platform || "").toLowerCase();
 
   const candidates =
@@ -164,12 +180,18 @@ function profileGamertag(profile: any, platform: string | null) {
   return profile?.username || "Unknown";
 }
 
-function isMissingTableError(error: any) {
+function isMissingTableError(error: { message?: string; code?: string } | null) {
   const msg = String(error?.message || "").toLowerCase();
   return error?.code === "42P01" || msg.includes("does not exist") || msg.includes("relation") && msg.includes("does not exist");
 }
 
-function eligibilityStatus(member: any, hasGamingId: boolean): Eligibility {
+function errorMessage(error: unknown, fallback: string) {
+  return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string"
+    ? error.message || fallback
+    : fallback;
+}
+
+function eligibilityStatus(member: TeamMemberRow, hasGamingId: boolean): Eligibility {
   const status = String(member?.status || member?.invite_status || "").toLowerCase();
 
   if (
@@ -326,8 +348,9 @@ export default function EditRosterPage() {
       return;
     }
 
-    const memberUserIds = (memberRows || [])
-      .map((member: any) => member.user_id)
+    const members = (memberRows || []) as TeamMemberRow[];
+    const memberUserIds = members
+      .map((member) => member.user_id)
       .filter(Boolean) as string[];
 
     if (memberUserIds.length === 0) {
@@ -364,9 +387,9 @@ export default function EditRosterPage() {
       gamingIdMap[account.user_id] = account.account_id;
     });
 
-    const profileMap: Record<string, any> = {};
+    const profileMap: Record<string, RosterProfile> = {};
 
-    (memberProfiles || []).forEach((profile: any) => {
+    (memberProfiles || []).forEach((profile) => {
       profileMap[String(profile.id)] = profile;
     });
 
@@ -381,11 +404,11 @@ export default function EditRosterPage() {
     if (!isCurrent()) return;
     const rankMap: Record<string, number> = {};
 
-    (rankedProfiles || []).forEach((profile: any, index: number) => {
+    (rankedProfiles || []).forEach((profile, index: number) => {
       rankMap[String(profile.id)] = index + 1;
     });
 
-    const loadedRoster = (memberRows || []).map((member: any) => {
+    const loadedRoster = members.map((member) => {
       const profile = profileMap[String(member.user_id)] || {};
       const gamingId = resolveGamingAccountId(
         gamingIdMap[String(member.user_id)],
@@ -440,16 +463,7 @@ export default function EditRosterPage() {
     };
   }, [loadRoster, authLoading]);
 
-  useEffect(() => {
-    if (search.trim().length < 2) return;
-    const timer = setTimeout(() => {
-      searchAccounts();
-    }, 300);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
-
-  const searchAccounts = async () => {
+  const searchAccounts = useCallback(async () => {
     const query = search.trim();
 
     if (query.length < 2) {
@@ -486,7 +500,7 @@ export default function EditRosterPage() {
       return;
     }
 
-    const results = (profiles || []).map((profile: any) => ({
+    const results = (profiles || []).map((profile) => ({
       id: String(profile.id),
       username: profile.username || "Player",
       display_gt: profileGamertag(
@@ -501,7 +515,13 @@ export default function EditRosterPage() {
 
     setSearchResults(results);
     setSearching(false);
-  };
+  }, [search, team?.platform]);
+
+  useEffect(() => {
+    if (search.trim().length < 2) return;
+    const timer = setTimeout(() => { void searchAccounts(); }, 300);
+    return () => clearTimeout(timer);
+  }, [search, searchAccounts]);
 
   const invitePlayer = async (player: SearchResult) => {
     if (!team) return;
@@ -528,7 +548,7 @@ export default function EditRosterPage() {
       return;
     }
 
-    let existingInvite: any = null;
+    let existingInvite: { id: string } | null = null;
 
     try {
       const { data, error } = await supabase
@@ -544,8 +564,8 @@ export default function EditRosterPage() {
       }
 
       existingInvite = data;
-    } catch (inviteError: any) {
-      setError(inviteError?.message || "Unable to check pending invites.");
+    } catch (inviteError: unknown) {
+      setError(errorMessage(inviteError, "Unable to check pending invites."));
       setInvitingUserId(null);
       return;
     }
@@ -556,7 +576,7 @@ export default function EditRosterPage() {
       return;
     }
 
-    let insertError: any = null;
+    let insertError: { message: string; code: string } | null = null;
 
     try {
       const response = await supabase
@@ -572,8 +592,8 @@ export default function EditRosterPage() {
       if (insertError && !isMissingTableError(insertError)) {
         throw insertError;
       }
-    } catch (error: any) {
-      setError(error?.message || "Unable to send the invite.");
+    } catch (error: unknown) {
+      setError(errorMessage(error, "Unable to send the invite."));
       setInvitingUserId(null);
       return;
     }

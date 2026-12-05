@@ -8,43 +8,25 @@ import { useUser } from "../../lib/useUser";
 
 export default function AuthNav() {
   const { user, loading } = useUser();
-  const [username, setUsername] = useState("");
-  const [profileMissing, setProfileMissing] = useState(false);
+  const [profile, setProfile] = useState(null);
+  const metadataUsername = user?.user_metadata?.display_name || user?.user_metadata?.username;
+  const currentProfile = profile?.userId === user?.id ? profile : null;
+  const username = metadataUsername || currentProfile?.username || "";
+  const profileMissing = !metadataUsername && currentProfile?.missing;
 
   useEffect(() => {
-    if (!user) {
-      setUsername("");
-      setProfileMissing(false);
-      return;
-    }
-
-    const metadataUsername =
-      user.user_metadata?.display_name || user.user_metadata?.username;
-    if (metadataUsername) {
-      setUsername(metadataUsername);
-      setProfileMissing(false);
-      return;
-    }
-
+    if (!user || metadataUsername) return;
+    let active = true;
     supabase
       .from("profiles")
       .select("username")
       .eq("id", user.id)
       .single()
-      .then(async ({ data, error }) => {
-        if (data?.username) {
-          setUsername(data.username);
-          setProfileMissing(false);
-          return;
-        }
-
-        if (error || !data) {
-          setUsername("");
-          setProfileMissing(true);
-          return;
-        }
+      .then(({ data, error }) => {
+        if (active) setProfile({ userId: user.id, username: data?.username || "", missing: Boolean(error || !data) });
       });
-  }, [user]);
+    return () => { active = false; };
+  }, [user, metadataUsername]);
 
   async function handleLogout() {
     await supabase.auth.signOut();

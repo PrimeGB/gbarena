@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useUser } from "../../../lib/useUser";
 import { supabase } from "../../../lib/supabase";
@@ -215,10 +215,10 @@ function MatchFinderContent() {
 
   const [matches, setMatches] = useState<MatchPost[]>([]);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const [loadTimedOut, setLoadTimedOut] = useState(false);
+  const [timedOutRequest, setTimedOutRequest] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const hasLoadedRef = useRef(false);
-  hasLoadedRef.current = hasLoaded;
+  const loadRequest = JSON.stringify([platform, category, game, ladder, loadAttempt]);
+  const loadTimedOut = timedOutRequest === loadRequest;
   const [pageError, setPageError] = useState("");
   const [notice, setNotice] = useState("");
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
@@ -375,7 +375,7 @@ function MatchFinderContent() {
     const allOpenPosts = ((data || []) as MatchPost[]).filter((post) => post.platform === platform || post.crossplay);
     setMatches(allOpenPosts.filter((post) => !isPostPastTime(post)));
     setHasLoaded(true);
-  }, [platform, category, game, ladder]);
+  }, [platform, category, game, ladder, setMatches, setHasLoaded]);
 
   // Effect 1: Handles Initial Load & Sets up the Realtime Database Listener
   useEffect(() => {
@@ -405,12 +405,12 @@ function MatchFinderContent() {
   }, [platform, category, game, ladder, loadMatches]);
 
   useEffect(() => {
-    setLoadTimedOut(false);
+    if (hasLoaded) return;
     const timer = setTimeout(() => {
-      if (!hasLoadedRef.current) setLoadTimedOut(true);
+      setTimedOutRequest(loadRequest);
     }, 15000);
     return () => clearTimeout(timer);
-  }, [platform, category, game, ladder, loadAttempt]);
+  }, [hasLoaded, loadRequest]);
 
   useEffect(() => {
     const nextExpiry = matches
@@ -808,7 +808,6 @@ function MatchFinderContent() {
                           type="button"
                           className="btn"
                           onClick={() => {
-                            setLoadTimedOut(false);
                             setLoadAttempt((n) => n + 1);
                             void loadMatches();
                           }}

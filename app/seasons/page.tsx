@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { supabase } from "../../lib/supabase";
 import SeasonAwardArt from "../components/SeasonAwardArt";
 import {
@@ -37,6 +37,15 @@ type SeasonPack = {
 };
 
 const AWARD_TYPES = ["champion", "top10", "undefeated", "iron_competitor", "dynasty"] as const;
+
+function subscribeToClock(callback: () => void) {
+  const timer = setInterval(callback, 1000);
+  return () => clearInterval(timer);
+}
+
+function currentSecond() {
+  return Math.floor(Date.now() / 1000) * 1000;
+}
 
 function timeParts(endsAt: string, now: number | null) {
   if (!now) return null;
@@ -77,19 +86,13 @@ function StandingList({ title, kind, rows, seasonId }: { title: string; kind: "p
 }
 
 export default function SeasonsPage() {
-  const [now, setNow] = useState<number | null>(null);
+  const now = useSyncExternalStore(subscribeToClock, currentSecond, () => null);
   const [current, setCurrent] = useState<Season | null>(null);
   const [players, setPlayers] = useState<Standing[]>([]);
   const [teams, setTeams] = useState<Standing[]>([]);
   const [history, setHistory] = useState<SeasonPack[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     let active = true;

@@ -78,6 +78,23 @@ type RosterMember = {
   eligibility: "green" | "yellow" | "purple" | "red";
 };
 
+type TeamMemberRow = {
+  user_id: string;
+  role: string | null;
+  created_at: string | null;
+  status?: string | null;
+  invite_status?: string | null;
+  can_play?: boolean | null;
+};
+
+type RosterProfile = Record<string, unknown> & {
+  id?: string;
+  username?: string | null;
+  gb_rank_points?: number | null;
+  gb_wins?: number | null;
+  gb_losses?: number | null;
+};
+
 function prettyText(value: string | null | undefined) {
   if (!value) return "";
   value = rapidRoyalDisplayName(value);
@@ -179,7 +196,7 @@ function stableTeamNumber(teamId: string) {
   return String(hash + 100000);
 }
 
-function eligibilityStatus(member: any, hasGamingId: boolean): "green" | "yellow" | "purple" | "red" {
+function eligibilityStatus(member: TeamMemberRow, hasGamingId: boolean): "green" | "yellow" | "purple" | "red" {
   const status = String(member?.status || member?.invite_status || "").toLowerCase();
 
   if (member?.can_play === false || status === "ineligible" || status === "banned" || status === "suspended") {
@@ -196,7 +213,7 @@ function eligibilityStatus(member: any, hasGamingId: boolean): "green" | "yellow
 export default function TeamPage() {
   const params = useParams();
   const router = useRouter();
-  const { user } = useUser() as any;
+  const { user } = useUser();
   const teamId = String(params?.teamId || "");
 
   const [team, setTeam] = useState<TeamData | null>(null);
@@ -364,12 +381,13 @@ export default function TeamPage() {
         .select("*")
         .eq("team_id", teamId);
 
-      const memberUserIds = (memberRows || [])
-        .map((member: any) => member.user_id)
+      const members = (memberRows || []) as TeamMemberRow[];
+      const memberUserIds = members
+        .map((member) => member.user_id)
         .filter(Boolean) as string[];
 
-      let profileMap: Record<string, any> = {};
-      let rankMap: Record<string, number> = {};
+      const profileMap: Record<string, RosterProfile> = {};
+      const rankMap: Record<string, number> = {};
 
       if (memberUserIds.length > 0) {
         const { data: memberProfiles } = await supabase
@@ -379,7 +397,7 @@ export default function TeamPage() {
           )
           .in("id", memberUserIds);
 
-        (memberProfiles || []).forEach((profile: any) => {
+        (memberProfiles || []).forEach((profile) => {
           profileMap[profile.id] = profile;
         });
 
@@ -391,7 +409,7 @@ export default function TeamPage() {
           .order("gb_wins", { ascending: false })
           .order("gb_losses", { ascending: true });
 
-        (rankedProfiles || []).forEach((profile: any, index: number) => {
+        (rankedProfiles || []).forEach((profile, index: number) => {
           rankMap[profile.id] = index + 1;
         });
       }
@@ -407,12 +425,12 @@ export default function TeamPage() {
           .eq("category", teamData?.category || "call-of-duty")
           .eq("game", teamData?.game || "modern-warfare-4");
 
-        (accountRows || []).forEach((account: any) => {
+        (accountRows || []).forEach((account) => {
           if (account.account_id) linkedAccountIds.add(String(account.user_id));
         });
       }
 
-      const loadedRoster = (memberRows || []).map((member: any) => {
+      const loadedRoster = members.map((member) => {
         const profile = profileMap[member.user_id] || {};
         const username = profile.username || "Player";
         const hasGamingId =
@@ -464,7 +482,7 @@ export default function TeamPage() {
 
           const nameMap: TeamNameMap = {};
 
-          (opponentTeams || []).forEach((opponent: any) => {
+          (opponentTeams || []).forEach((opponent) => {
             nameMap[opponent.id] = opponent.name || "Opponent";
           });
 
@@ -475,7 +493,7 @@ export default function TeamPage() {
         setMatchesError("Matches could not be loaded: " + matchesError.message);
       }
 
-      if ((user as any)?.id) {
+      if (user?.id) {
         const { data: memberData } = await supabase
           .from("team_members")
           .select("role")

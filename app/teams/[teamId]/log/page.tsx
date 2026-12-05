@@ -68,7 +68,7 @@ export default function TeamLogPage() {
         .select("user_id,role,created_at")
         .eq("team_id", teamId);
 
-      const userIds = (members || []).map((member: any) => member.user_id).filter(Boolean);
+      const userIds = (members || []).map((member) => member.user_id).filter(Boolean);
       const names: Record<string, string> = {};
 
       if (userIds.length > 0) {
@@ -77,12 +77,12 @@ export default function TeamLogPage() {
           .select("id,username")
           .in("id", userIds);
 
-        (profiles || []).forEach((profile: any) => {
+        (profiles || []).forEach((profile) => {
           names[profile.id] = profile.username || "Player";
         });
       }
 
-      (members || []).forEach((member: any) => {
+      (members || []).forEach((member) => {
         if (!member.created_at) return;
         log.push({
           id: `member-${member.user_id}`,
@@ -98,7 +98,7 @@ export default function TeamLogPage() {
         .order("created_at", { ascending: false })
         .limit(30);
 
-      (matches || []).forEach((match: any) => {
+      (matches || []).forEach((match) => {
         if (!match.created_at) return;
         const posted = String(match.posting_team_id) === teamId;
         log.push({

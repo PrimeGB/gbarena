@@ -21,7 +21,7 @@ function load(path, mocks = {}) {
 const accounts = load("lib/gamingAccounts.ts");
 const catalog = load("lib/ladderCatalog.ts", { "./gamingAccounts": accounts, "./bf6TeamLadders": load("lib/bf6TeamLadders.ts") });
 
-function renderSelection(platform, game, ladder, user = null, availability = null, loading = false) {
+function renderSelection(platform, game, ladder, user = { id: "player" }, availability = { key: `player/${platform}/${game}/${ladder}` }, loading = false) {
   const state = ["", "", "", false, platform, game, ladder, availability, 0];
   const Page = load("app/teams/create/page.tsx", {
     react: { ...React, useState: () => [state.shift(), () => {}] },
