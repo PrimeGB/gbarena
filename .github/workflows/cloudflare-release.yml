@@ -37,11 +37,14 @@ jobs:
           node-version: '24'
       - run: npm ci
       - run: npm run build:cloudflare
-      - run: npx wrangler deploy --dry-run
+      - run: npx wrangler deploy --dry-run --outdir .release-worker
+      - run: npx wrangler deploy .release-worker/worker.js --no-bundle --dry-run
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: cloudflare-${{ github.sha }}
-          path: .open-next
+          path: |
+            .release-worker
+            .open-next/assets
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
