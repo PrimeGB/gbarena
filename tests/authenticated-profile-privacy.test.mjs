@@ -6,6 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 const access = await readFile(new URL("../supabase/migrations/20261205210000_private_profile_access.sql", import.meta.url), "utf8");
 const correctType = await readFile(new URL("../supabase/migrations/20261205210030_correct_private_profile_birth_date_type.sql", import.meta.url), "utf8");
 const restrict = await readFile(new URL("../supabase/migrations/20261205210100_restrict_authenticated_profile_details.sql", import.meta.url), "utf8");
+const suspension = await readFile(new URL("../supabase/migrations/20261205220000_protect_profile_suspension_details.sql", import.meta.url), "utf8");
 const userA = "00000000-0000-0000-0000-000000000001";
 const userB = "00000000-0000-0000-0000-000000000002";
 const founder = "00000000-0000-0000-0000-000000000003";
@@ -27,7 +28,7 @@ async function setup() {
       xp int default 0, wins int default 0, losses int default 0, rating_points int default 0,
       rank_points int default 0, gb_wins int default 0, gb_losses int default 0,
       gb_rank_points int default 0, overall_wins int default 0, overall_losses int default 0,
-      gamertag_locks jsonb default '{}'::jsonb
+      gamertag_locks jsonb default '{}'::jsonb, suspended_at timestamptz, suspension_reason text
     );
     alter table public.profiles enable row level security;
     create policy public_profiles on public.profiles for select to anon, authenticated using (true);
@@ -58,11 +59,13 @@ async function setup() {
       ('${userA}', 'player-a', 'user', 'a@example.invalid', null, '2000-01-01', 'A', null),
       ('${userB}', 'player-b', 'user', 'b@example.invalid', 'second@example.invalid', '2001-01-01', 'B', 'Taken'),
       ('${founder}', 'founder', 'owner', 'founder@example.invalid', null, null, null, null);
+    update public.profiles set suspension_reason = 'Example reason' where id = '${userB}';
     ${access}
     ${correctType}
     create trigger profiles_guard_columns before insert or update on public.profiles
       for each row execute function public.gb_guard_profile_columns();
     ${restrict}
+    ${suspension}
   `);
   return db;
 }
@@ -79,7 +82,7 @@ test("private columns reject direct access while public profiles and own private
     const publicRows = await db.query("select id, username, xbox_gt from public.profiles order by id");
     assert.equal(publicRows.rows.length, 3);
     assert.equal(publicRows.rows[1].username, "player-b");
-    for (const column of ["email", "secondary_email", "date_of_birth", "full_name"]) {
+    for (const column of ["email", "secondary_email", "date_of_birth", "full_name", "suspended_at", "suspension_reason"]) {
       await assert.rejects(db.query(`select ${column} from public.profiles where id = $1`, [userB]), /permission denied/);
     }
     await assert.rejects(db.query("select * from public.profiles"), /permission denied/);
@@ -87,8 +90,12 @@ test("private columns reject direct access while public profiles and own private
     assert.equal(own.rows[0].email, "a@example.invalid");
     assert.equal(own.rows[0].date_of_birth, "2000-01-01");
     await assert.rejects(db.query("select * from public.gb_private_profile($1)", [userB]), /Founder access is required/);
+    const ownSuspension = await db.query("select suspended_at, suspension_reason from public.gb_private_suspension($1)", [userA]);
+    assert.equal(ownSuspension.rows.length, 1);
+    await assert.rejects(db.query("select * from public.gb_private_suspension($1)", [userB]), /Founder access is required/);
     await db.exec("reset role; set role anon");
     await assert.rejects(db.query("select * from public.gb_private_profile($1)", [userA]), /permission denied/);
+    await assert.rejects(db.query("select * from public.gb_private_suspension($1)", [userA]), /permission denied/);
   } finally {
     await db.close();
   }
@@ -101,8 +108,10 @@ test("Founder access and normal profile edits remain available without weakening
     await db.exec("set role authenticated");
     const privateRow = await db.query("select email from public.gb_private_profile($1)", [userB]);
     assert.equal(privateRow.rows[0].email, "b@example.invalid");
+    assert.equal((await db.query("select * from public.gb_private_suspension($1)", [userB])).rows[0].suspension_reason, "Example reason");
     await db.query("select set_config('fixture.portal_access', 'no', false)");
     await assert.rejects(db.query("select * from public.gb_private_profile($1)", [userB]), /Founder access is required/);
+    await assert.rejects(db.query("select * from public.gb_private_suspension($1)", [userB]), /Founder access is required/);
     await db.query("select set_config('fixture.portal_access', 'yes', false)");
     await identity(db, userA);
     const linked = await db.query("update public.profiles set secondary_email = $1 where id = $2 returning id", ["linked@example.invalid", userA]);
@@ -125,6 +134,17 @@ test("unexpected anonymous table grants abort the privilege change", async () =>
   try {
     await db.exec("grant select on public.profiles to anon");
     await assert.rejects(db.exec(`begin; ${restrict} commit;`), /Unexpected public profile table SELECT grant/);
+    await db.exec("rollback");
+  } finally {
+    await db.close();
+  }
+});
+
+test("unexpected authenticated table grants abort suspension privilege changes", async () => {
+  const db = await setup();
+  try {
+    await db.exec("drop function public.gb_private_suspension(uuid); grant select on public.profiles to authenticated");
+    await assert.rejects(db.exec(`begin; ${suspension} commit;`), /Unexpected profile table SELECT grant/);
     await db.exec("rollback");
   } finally {
     await db.close();
