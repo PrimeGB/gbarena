@@ -89,6 +89,7 @@ function EditProfileForm() {
   const [friendsReady, setFriendsReady] = useState(false);
   const [newEmail, setNewEmail] = useState("");
   const [secondaryEmail, setSecondaryEmail] = useState("");
+  const [privateProfileReady, setPrivateProfileReady] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [settingsMessage, setSettingsMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -133,6 +134,8 @@ function EditProfileForm() {
     async function loadProfileAndRelations() {
       if (!currentUser?.id) return;
 
+      setPrivateProfileReady(false);
+      setSecondaryEmail("");
       try {
         const { data: profileData, error: profileError } = await supabase
           .from("profiles")
@@ -184,15 +187,26 @@ function EditProfileForm() {
           setAwardsReady(!awardsError);
         }
 
-        // load linked second email (separate query so a missing column cannot break the page)
-        const { data: emailRow } = await supabase
+        const { data: privateRows, error: privateError } = await supabase
+          .rpc("gb_private_profile", { p_user_id: currentUser.id });
+        if (privateError || !privateRows?.[0]) {
+          setSettingsMessage({ ok: false, text: `Private profile details could not be loaded${privateError ? `: ${privateError.message}` : "."}` });
+        } else {
+          setSecondaryEmail(privateRows[0].secondary_email || "");
+          setPrivateProfileReady(true);
+        }
+
+        const { data: settingsRow, error: settingsError } = await supabase
           .from("profiles")
-          .select("secondary_email,stats_public,email_notifications")
+          .select("stats_public,email_notifications")
           .eq("id", currentUser.id)
           .maybeSingle();
-        setSecondaryEmail(emailRow?.secondary_email || "");
-        setEmailNotifications(emailRow?.email_notifications !== false);
-        setStatsPublic(emailRow?.stats_public !== false);
+        if (settingsError || !settingsRow) {
+          setSettingsMessage({ ok: false, text: `Profile settings could not be loaded${settingsError ? `: ${settingsError.message}` : "."}` });
+        } else {
+          setEmailNotifications(settingsRow.email_notifications !== false);
+          setStatsPublic(settingsRow.stats_public !== false);
+        }
 
         const { data: privacyRow, error: privacyError } = await supabase
           .from("profiles")
@@ -426,7 +440,7 @@ function EditProfileForm() {
 
   async function linkSecondEmail() {
     const email = newEmail.trim().toLowerCase();
-    if (!currentUser || secondaryEmail) return;
+    if (!currentUser || !privateProfileReady || secondaryEmail) return;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setSettingsMessage({ ok: false, text: "Enter a valid email address." });
       return;
@@ -438,16 +452,17 @@ function EditProfileForm() {
     if (!window.confirm(`Link ${email} to your account? It cannot be changed or removed afterwards.`)) return;
     setSettingsBusy(true);
     setSettingsMessage(null);
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("profiles")
       .update({ secondary_email: email })
       .eq("id", currentUser.id)
-      .is("secondary_email", null);
+      .select("id")
+      .maybeSingle();
     setSettingsBusy(false);
-    if (error) {
+    if (error || !data) {
       setSettingsMessage({
         ok: false,
-        text: error.code === "23505" ? "That email is already linked to another account." : "Could not link this email. Please try again.",
+        text: error?.code === "23505" ? "That email is already linked to another account." : "Could not link this email. Please try again.",
       });
       return;
     }
@@ -1528,7 +1543,7 @@ function EditProfileForm() {
                     </div>
                     {!secondaryEmail && (
                       <div className="save-row">
-                        <button className="save-button" type="button" disabled={settingsBusy} onClick={linkSecondEmail}>Link Email</button>
+                        <button className="save-button" type="button" disabled={settingsBusy || !privateProfileReady} onClick={linkSecondEmail}>Link Email</button>
                       </div>
                     )}
                   </div>
