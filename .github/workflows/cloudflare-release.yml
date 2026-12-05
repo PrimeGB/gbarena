@@ -1,0 +1,47 @@
+name: Cloudflare release bundle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  bundle:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_TELEMETRY_DISABLED: 1
+      CIRCLE_NODE_TOTAL: 2
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require production checks
+        run: |
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" \
+            | jq -e '[.[].check_runs[]] as $checks | all(["Verify", "Cloudflare bundle"][]; . as $name | ([$checks[] | select(.name == $name and .app.id == 15368)] | max_by(.id) | .status == "completed" and .conclusion == "success"))'
+      - name: Require public production configuration
+        run: |
+          test -n "$NEXT_PUBLIC_SUPABASE_URL"
+          test -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY"
+          case "$NEXT_PUBLIC_SUPABASE_URL" in https://*.supabase.co) ;; *) exit 1 ;; esac
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run build:cloudflare
+      - run: npx wrangler deploy --dry-run
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cloudflare-${{ github.sha }}
+          path: .open-next
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
