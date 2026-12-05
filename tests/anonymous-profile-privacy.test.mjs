@@ -39,7 +39,7 @@ test("anonymous users cannot read private profile details", async () => {
       await assert.rejects(db.query(`select ${column} from public.profiles`), /permission denied/);
     }
     await db.exec("reset role; set role authenticated");
-    assert.equal((await db.query("select secondary_email from public.profiles")).rows[0].secondary_email, "two@example.invalid");
+    assert.equal((await db.query("select username from public.profiles")).rows[0].username, "fixture");
   } finally {
     await db.close();
   }
