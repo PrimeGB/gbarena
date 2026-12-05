@@ -19,6 +19,29 @@ function load(path, mocks = {}) {
   return exports.default;
 }
 
+test("the site layout does not show the sign-up acknowledgement dialog", () => {
+  const empty = { __esModule: true, default: () => null };
+  const Layout = load("app/layout.tsx", {
+    "next/font/google": { Geist: () => ({ variable: "" }), Geist_Mono: () => ({ variable: "" }) },
+    "./components/ChallengeCheckIn": empty,
+    "./components/DevelopmentNotice": {
+      __esModule: true,
+      default: () => React.createElement("section", { role: "dialog" }, "Thanks for signing up!"),
+    },
+    "./components/HomeButton": empty,
+    "./components/MobileBottomNav": empty,
+    "./components/NotificationBell": empty,
+    "./components/RecoveryRedirect": empty,
+    "./components/ServiceWorkerRegister": empty,
+    "./components/TopHomeBar": empty,
+    "./globals.css": {},
+    "./staff/staff-responsive.css": {},
+  });
+  const markup = renderToStaticMarkup(React.createElement(Layout, null, "Page content"));
+  assert.match(markup, /Page content/);
+  assert.doesNotMatch(markup, /Thanks for signing up!|role="dialog"/);
+});
+
 test("the red quick links appear once away from the homepage", () => {
   const CompactTopBar = load("app/components/CompactTopBar.tsx");
   for (const [pathname, shown] of [["/", false], ["/home", false], ["/profile", true], ["/staff/dashboard", true], ["/ladders", true], ["/ladders/nintendo/fortnite", true], ["/ladders/pc/battlefield/battlefield-6/rapid-royal-duos/rankings", true], ["/team-hub", true], ["/matches/create", true]]) {

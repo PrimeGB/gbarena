@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import ChallengeCheckIn from "./components/ChallengeCheckIn";
-import DevelopmentNotice from "./components/DevelopmentNotice";
 import HomeButton from "./components/HomeButton";
 import MobileBottomNav from "./components/MobileBottomNav";
 import NotificationBell from "./components/NotificationBell";
@@ -73,7 +72,6 @@ export default function RootLayout({
         <HomeButton />
         <NotificationBell />
         <ChallengeCheckIn />
-        <DevelopmentNotice />
       </body>
     </html>
   );
