@@ -12,7 +12,7 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 
-function harness({ preview = false, queueError = null } = {}) {
+function harness({ preview = false, queueError = null, permission = true, tableError = null } = {}) {
   const states = [];
   const effects = [];
   const calls = [];
@@ -53,14 +53,25 @@ function harness({ preview = false, queueError = null } = {}) {
     accepting_team_reported_score: "1 - 2", ticket_submissions: [],
     dispute_reason: "Score", dispute_description: "The reported score is incorrect.",
   }];
-  const supabase = { rpc: async (method, args) => {
-    calls.push({ method, args });
-    if (method === "has_staff_permission") return { data: true, error: null };
-    if (method === "staff_get_match_review_queue") return { data: queueError ? null : entries, error: queueError };
-    if (method === "staff_my_match_decisions" || method === "staff_my_match_decision_reviews") return { data: [], error: null };
-    if (method === "staff_finalize_disputed_match") return { data: { ok: true }, error: null };
-    throw new Error(`Unexpected RPC: ${method}`);
-  } };
+  const supabase = {
+    rpc: async (method, args) => {
+      calls.push({ method, args });
+      if (method === "has_staff_permission") return { data: permission, error: null };
+      if (method === "staff_get_match_review_queue") return { data: queueError ? null : entries, error: queueError };
+      if (method === "staff_my_match_decisions" || method === "staff_my_match_decision_reviews") return { data: [], error: null };
+      if (method === "staff_finalize_disputed_match") return { data: { ok: true }, error: null };
+      throw new Error(`Unexpected RPC: ${method}`);
+    },
+    from(table) {
+      if (!["tournament_player_matches", "tournament_player_registrations"].includes(table)) {
+        throw new Error(`Unexpected table: ${table}`);
+      }
+      return { select: () => ({ eq: async (column, value) => {
+        calls.push({ table, column, value });
+        return { data: tableError ? null : [], error: tableError };
+      } }) };
+    },
+  };
   const exports = {};
   new Function("require", "exports", compiled)((name) => {
     if (name === "react") return react;
@@ -113,6 +124,7 @@ test("the real queue loads only personal history and finalizes a decision with i
   assert.doesNotMatch(renderToStaticMarkup(view), /Best of Best of 3/);
   assert.ok(page.calls.some((call) => call.method === "staff_my_match_decisions"));
   assert.ok(page.calls.some((call) => call.method === "staff_my_match_decision_reviews"));
+  assert.ok(page.calls.some((call) => call.table === "tournament_player_registrations" && call.column === "player_id" && call.value === "staff-user"));
   find(view, (element) => element.type === "textarea").props.onChange({ target: { value: "Evidence confirms the score" } });
   view = page.render();
   const previousWindow = globalThis.window;
@@ -135,4 +147,21 @@ test("queue loading failures are shown rather than an empty success state", asyn
   const markup = renderToStaticMarkup(page.render());
   assert.match(markup, /Tickets could not be loaded: offline/);
   assert.doesNotMatch(markup, /No open tickets are available/);
+});
+
+test("tournament query failures are shown rather than an empty success state", async () => {
+  const page = harness({ tableError: { message: "tournaments offline" } });
+  page.render();
+  await flush();
+  const markup = renderToStaticMarkup(page.render());
+  assert.match(markup, /Tickets could not be loaded: tournaments offline/);
+  assert.doesNotMatch(markup, /No open tickets are available/);
+});
+
+test("users without match-review permission cannot load the staff queue", async () => {
+  const page = harness({ permission: false });
+  page.render();
+  await flush();
+  assert.match(renderToStaticMarkup(page.render()), /does not have match-review access/);
+  assert.deepEqual(page.calls.map((call) => call.method), ["has_staff_permission"]);
 });

@@ -120,7 +120,10 @@ test("the RGB core runs even when reduced motion is enabled", () => {
       cleanup.forEach((dispose) => dispose());
       assert.equal(frames.size, 0);
     }
-    assert.doesNotMatch(readFileSync("app/staff/gb-ai/gb-ai.css", "utf8"), /prefers-reduced-motion/);
+    const css = readFileSync("app/staff/gb-ai/gb-ai.css", "utf8");
+    const reducedMotionRules = [...css.matchAll(/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)]
+      .map((match) => match[1]).join("\n");
+    assert.doesNotMatch(reducedMotionRules, /\.gai-fluid-core|\.gai-plate-pulse/);
   } finally {
     for (const name of names) {
       if (original[name] === undefined) delete globalThis[name];

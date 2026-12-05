@@ -8,7 +8,8 @@ const require = createRequire(import.meta.url);
 const source = readFileSync(new URL("../next.config.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const exports = {};
-new Function("require", "exports", compiled)(require, exports);
+new Function("require", "exports", compiled)((name) =>
+  name === "./lib/bf6TeamLadders" ? require("../lib/bf6TeamLadders.ts") : require(name), exports);
 const { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } = require("next/constants");
 
 test("local builds do not lock the dev server and Vercel builds use its expected output", () => {

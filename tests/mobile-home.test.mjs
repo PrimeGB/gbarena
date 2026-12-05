@@ -13,11 +13,12 @@ const compiled = ts.transpileModule(source, {
 }).outputText;
 const exports = {};
 new Function("require", "exports", compiled)((name) =>
-  name === "./MobileHome.module.css" ? { __esModule: true, default: {} } : require(name), exports);
+  name === "./MobileHome.module.css" ? { __esModule: true, default: {} }
+    : name === "../../lib/social" ? require("../lib/social.ts") : require(name), exports);
 
 test("mobile home keeps platform navigation without the extra match prompt", () => {
   const markup = renderToStaticMarkup(React.createElement(exports.default));
-  assert.match(markup, /GAMEBATTLES/);
+  assert.match(markup, />GameBattles<\/span>/);
   assert.match(markup, /logo-emblem\.png/);
   assert.doesNotMatch(markup, /YOUR NEXT MATCH STARTS HERE|Find a match|\/matches\/finder/i);
   for (const platform of ["playstation", "xbox", "nintendo", "pc", "mobile"]) {

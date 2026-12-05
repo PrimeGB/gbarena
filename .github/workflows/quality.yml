@@ -1,0 +1,61 @@
+name: Production checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: dummy-for-build-only
+  NEXT_TELEMETRY_DISABLED: 1
+  CIRCLE_NODE_TOTAL: 2
+  NODE_OPTIONS: --max-old-space-size=4096
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm audit --audit-level=low
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run test:unit
+      - run: npm run test:security
+      - run: npm run test:flow
+      - run: npm run test:approval
+      - run: npm run test:prompt
+      - run: npm run test:scheduler
+      - run: npm run test:index
+      - name: Build production application
+        run: npm run build
+
+  cloudflare:
+    name: Cloudflare bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run build:cloudflare
+      - run: npx wrangler deploy --dry-run
