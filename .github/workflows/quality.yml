@@ -34,6 +34,7 @@ jobs:
       - run: npm ci
       - run: npm audit --audit-level=low
       - run: npm run lint
+      - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npm run test:unit
       - run: npm run test:security
