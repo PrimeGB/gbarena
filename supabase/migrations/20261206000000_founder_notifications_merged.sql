@@ -215,8 +215,8 @@ revoke all on function public.gb_notify_founder(text, text, text, uuid, text, uu
 grant execute on function public.gb_notify_founder(text, text, text, uuid, text, uuid, text) to service_role;
 
 -- Notify Founder for community suggestions (Suggestions)
-create or replace function public.gb_notify_founder_suggestion(p_suggestion_id bigint)
-returns void
+create or replace function public.gb_notify_founder_suggestion()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -225,8 +225,8 @@ declare
   v_suggestion public.community_suggestions%rowtype;
   v_submitter uuid;
 begin
-  select * into v_suggestion from public.community_suggestions where id = p_suggestion_id;
-  if not found then return; end if;
+  select * into v_suggestion from public.community_suggestions where id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_suggestion.submitter_id;
 
@@ -236,18 +236,19 @@ begin
     'Details: ' || v_suggestion.details,
     v_submitter,
     'community_suggestion',
-    p_suggestion_id::uuid,
+    NEW.id::uuid,
     'normal'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_suggestion(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_suggestion(bigint) to service_role;
+revoke all on function public.gb_notify_founder_suggestion() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_suggestion() to service_role;
 
 -- Notify Founder for bug reports
-create or replace function public.gb_notify_founder_bug_report(p_report_id bigint)
-returns void
+create or replace function public.gb_notify_founder_bug_report()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -256,8 +257,8 @@ declare
   v_report public.community_bug_reports%rowtype;
   v_submitter uuid;
 begin
-  select * into v_report from public.community_bug_reports where id = p_report_id;
-  if not found then return; end if;
+  select * into v_report from public.community_bug_reports where id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_report.reporter_id;
 
@@ -267,18 +268,19 @@ begin
     'Details: ' || v_report.details,
     v_submitter,
     'community_bug_report',
-    p_report_id::uuid,
+    NEW.id::uuid,
     'high'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_bug_report(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_bug_report(bigint) to service_role;
+revoke all on function public.gb_notify_founder_bug_report() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_bug_report() to service_role;
 
 -- Notify Founder for forum reports
-create or replace function public.gb_notify_founder_forum_report(p_report_id bigint)
-returns void
+create or replace function public.gb_notify_founder_forum_report()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -288,8 +290,8 @@ declare
   v_submitter uuid;
   v_target_info text;
 begin
-  select * into v_report from public.forum_reports where id = p_report_id;
-  if not found then return; end if;
+  select * into v_report from public.forum_reports where id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_report.reporter_id;
   v_target_info := v_report.target_type || ' #' || v_report.target_id;
@@ -300,18 +302,19 @@ begin
     'Reason: ' || v_report.reason,
     v_submitter,
     'forum_report',
-    p_report_id::uuid,
+    NEW.id::uuid,
     'high'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_forum_report(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_forum_report(bigint) to service_role;
+revoke all on function public.gb_notify_founder_forum_report() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_forum_report() to service_role;
 
 -- Notify Founder for staff cases (moderation reports)
-create or replace function public.gb_notify_founder_staff_case(p_case_id bigint)
-returns void
+create or replace function public.gb_notify_founder_staff_case()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -320,8 +323,8 @@ declare
   v_case public.staff_cases%rowtype;
   v_submitter uuid;
 begin
-  select * into v_case from public.staff_cases where id = p_case_id;
-  if not found then return; end if;
+  select * into v_case from public.staff_cases where id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_case.reported_by;
 
@@ -331,18 +334,19 @@ begin
     'Reason: ' || v_case.reason || chr(10) || 'Target: ' || v_case.target_type || ' #' || v_case.target_id,
     v_submitter,
     'staff_case',
-    p_case_id::uuid,
+    NEW.id::uuid,
     'high'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_staff_case(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_staff_case(bigint) to service_role;
+revoke all on function public.gb_notify_founder_staff_case() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_staff_case() to service_role;
 
 -- Notify Founder for match decision review requests
-create or replace function public.gb_notify_founder_match_review(p_request_id bigint)
-returns void
+create or replace function public.gb_notify_founder_match_review()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -354,8 +358,8 @@ begin
   select r.*, t.name as team_name into v_request
   from public.match_decision_review_requests r
   join public.teams t on t.id = r.team_id
-  where r.id = p_request_id;
-  if not found then return; end if;
+  where r.id = NEW.id;
+  if not found then return null; end if;
 
   perform public.gb_notify_founder(
     'staff_action',
@@ -363,18 +367,19 @@ begin
     'Reason: ' || v_request.reason,
     v_request.submitted_by,
     'match_decision_review',
-    p_request_id::uuid,
+    NEW.id::uuid,
     'high'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_match_review(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_match_review(bigint) to service_role;
+revoke all on function public.gb_notify_founder_match_review() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_match_review() to service_role;
 
 -- Notify Founder for credit requests
-create or replace function public.gb_notify_founder_credit_request(p_request_id bigint)
-returns void
+create or replace function public.gb_notify_founder_credit_request()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -383,8 +388,8 @@ declare
   v_request public.credit_requests%rowtype;
   v_submitter uuid;
 begin
-  select * into v_request from public.credit_requests where id = p_request_id;
-  if not found then return; end if;
+  select * into v_request from public.credit_requests where id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_request.user_id;
 
@@ -394,18 +399,19 @@ begin
     'Reason: ' || v_request.reason,
     v_submitter,
     'credit_request',
-    p_request_id::uuid,
+    NEW.id::uuid,
     'normal'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_credit_request(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_credit_request(bigint) to service_role;
+revoke all on function public.gb_notify_founder_credit_request() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_credit_request() to service_role;
 
 -- Notify Founder for ambassador applications
-create or replace function public.gb_notify_founder_ambassador_app(p_app_id bigint)
-returns void
+create or replace function public.gb_notify_founder_ambassador_app()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -414,8 +420,8 @@ declare
   v_app public.ambassador_applications%rowtype;
   v_submitter uuid;
 begin
-  select * into v_app from public.ambassador_applications where id = p_app_id;
-  if not found then return; end if;
+  select * into v_app from public.ambassador_applications where id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_app.user_id;
 
@@ -425,18 +431,19 @@ begin
     'User: ' || (select username from public.profiles where id = v_submitter) || chr(10) || 'Details: ' || v_app.details,
     v_submitter,
     'ambassador_application',
-    p_app_id::uuid,
+    NEW.id::uuid,
     'normal'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_ambassador_app(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_ambassador_app(bigint) to service_role;
+revoke all on function public.gb_notify_founder_ambassador_app() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_ambassador_app() to service_role;
 
 -- Notify Founder for team name change requests
-create or replace function public.gb_notify_founder_team_name_change(p_request_id bigint)
-returns void
+create or replace function public.gb_notify_founder_team_name_change()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -449,8 +456,8 @@ begin
   select r.*, t.name as team_name into v_request
   from public.team_name_change_requests r
   join public.teams t on t.id = r.team_id
-  where r.id = p_request_id;
-  if not found then return; end if;
+  where r.id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_request.requested_by;
 
@@ -460,18 +467,19 @@ begin
     'Current name: ' || v_team_name || chr(10) || 'Requested name: ' || v_request.new_name || chr(10) || 'Reason: ' || v_request.reason,
     v_submitter,
     'team_name_change_request',
-    p_request_id::uuid,
+    NEW.id::uuid,
     'normal'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_team_name_change(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_team_name_change(bigint) to service_role;
+revoke all on function public.gb_notify_founder_team_name_change() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_team_name_change() to service_role;
 
 -- Notify Founder for creator profile requests
-create or replace function public.gb_notify_founder_creator_request(p_request_id bigint)
-returns void
+create or replace function public.gb_notify_founder_creator_request()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -480,8 +488,8 @@ declare
   v_request public.creator_profile_requests%rowtype;
   v_submitter uuid;
 begin
-  select * into v_request from public.creator_profile_requests where id = p_request_id;
-  if not found then return; end if;
+  select * into v_request from public.creator_profile_requests where id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_request.user_id;
 
@@ -491,18 +499,19 @@ begin
     'User: ' || (select username from public.profiles where id = v_submitter) || chr(10) || 'Details: ' || v_request.details,
     v_submitter,
     'creator_profile_request',
-    p_request_id::uuid,
+    NEW.id::uuid,
     'normal'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_creator_request(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_creator_request(bigint) to service_role;
+revoke all on function public.gb_notify_founder_creator_request() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_creator_request() to service_role;
 
 -- Notify Founder for staff site change requests
-create or replace function public.gb_notify_founder_site_change(p_request_id bigint)
-returns void
+create or replace function public.gb_notify_founder_site_change()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -511,8 +520,8 @@ declare
   v_request public.staff_site_change_requests%rowtype;
   v_submitter uuid;
 begin
-  select * into v_request from public.staff_site_change_requests where id = p_request_id;
-  if not found then return; end if;
+  select * into v_request from public.staff_site_change_requests where id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_request.requested_by;
 
@@ -522,18 +531,19 @@ begin
     'Details: ' || v_request.details || chr(10) || 'Impact: ' || v_request.impact,
     v_submitter,
     'staff_site_change_request',
-    p_request_id::uuid,
+    NEW.id::uuid,
     'high'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_site_change(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_site_change(bigint) to service_role;
+revoke all on function public.gb_notify_founder_site_change() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_site_change() to service_role;
 
 -- Notify Founder for tournament disputes
-create or replace function public.gb_notify_founder_tournament_dispute(p_dispute_id uuid)
-returns void
+create or replace function public.gb_notify_founder_tournament_dispute()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -546,8 +556,8 @@ begin
   select d.*, t.name as tournament_name into v_dispute
   from public.tournament_player_disputes d
   join public.tournaments t on t.id = d.tournament_id
-  where d.id = p_dispute_id;
-  if not found then return; end if;
+  where d.id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_dispute.reported_by;
 
@@ -557,18 +567,19 @@ begin
     'Match: ' || v_dispute.match_id::text || chr(10) || 'Reason: ' || v_dispute.reason,
     v_submitter,
     'tournament_dispute',
-    p_dispute_id,
+    NEW.id,
     'high'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_tournament_dispute(uuid) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_tournament_dispute(uuid) to service_role;
+revoke all on function public.gb_notify_founder_tournament_dispute() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_tournament_dispute() to service_role;
 
 -- Notify Founder for match cancellation requests
-create or replace function public.gb_notify_founder_match_cancellation(p_request_id bigint)
-returns void
+create or replace function public.gb_notify_founder_match_cancellation()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -581,8 +592,8 @@ begin
   select r.*, m.id as match_id into v_request
   from public.match_cancellation_requests r
   join public.matches m on m.id = r.match_id
-  where r.id = p_request_id;
-  if not found then return; end if;
+  where r.id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_request.requested_by;
   v_match_info := 'Match #' || v_request.match_id::text;
@@ -593,18 +604,19 @@ begin
     'Reason: ' || v_request.reason,
     v_submitter,
     'match_cancellation_request',
-    p_request_id::uuid,
+    NEW.id::uuid,
     'normal'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_match_cancellation(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_match_cancellation(bigint) to service_role;
+revoke all on function public.gb_notify_founder_match_cancellation() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_match_cancellation() to service_role;
 
 -- Notify Founder for staff award requests
-create or replace function public.gb_notify_founder_award_request(p_request_id bigint)
-returns void
+create or replace function public.gb_notify_founder_award_request()
+returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -619,8 +631,8 @@ begin
   from public.staff_award_requests r
   join public.staff_award_catalog a on a.id = r.award_id
   left join public.profiles p on p.id = r.recipient_id
-  where r.id = p_request_id;
-  if not found then return; end if;
+  where r.id = NEW.id;
+  if not found then return null; end if;
 
   v_submitter := v_request.requested_by;
 
@@ -630,14 +642,15 @@ begin
     'Reason: ' || v_request.reason,
     v_submitter,
     'staff_award_request',
-    p_request_id::uuid,
+    NEW.id::uuid,
     'normal'
   );
+  return null;
 end;
 $$;
 
-revoke all on function public.gb_notify_founder_award_request(bigint) from public, anon, authenticated;
-grant execute on function public.gb_notify_founder_award_request(bigint) to service_role;
+revoke all on function public.gb_notify_founder_award_request() from public, anon, authenticated;
+grant execute on function public.gb_notify_founder_award_request() to service_role;
 
 -- Triggers for automatic Founder notifications
 
@@ -645,79 +658,79 @@ grant execute on function public.gb_notify_founder_award_request(bigint) to serv
 drop trigger if exists community_suggestions_founder_notify on public.community_suggestions;
 create trigger community_suggestions_founder_notify
 after insert on public.community_suggestions
-for each row execute function public.gb_notify_founder_suggestion(new.id);
+for each row execute function public.gb_notify_founder_suggestion();
 
 -- Bug reports trigger
 drop trigger if exists community_bug_reports_founder_notify on public.community_bug_reports;
 create trigger community_bug_reports_founder_notify
 after insert on public.community_bug_reports
-for each row execute function public.gb_notify_founder_bug_report(new.id);
+for each row execute function public.gb_notify_founder_bug_report();
 
 -- Forum reports trigger
 drop trigger if exists forum_reports_founder_notify on public.forum_reports;
 create trigger forum_reports_founder_notify
 after insert on public.forum_reports
-for each row execute function public.gb_notify_founder_forum_report(new.id);
+for each row execute function public.gb_notify_founder_forum_report();
 
 -- Staff cases trigger
 drop trigger if exists staff_cases_founder_notify on public.staff_cases;
 create trigger staff_cases_founder_notify
 after insert on public.staff_cases
-for each row execute function public.gb_notify_founder_staff_case(new.id);
+for each row execute function public.gb_notify_founder_staff_case();
 
 -- Match decision review requests trigger
 drop trigger if exists match_decision_reviews_founder_notify on public.match_decision_review_requests;
 create trigger match_decision_reviews_founder_notify
 after insert on public.match_decision_review_requests
-for each row execute function public.gb_notify_founder_match_review(new.id);
+for each row execute function public.gb_notify_founder_match_review();
 
 -- Credit requests trigger
 drop trigger if exists credit_requests_founder_notify on public.credit_requests;
 create trigger credit_requests_founder_notify
 after insert on public.credit_requests
-for each row execute function public.gb_notify_founder_credit_request(new.id);
+for each row execute function public.gb_notify_founder_credit_request();
 
 -- Ambassador applications trigger
 drop trigger if exists ambassador_applications_founder_notify on public.ambassador_applications;
 create trigger ambassador_applications_founder_notify
 after insert on public.ambassador_applications
-for each row execute function public.gb_notify_founder_ambassador_app(new.id);
+for each row execute function public.gb_notify_founder_ambassador_app();
 
 -- Team name change requests trigger
 drop trigger if exists team_name_change_requests_founder_notify on public.team_name_change_requests;
 create trigger team_name_change_requests_founder_notify
 after insert on public.team_name_change_requests
-for each row execute function public.gb_notify_founder_team_name_change(new.id);
+for each row execute function public.gb_notify_founder_team_name_change();
 
 -- Creator profile requests trigger
 drop trigger if exists creator_profile_requests_founder_notify on public.creator_profile_requests;
 create trigger creator_profile_requests_founder_notify
 after insert on public.creator_profile_requests
-for each row execute function public.gb_notify_founder_creator_request(new.id);
+for each row execute function public.gb_notify_founder_creator_request();
 
 -- Staff site change requests trigger
 drop trigger if exists staff_site_change_requests_founder_notify on public.staff_site_change_requests;
 create trigger staff_site_change_requests_founder_notify
 after insert on public.staff_site_change_requests
-for each row execute function public.gb_notify_founder_site_change(new.id);
+for each row execute function public.gb_notify_founder_site_change();
 
 -- Tournament disputes trigger
 drop trigger if exists tournament_disputes_founder_notify on public.tournament_player_disputes;
 create trigger tournament_disputes_founder_notify
 after insert on public.tournament_player_disputes
-for each row execute function public.gb_notify_founder_tournament_dispute(new.id);
+for each row execute function public.gb_notify_founder_tournament_dispute();
 
 -- Match cancellation requests trigger
 drop trigger if exists match_cancellation_requests_founder_notify on public.match_cancellation_requests;
 create trigger match_cancellation_requests_founder_notify
 after insert on public.match_cancellation_requests
-for each row execute function public.gb_notify_founder_match_cancellation(new.id);
+for each row execute function public.gb_notify_founder_match_cancellation();
 
 -- Staff award requests trigger
 drop trigger if exists staff_award_requests_founder_notify on public.staff_award_requests;
 create trigger staff_award_requests_founder_notify
 after insert on public.staff_award_requests
-for each row execute function public.gb_notify_founder_award_request(new.id);
+for each row execute function public.gb_notify_founder_award_request();
 
 -- API for Founder to manage notification preferences
 create or replace function public.gb_get_founder_notifications()
