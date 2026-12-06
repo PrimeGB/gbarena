@@ -53,6 +53,7 @@ function ProfileTeamsContent() {
   const [loading, setLoading] = useState(true);
   const [rankError, setRankError] = useState("");
   const [loadError, setLoadError] = useState("");
+  const [inviteError, setInviteError] = useState("");
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [playerName, setPlayerName] = useState("");
   const [privateList, setPrivateList] = useState(false);
@@ -190,6 +191,7 @@ function ProfileTeamsContent() {
   }, [authLoading, loadTeams, user?.id, viewedUserId]);
 
   async function handleInviteResponse(teamId: string, accepted: boolean) {
+    setInviteError("");
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -217,7 +219,7 @@ function ProfileTeamsContent() {
           });
 
         if (addError) {
-          alert(addError.message);
+          setInviteError(addError.message);
           return;
         }
       }
@@ -388,6 +390,9 @@ function ProfileTeamsContent() {
               <div className="box pending-box">
                 <div className="box-title">Pending Team Invites</div>
                 <div className="box-body">
+                  {inviteError && <p role="alert">{inviteError}{" "}
+                    {inviteError.toLowerCase().includes("verified linked gaming account") && <Link href="/profile/edit?focus=gaming-account">Link a gaming account in profile settings</Link>}
+                  </p>}
                   <div className="team-list">
                     {pendingInvites.map((team) => (
                         <div className="team-card" key={`invite-${team.id}`}>

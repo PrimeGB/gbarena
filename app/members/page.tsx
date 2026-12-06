@@ -5,47 +5,26 @@ import PlayerSearchInput from "../components/PlayerSearchInput";
 type ProfileResult = {
   id: string;
   username: string | null;
-  gt_xbox: string | null;
-  xbox_gt: string | null;
-  gt_pc: string | null;
-  pc_gt: string | null;
   country?: string | null;
   location?: string | null;
   avatar_url?: string | null;
   created_at?: string | null;
 };
 
-type GamingAccountResult = {
-  user_id: string;
-  platform: string;
-  account_id: string;
-};
-
 type MembersPageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
 
-const profileSearchFields = ["username", "gt_xbox", "xbox_gt", "gt_pc", "pc_gt"] as const;
-const profileColumns = "id, username, gt_xbox, xbox_gt, gt_pc, pc_gt, country, location, avatar_url, created_at";
+const profileColumns = "id, username, country, location, avatar_url, created_at";
 
 function MemberCard({
   player,
-  accounts = [],
   recent = false,
 }: {
   player: ProfileResult;
-  accounts?: GamingAccountResult[];
   recent?: boolean;
 }) {
   const username = player.username || "Unnamed Player";
-  const gamingIds = [
-    { platform: "Xbox", name: player.gt_xbox || player.xbox_gt },
-    { platform: "PC", name: player.gt_pc || player.pc_gt },
-    ...accounts.map((account) => ({
-      platform: account.platform.toUpperCase(),
-      name: account.account_id,
-    })),
-  ].filter((account) => account.name);
 
   return (
     <Link className="member-card" href={`/profile?userId=${encodeURIComponent(player.id)}`}>
@@ -63,9 +42,7 @@ function MemberCard({
           {recent && <span className="member-new">NEW</span>}
         </span>
         <span className="member-card-meta">
-          {gamingIds.length > 0
-            ? gamingIds.slice(0, 2).map((account) => `${account.platform}: ${account.name}`).join(" · ")
-            : [player.location, player.country].filter(Boolean).join(", ") || "GameBattles member"}
+          {[player.location, player.country].filter(Boolean).join(", ") || "GameBattles member"}
         </span>
         {recent && player.created_at && (
           <span className="member-joined">
@@ -90,76 +67,24 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
 
   let results: ProfileResult[] = [];
   let recentPlayers: ProfileResult[] = [];
-  const accountsByUser = new Map<string, GamingAccountResult[]>();
   let searchError = "";
   let recentError = "";
 
   if (searchTerm.length >= 2) {
     const pattern = `%${searchTerm}%`;
-    const [profileResponses, accountResponse] = await Promise.all([
-      Promise.all(
-        profileSearchFields.map((field) =>
-          supabase
-            .from("profiles")
-            .select(profileColumns)
-            .ilike(field, pattern)
-            .not("username", "ilike", "qa.%")
-            .limit(20),
-        ),
-      ),
-      supabase
-        .from("gaming_accounts")
-        .select("user_id, platform, account_id")
-        .in("platform", ["ea", "xbox", "pc"])
-        .ilike("account_id", pattern)
-        .limit(100),
-    ]);
-
-    const profileError = profileResponses.find((response) => response.error)?.error;
-    if (profileError || accountResponse.error) {
-      searchError = profileError?.message || accountResponse.error?.message || "Unknown search error";
+    const { data, error } = await supabase.from("profiles")
+      .select(profileColumns)
+      .ilike("username", pattern)
+      .not("username", "ilike", "qa.%")
+      .limit(20);
+    if (error) {
+      searchError = error.message;
     } else {
-      const profilesById = new Map<string, ProfileResult>();
-      for (const response of profileResponses) {
-        for (const profile of response.data || []) {
-          profilesById.set(profile.id, profile);
-        }
-      }
-
-      const matchedAccounts = (accountResponse.data || []) as GamingAccountResult[];
-      for (const account of matchedAccounts) {
-        if (!accountsByUser.has(account.user_id)) {
-          accountsByUser.set(account.user_id, []);
-        }
-        accountsByUser.get(account.user_id)?.push(account);
-      }
-
-      const missingProfileIds = [...accountsByUser.keys()].filter(
-        (userId) => !profilesById.has(userId),
-      );
-      if (missingProfileIds.length > 0) {
-        const { data, error } = await supabase
-          .from("profiles")
-          .select(profileColumns)
-          .in("id", missingProfileIds)
-          .or("username.is.null,username.not.ilike.qa.%");
-
-        if (error) {
-          searchError = error.message;
-        } else {
-          for (const profile of data || []) {
-            profilesById.set(profile.id, profile);
-          }
-        }
-      }
-
-      if (!searchError) {
-        results = [...profilesById.values()]
+        results = (data || [])
           .sort((first, second) =>
             (first.username || "").localeCompare(second.username || ""),
           )
           .slice(0, 20);
-      }
     }
   } else if (!searchTerm) {
     const { data, error } = await supabase
@@ -247,9 +172,9 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
           <header className="members-hero">
             <div className="members-kicker">Community directory</div>
             <h1>Find your next teammate.</h1>
-            <p>Search GameBattles members by username or gaming ID, or meet players who have just joined.</p>
+            <p>Search GameBattles members by username, or meet players who have just joined.</p>
             <form className="search-box" action="/members" method="get">
-              <PlayerSearchInput name="q" placeholder="Username, EA ID, Xbox gamertag, or PC name" defaultValue={search} />
+              <PlayerSearchInput name="q" placeholder="Username" defaultValue={search} />
               <button type="submit">Search Members</button>
             </form>
           </header>
@@ -268,14 +193,13 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
                 </div>
                 {!searchError && <p className="search-context">Matches for <strong>{search}</strong></p>}
                 {!searchError && results.length === 0 && (
-                  <div className="members-empty">No members found. Try another username or gaming ID.</div>
+                  <div className="members-empty">No members found. Try another username.</div>
                 )}
                 <div className="member-grid">
                   {results.map((player) => (
                     <MemberCard
                       key={player.id}
                       player={player}
-                      accounts={accountsByUser.get(player.id) || []}
                     />
                   ))}
                 </div>

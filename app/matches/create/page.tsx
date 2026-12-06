@@ -8,12 +8,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useUser } from "../../../lib/useUser";
 import { supabase } from "../../../lib/supabase";
 import {
-  GamingAccount,
   gamingCategoryLabel,
   gamingGameLabel,
-  isMatchEligibleGamingId,
-  resolveGamingAccountId,
 } from "../../../lib/gamingAccounts";
+import { matchRosterPlayers, type MatchRosterIdentity } from "../../../lib/matchIdentity";
 import { bf6SolosMaps, getGameRules, isBattlefieldSolos } from "../../../lib/matchRules";
 import { bf6TeamLadders, getBf6TeamLadder, type Bf6TeamLadder } from "../../../lib/bf6TeamLadders";
 import { ladderGameImage, ladderTitleForGame } from "../../../lib/ladderCatalog";
@@ -142,11 +140,11 @@ function CreateMatchForm() {
   const [crossplay, setCrossplay] = useState<CrossPlayType>("Off");
   const [players, setPlayers] = useState(playerOptions[0]);
   const [teamRoster, setTeamRoster] = useState<
-    { id: string; username: string; gaming_id: string | null }[]
+    { id: string; username: string; isVerified: boolean; accountId: string | null }[]
   >([]);
   const [selectedRosterPlayers, setSelectedRosterPlayers] = useState<string[]>([]);
   const eligibleTeamRoster = useMemo(
-    () => teamRoster.filter((player) => isMatchEligibleGamingId(player.gaming_id)),
+    () => teamRoster.filter((player) => player.isVerified),
     [teamRoster],
   );
   const [matchDateTime, setMatchDateTime] = useState(() =>
@@ -200,92 +198,35 @@ function CreateMatchForm() {
   );
 
   useEffect(() => {
-    if (!teamId) return;
+    let cancelled = false;
 
     async function loadTeamRoster() {
-      const { data: memberRows, error: memberError } = await supabase
-        .from("team_members")
-        .select("user_id")
-        .eq("team_id", teamId);
+      setTeamRoster([]);
+      setSelectedRosterPlayers([]);
+      if (!teamId || !user?.id) return;
 
-      if (memberError) {
+      const { data, error } = await supabase.rpc("gb_match_roster_identities", {
+        p_team_id: teamId,
+        p_platform: platform,
+        p_category: category,
+        p_game: game,
+      });
+      if (cancelled) return;
+      if (error) {
         setTeamRoster([]);
         setSelectedRosterPlayers([]);
-        setPostError("Team roster could not be loaded: " + memberError.message);
+        setPostError("Verified team roster could not be loaded: " + error.message);
         return;
       }
 
-      if (!memberRows || memberRows.length === 0) {
-        setTeamRoster([]);
-        setSelectedRosterPlayers([]);
-        return;
-      }
-
-      const memberIds = memberRows
-        .map((member) => member.user_id)
-        .filter(Boolean) as string[];
-
-      if (memberIds.length === 0) {
-        setTeamRoster([]);
-        setSelectedRosterPlayers([]);
-        return;
-      }
-
-      const [{ data: profiles, error: profileError }, { data: accounts, error: accountError }] =
-        await Promise.all([
-          supabase
-            .from("profiles")
-            .select(
-              "id, username, gt_xbox, xbox_gt, gt_playstation, psn_gt, gt_nintendo, nintendo_gt, gt_pc, pc_gt"
-            )
-            .in("id", memberIds),
-          supabase
-            .from("gaming_accounts")
-            .select("id,user_id,platform,game,account_id")
-            .in("user_id", memberIds)
-            .eq("platform", platform)
-            .eq("category", category)
-            .eq("game", game),
-        ]);
-
-      if (profileError || accountError) {
-        setTeamRoster([]);
-        setSelectedRosterPlayers([]);
-        setPostError(
-          "Team roster IDs could not be loaded: " +
-            (profileError?.message || accountError?.message),
-        );
-        return;
-      }
-
-      const accountsByUserId = new Map(
-        ((accounts || []) as GamingAccount[]).map((account) => [
-          account.user_id,
-          account.account_id,
-        ]),
-      );
-      const roster = (profiles || []).map((profile) => ({
-        id: profile.id,
-        username: profile.username || "Player",
-        gaming_id: resolveGamingAccountId(
-          accountsByUserId.get(profile.id),
-          profile,
-          platform,
-        ),
-      }));
+      const roster = matchRosterPlayers((data || []) as MatchRosterIdentity[]);
 
       setTeamRoster(roster);
-      setSelectedRosterPlayers((current) =>
-        current.filter((id) =>
-          roster.some(
-            (player) => player.id === id && isMatchEligibleGamingId(player.gaming_id),
-          ),
-        ),
-      );
     }
 
-    loadTeamRoster();
-  }, [teamId, platform, category, game]);
+    void loadTeamRoster();
+    return () => { cancelled = true; };
+  }, [teamId, platform, category, game, user?.id]);
 
   const bestOfOptions = isRapidRoyal
     ? ["Best of 1", "Best of 3"]
@@ -371,7 +312,7 @@ function CreateMatchForm() {
 
     if (eligibleTeamRoster.length < rosterLimit) {
       setPostError(
-        `This ${ladderName} match requires ${rosterLimit} eligible (green) rostered players with a ${platformName} ID.`,
+        `This ${ladderName} match requires ${rosterLimit} eligible (green) rostered players with a verified ${platformName} ID.`,
       );
       return;
     }
@@ -382,7 +323,7 @@ function CreateMatchForm() {
     }
 
     if (selectedRosterPlayers.some((id) => !eligibleTeamRoster.some((player) => player.id === id))) {
-      setPostError("Only eligible (green) rostered players with a linked platform ID can be selected.");
+      setPostError("Only eligible (green) rostered players with a verified platform ID can be selected.");
       return;
     }
 
@@ -961,12 +902,13 @@ function CreateMatchForm() {
                           <label>Match Roster</label>
                           <div>
                             <div className="small-note">
-                              Select exactly {rosterLimit} eligible (green) players. Only team members with a linked {platformName} ID can be selected.
+                              Select exactly {rosterLimit} eligible (green) players. Only team members with a verified invite ID for this game on {platformName} can be selected. Provider-account verification alone is not sufficient.
+                              {platform === "pc" && " A verified Steam ID identifies the Steam account, not a game-specific invite handle."}
                             </div>
                             <div className="roster-picker">
                               {teamRoster.map((player) => {
                                 const isSelected = selectedRosterPlayers.includes(player.id);
-                                const isEligible = isMatchEligibleGamingId(player.gaming_id);
+                                const isEligible = player.isVerified;
 
                                 return (
                                   <button
@@ -976,7 +918,7 @@ function CreateMatchForm() {
                                     disabled={!isEligible}
                                     onClick={() => toggleRosterPlayer(player.id)}
                                   >
-                                    {player.username} — {player.gaming_id || "Not eligible"}
+                                    {player.username} — {player.accountId || "Gaming ID unavailable"}
                                   </button>
                                 );
                               })}
@@ -989,7 +931,7 @@ function CreateMatchForm() {
                         <div className="row row-wide">
                           <label>Match Roster</label>
                           <div className="small-note error-note">
-                            This team does not have enough rostered players to post a {ladderName} match yet.
+                            No eligible match roster is available. Match play requires supported verification of this game&apos;s invite ID.
                           </div>
                         </div>
                       )}

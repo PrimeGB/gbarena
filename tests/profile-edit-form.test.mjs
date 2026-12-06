@@ -19,7 +19,7 @@ const glowExports = {};
 new Function("require", "exports", compile("lib/profileGlow.ts"))(require, glowExports);
 const source = compile("app/profile/edit/page.tsx", "\nexport { EditProfileForm };\n");
 
-function harness(params, savedSteamGame = null, saveError = null, profile = null) {
+function harness(params, savedSteamGame = null, saveError = null, profile = null, idsError = null) {
   const states = [];
   const effects = [];
   const savedProfiles = [];
@@ -40,10 +40,11 @@ function harness(params, savedSteamGame = null, saveError = null, profile = null
       return states[position];
     },
     useEffect(effect) {
-      if (profile && effect.toString().includes("loadProfileAndRelations") && effects.length === 0) effects.push(effect);
+      if (effect.toString().includes("loadProfileAndRelations") && effects.length === 0) effects.push(effect);
     },
   };
   const supabase = {
+    auth: { async getSession() { return { data: { session: { access_token: "test-token" } }, error: null }; } },
     storage: {
       from(bucket) {
         return {
@@ -52,20 +53,26 @@ function harness(params, savedSteamGame = null, saveError = null, profile = null
         };
       },
     },
-    from() {
+    from(table) {
       let columns = "";
+      let updated = false;
       const builder = {
         select(value) { columns = value; return builder; },
         eq() { return builder; },
+        update(value) { updated = true; savedProfiles.push(value); return builder; },
         async maybeSingle() {
+          if (updated) return { data: profile && !saveError ? { id: "player" } : null, error: profile ? saveError : null };
           if (columns.includes("profile_glow")) return { data: profile, error: null };
           return { data: { friends_public: true }, error: null };
         },
         async upsert(value) { savedProfiles.push(value); return { error: saveError }; },
+        async insert(value) { savedProfiles.push(value); return { error: saveError }; },
+        then(resolve) { resolve({ data: table === "gaming_identity_links" ? [] : null, error: null }); },
       };
       return builder;
     },
     async rpc(name) {
+      if (name === "gb_my_legacy_profile_ids") return { data: idsError ? null : profile ? [profile] : [], error: idsError };
       return { data: name === "gb_profile_friends" ? { friends: [] } : [], error: null };
     },
   };
@@ -105,32 +112,55 @@ function find(element, predicate) {
   return null;
 }
 
-test("Steam return fills the PC ID without requiring a game and allows edits", async () => {
-  const originalWindow = globalThis.window;
-  let replacedUrl = "";
-  globalThis.window = {
-    location: { href: "https://gamebattles.app/profile/edit?platform=pc&focus=gaming-account&steam_id=1234" },
-    history: { replaceState(_state, _title, url) { replacedUrl = url; } },
-  };
-  try {
+test("Steam query parameters do not overwrite a saved PC ID or establish ownership", async () => {
   const render = harness("platform=pc&steam_id=1234", null, null, { username: "Player", role: "member", gt_pc: "old-id", location: "set" });
-  const input = (tree) => find(tree, (element) => element.type === "input" && element.props.placeholder === "PC / Steam ID");
   render();
   render.load();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  let tree = render();
-  assert.equal(find(tree, (element) => element.type === "details" && element.props.className?.includes("gamertags-section")).props.open, true);
-  assert.equal(input(tree).props.value, "1234");
-  assert.equal(find(tree, (element) => element.props?.children === "Gaming Accounts"), null);
-  input(tree).props.onChange({ target: { value: "edited-id" } });
-  tree = render();
-  assert.equal(input(tree).props.value, "edited-id");
-  find(tree, (element) => element.type === "button" && element.props.children === "Save Changes").props.onClick();
+  const input = find(render(), (element) => element.type === "input" && element.props.placeholder === "PC / Steam ID");
+  assert.equal(input.props.value, "old-id");
+  assert.equal(find(render(), (element) => element.props?.children === "Steam verified. Save changes to use this as your PC ID."), null);
+});
+
+test("roster display preference defaults to username and persists a change", async () => {
+  const render = harness("", null, null, { username: "Player", role: "member", location: "set" });
+  render();
+  render.load();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(render.savedProfiles[0].gt_pc, "edited-id");
-  assert.equal(replacedUrl, "/profile/edit");
+  const preference = () => find(render(), (element) => element.type === "select" && element.props.id === "identity-display-preference");
+  assert.equal(preference().props.value, "username");
+  preference().props.onChange({ target: { value: "gamertag" } });
+  find(render(), (element) => element.type === "button" && element.props.children === "Save Changes").props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(render.savedProfiles[0].identity_display_preference, "gamertag");
+});
+
+test("Steam linking starts an authenticated request and only redirects to Steam", async () => {
+  const originalWindow = globalThis.window;
+  const originalFetch = globalThis.fetch;
+  let destination = "";
+  let authorization = "";
+  globalThis.window = { location: { assign(url) { destination = url; } } };
+  globalThis.fetch = async (_url, options) => {
+    authorization = options.headers.Authorization;
+    return { ok: true, async json() { return { url: "https://steamcommunity.com/openid/login?test=1" }; } };
+  };
+  try {
+    const render = harness("");
+    find(render(), (element) => element.type === "button" && element.props.children === "Link with Steam").props.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(authorization, "Bearer test-token");
+    assert.equal(destination, "https://steamcommunity.com/openid/login?test=1");
+    destination = "";
+    globalThis.fetch = async () => ({ ok: true, async json() { return { url: "https://example.test/" }; } });
+    const second = harness("");
+    find(second(), (element) => element.type === "button" && element.props.children === "Link with Steam").props.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(destination, "");
+    assert.ok(find(second(), (element) => element.props?.children === "Steam verification returned an invalid destination."));
   } finally {
     globalThis.window = originalWindow;
+    globalThis.fetch = originalFetch;
   }
 });
 
@@ -146,14 +176,42 @@ test("system IDs are compact by default and unsaved changes remain visible", () 
   assert.ok(find(render(), (element) => element.props?.children === "You have unsaved changes."));
 });
 
-test("profile save failures are reported rather than presented as saved", async () => {
+test("profile editor displays the existing emblem without a circular wrapper", () => {
+  const tree = harness("")();
+  const emblem = find(tree, (element) => element.props?.src === "/logo-emblem.png");
+  assert.equal(emblem.props.className, "logo-emblem");
+  assert.equal(emblem.props.width, 48);
+  assert.equal(emblem.props.height, 48);
+  assert.equal(find(tree, (element) => element.props?.className === "logo-circle"), null);
+});
+
+test("profile save failures are reported rather than presented as saved, including a missing profile", async () => {
   const render = harness("", null, { message: "Database unavailable" });
   const originalError = console.error;
   console.error = () => {};
   try {
+    render();
+    render.load();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     find(render(), (element) => element.type === "button" && element.props.children === "Save Changes").props.onClick();
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.ok(find(render(), (element) => element.props?.role === "alert" && element.props.children === "Save failed: Database unavailable"));
+  } finally {
+    console.error = originalError;
+  }
+});
+
+test("failed private ID loading cannot clear saved IDs", async () => {
+  const render = harness("", null, null, { username: "Player", role: "member" }, { message: "Database unavailable" });
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    render();
+    render.load();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    find(render(), (element) => element.type === "button" && element.props.children === "Save Changes").props.onClick();
+    assert.equal(render.savedProfiles.length, 0);
+    assert.ok(find(render(), (element) => element.props?.children === "Save failed: gaming IDs could not be loaded. Please reload and try again."));
   } finally {
     console.error = originalError;
   }

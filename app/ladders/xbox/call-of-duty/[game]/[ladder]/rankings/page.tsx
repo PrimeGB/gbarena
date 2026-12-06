@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../../../../../lib/supabase";
 import { ladderPlatforms, systemRankings } from "../../../../../../../lib/ladderStandings";
+import { loadTeamRosterIdentities, type RosterIdentity } from "../../../../../../../lib/teamRosterIdentities";
 import { ladderPlatformLabel } from "../../../../../../../lib/ladderCatalog";
 import RankingSystemFilter from "../../../../../../components/RankingSystemFilter";
 
@@ -25,12 +26,6 @@ type TeamRow = {
   xp: number | null;
   rating_points: number | null;
   created_at: string | null;
-};
-
-type TeamRosterId = {
-  userId: string;
-  username: string;
-  accountId: string;
 };
 
 function prettyText(value: string | null | undefined) {
@@ -86,7 +81,7 @@ export default function LadderRankingsPage() {
   const ladder = String(params?.ladder || "singles");
 
   const [teams, setTeams] = useState<TeamRow[]>([]);
-  const [teamRosterIds, setTeamRosterIds] = useState<Record<string, TeamRosterId[]>>({});
+  const [teamRosterIds, setTeamRosterIds] = useState<Record<string, RosterIdentity[]>>({});
   const [rankMovements, setRankMovements] = useState<Record<string, { previous: number | null; current: number | null }>>({});
   const [myTeamId, setMyTeamId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -112,6 +107,8 @@ export default function LadderRankingsPage() {
   }, [teams]);
 
   useEffect(() => {
+    let cancelled = false;
+
     async function loadPage() {
       setLoading(true);
       setError("");
@@ -120,10 +117,12 @@ export default function LadderRankingsPage() {
       try {
         availableSystems = await ladderPlatforms("call-of-duty", game, "xbox");
       } catch (reason) {
+        if (cancelled) return;
         setError(reason instanceof Error ? reason.message : "Could not load compatible systems.");
         setLoading(false);
         return;
       }
+      if (cancelled) return;
       setSystems(availableSystems);
       setSystemFilter("all");
 
@@ -141,6 +140,7 @@ export default function LadderRankingsPage() {
         .order("wins", { ascending: false })
         .order("losses", { ascending: true });
 
+      if (cancelled) return;
       if (teamsError) {
         setError(teamsError.message);
         setLoading(false);
@@ -156,6 +156,7 @@ export default function LadderRankingsPage() {
           .from("team_match_rank_movement")
           .select("team_id,previous_place,current_place")
           .in("team_id", teamIds);
+        if (cancelled) return;
         if (movementError) {
           setError("Rank movements could not be loaded: " + movementError.message);
           setLoading(false);
@@ -164,63 +165,16 @@ export default function LadderRankingsPage() {
         setRankMovements(Object.fromEntries((movements || []).map((row) => [
           row.team_id, { previous: row.previous_place, current: row.current_place },
         ])));
-        const { data: members, error: membersError } = await supabase
-          .from("team_members")
-          .select("team_id,user_id")
-          .in("team_id", teamIds);
-
-        if (membersError) {
-          setError("Team roster IDs could not be loaded: " + membersError.message);
+        try {
+          const rosters = await loadTeamRosterIdentities(teamIds);
+          if (cancelled) return;
+          setTeamRosterIds(rosters);
+        } catch (reason) {
+          if (cancelled) return;
+          setError("Team roster identities could not be loaded: " +
+            (reason instanceof Error ? reason.message : "Unknown error"));
           setLoading(false);
           return;
-        }
-
-        const memberIds = (members || []).map((member) => member.user_id);
-        if (memberIds.length > 0) {
-          const [{ data: profiles, error: profilesError }, { data: accounts, error: accountsError }] =
-            await Promise.all([
-              supabase.from("profiles").select("id,username").in("id", memberIds),
-              supabase
-                .from("gaming_accounts")
-                .select("user_id,account_id,platform")
-                .in("user_id", memberIds)
-                .in("platform", availableSystems)
-                .eq("category", "call-of-duty")
-                .eq("game", game),
-            ]);
-
-          if (profilesError || accountsError) {
-            setError(
-              "Team roster IDs could not be loaded: " +
-                (profilesError?.message || accountsError?.message),
-            );
-            setLoading(false);
-            return;
-          }
-
-          const usernameById = new Map(
-            (profiles || []).map((profile) => [profile.id, profile.username || "Player"]),
-          );
-          const accountByUserId = new Map(
-            (accounts || []).map((account) => [`${account.user_id}:${account.platform}`, account.account_id]),
-          );
-          const teamSystems = new Map(loadedTeams.map((team) => [team.id, team.platform]));
-          const rosterMap: Record<string, TeamRosterId[]> = {};
-
-          (members || []).forEach((member) => {
-            const accountId = accountByUserId.get(`${member.user_id}:${teamSystems.get(member.team_id)}`);
-            if (!accountId) return;
-            rosterMap[member.team_id] ||= [];
-            rosterMap[member.team_id].push({
-              userId: member.user_id,
-              username: usernameById.get(member.user_id) || "Player",
-              accountId,
-            });
-          });
-
-          setTeamRosterIds(rosterMap);
-        } else {
-          setTeamRosterIds({});
         }
       } else {
         setRankMovements({});
@@ -231,6 +185,7 @@ export default function LadderRankingsPage() {
         data: { user },
       } = await supabase.auth.getUser();
 
+      if (cancelled) return;
       if (user?.id) {
         const { data: memberData } = await supabase
           .from("team_members")
@@ -243,13 +198,19 @@ export default function LadderRankingsPage() {
           .limit(1)
           .maybeSingle();
 
+        if (cancelled) return;
         setMyTeamId(memberData?.team_id || null);
+      } else {
+        setMyTeamId(null);
       }
 
       setLoading(false);
     }
 
     loadPage();
+    return () => {
+      cancelled = true;
+    };
   }, [game, ladder]);
 
   const viewTeamHref = myTeamId ? `/teams/${myTeamId}` : "/profile/teams";
@@ -692,8 +653,8 @@ export default function LadderRankingsPage() {
                                 <span className="team-tag">{ladderPlatformLabel(team.platform || "") || team.platform}</span>
                                 <span className="team-tag">{team.tag || "No Tag"}</span>
                                 {teamRosterIds[team.id]?.map((member) => (
-                                  <span className="team-roster-ids" key={`${team.id}-${member.userId}`}>
-                                    {member.username}: {member.accountId}
+                                  <span className="team-roster-ids" key={`${team.id}-${member.user_id}`}>
+                                    {member.display_name}
                                   </span>
                                 ))}
                               </span>

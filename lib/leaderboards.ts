@@ -90,7 +90,7 @@ export async function regionalBoard(region: string): Promise<LeaderboardResult> 
 export async function playerBoard(): Promise<LeaderboardResult> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("*")
+    .select("id,username,xp")
     .order("xp", { ascending: false })
     .limit(100);
   if (error) throw new Error(error.message);
@@ -105,7 +105,7 @@ export async function rookieBoard(): Promise<LeaderboardResult> {
   const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   const { data, error } = await supabase
     .from("profiles")
-    .select("*")
+    .select("id,username,xp")
     .gte("created_at", cutoff)
     .order("xp", { ascending: false })
     .limit(100);
@@ -152,11 +152,11 @@ export async function streakBoard(): Promise<LeaderboardResult> {
 }
 
 export async function activeBoard(): Promise<LeaderboardResult> {
-  const { data, error } = await supabase.from("match_participants").select("*").limit(5000);
+  const { data, error } = await supabase.from("match_participants").select("user_id").limit(5000);
   if (error) throw new Error(error.message);
   const counts = new Map<string, number>();
   for (const row of (data || []) as Record<string, unknown>[]) {
-    const uid = String(row.user_id ?? row.player_id ?? "");
+    const uid = String(row.user_id ?? "");
     if (uid) counts.set(uid, (counts.get(uid) ?? 0) + 1);
   }
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50);

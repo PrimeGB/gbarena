@@ -7,7 +7,8 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useUser } from "../../../lib/useUser";
 import { supabase } from "../../../lib/supabase";
-import { gamingCategoryLabel, gamingGameLabel, resolveGamingAccountId } from "../../../lib/gamingAccounts";
+import { gamingCategoryLabel, gamingGameLabel } from "../../../lib/gamingAccounts";
+import { matchRosterPlayers, type MatchRosterIdentity } from "../../../lib/matchIdentity";
 import { ladderGameImage, ladderTitleForGame } from "../../../lib/ladderCatalog";
 import { ladderPlatforms } from "../../../lib/ladderStandings";
 import { AdditionalMatchRules, postedRuleSettings } from "../../../lib/postedMatchRules";
@@ -55,7 +56,7 @@ type MatchPost = {
 type EligibleMatchPlayer = {
   id: string;
   username: string;
-  gamingId: string;
+  accountId: string | null;
 };
 
 function prettyText(value: string | null) {
@@ -257,68 +258,23 @@ function MatchFinderContent() {
       if (!confirmMatch || !viewerTeamId) return;
 
       setLoadingAcceptingRoster(true);
-      const { data: members, error: membersError } = await supabase
-        .from("team_members")
-        .select("user_id")
-        .eq("team_id", viewerTeamId);
+      const { data, error } = await supabase.rpc("gb_match_roster_identities", {
+        p_team_id: viewerTeamId,
+        p_platform: platform,
+        p_category: confirmMatch.category,
+        p_game: confirmMatch.game,
+      });
 
-      if (membersError) {
+      if (error) {
         if (!cancelled) {
-          setAcceptanceError("Could not load your team roster: " + membersError.message);
+          setAcceptanceError("Could not load your verified team roster: " + error.message);
           setLoadingAcceptingRoster(false);
         }
         return;
       }
 
-      const memberIds = (members || []).map((member) => member.user_id);
-      if (!memberIds.length) {
-        if (!cancelled) setLoadingAcceptingRoster(false);
-        return;
-      }
-
-      const [{ data: profiles, error: profilesError }, { data: accounts, error: accountsError }] =
-        await Promise.all([
-          supabase
-            .from("profiles")
-            .select(
-              "id,username,gt_xbox,xbox_gt,gt_playstation,psn_gt,gt_nintendo,nintendo_gt,gt_pc,pc_gt"
-            )
-            .in("id", memberIds),
-          supabase
-            .from("gaming_accounts")
-            .select("user_id,account_id")
-            .in("user_id", memberIds)
-            .eq("platform", platform)
-            .eq("category", confirmMatch.category)
-            .eq("game", confirmMatch.game),
-        ]);
-
-      if (profilesError || accountsError) {
-        if (!cancelled) {
-          setAcceptanceError(
-            "Could not load required gaming IDs: " +
-              (profilesError?.message || accountsError?.message),
-          );
-          setLoadingAcceptingRoster(false);
-        }
-        return;
-      }
-
-      const accountByUserId = new Map(
-        (accounts || []).map((account) => [account.user_id, account.account_id]),
-      );
-      const eligible = (profiles || [])
-        .map((profile) => ({
-          id: profile.id,
-          username: profile.username || "Player",
-          gamingId:
-            resolveGamingAccountId(
-              accountByUserId.get(profile.id),
-              profile,
-              platform,
-            ) || "",
-        }))
-        .filter((player) => player.gamingId);
+      const eligible = matchRosterPlayers((data || []) as MatchRosterIdentity[])
+        .filter((player) => player.isVerified);
 
       if (!cancelled) {
         setAcceptingRoster(eligible);
@@ -485,7 +441,11 @@ function MatchFinderContent() {
 
     const requiredPlayers = requiredMatchPlayers(confirmMatch.players);
     if (selectedAcceptingRoster.length !== requiredPlayers) {
-      setAcceptanceError(`Select exactly ${requiredPlayers} rostered players with the required gaming ID.`);
+      setAcceptanceError(`Select exactly ${requiredPlayers} rostered players with a verified gaming ID.`);
+      return;
+    }
+    if (selectedAcceptingRoster.some((id) => !acceptingRoster.some((player) => player.id === id))) {
+      setAcceptanceError("Only players with a verified gaming ID can be selected.");
       return;
     }
 
@@ -908,6 +868,7 @@ function MatchFinderContent() {
                 {requiredMatchPlayers(confirmMatch.players) === 1 && acceptingRoster.length === 1
                   ? "Your eligible player is selected automatically."
                   : `Select ${requiredMatchPlayers(confirmMatch.players)} eligible ${requiredMatchPlayers(confirmMatch.players) === 1 ? "player" : "players"} for your match lineup.`}
+                {platform === "pc" && " A verified Steam ID identifies the Steam account, not a game-specific invite handle."}
               </div>
               {loadingAcceptingRoster ? (
                 <div className="accept-roster-note">Loading eligible team roster...</div>
@@ -928,14 +889,14 @@ function MatchFinderContent() {
                           )
                         }
                       >
-                        {player.username} — {player.gamingId}{selected ? " (selected)" : ""}
+                        {player.username} — {player.accountId || "Gaming ID unavailable"}{selected ? " (selected)" : ""}
                       </button>
                     );
                   })}
                 </div>
               ) : (
                 <div className="accept-roster-note">
-                  No eligible players have an ID linked for {prettyText(platform)}. Add an ID in Profile → Edit Profile.
+                  No eligible players have a verified invite ID for this game on {prettyText(platform)}. Provider-account verification alone is not sufficient.
                 </div>
               )}
               {acceptanceError && <p className="accept-roster-note" role="alert">{acceptanceError}</p>}

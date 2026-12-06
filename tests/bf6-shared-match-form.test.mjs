@@ -49,6 +49,7 @@ test("choosing a BF6 game type changes the match size and preset without changin
     "../../../lib/useUser": { useUser: () => ({ user: null }) },
     "../../../lib/supabase": { supabase: {} },
     "../../../lib/gamingAccounts": { gamingCategoryLabel: () => "Battlefield", gamingGameLabel: () => "Battlefield 6" },
+    "../../../lib/matchIdentity": load("lib/matchIdentity.ts"),
     "../../../lib/bf6TeamLadders": bf6,
     "../../../lib/matchRules": rules,
     "../../../lib/ladderCatalog": { ladderGameImage: () => "/game.jpg", ladderTitleForGame: () => "Team" },

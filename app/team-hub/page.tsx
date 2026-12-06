@@ -31,7 +31,6 @@ type TeamRow = {
 type PlayerSearchResult = {
   id: string;
   username: string | null;
-  gamertag: string | null;
   canInvite: boolean;
 };
 
@@ -264,26 +263,17 @@ function TeamHubContent() {
       setSearchingPlayers(true);
       setPlayerSearchError("");
 
-      const [profileSearch, accountSearch] = await Promise.all([
-        supabase
+      const profileSearch = await supabase
           .from("profiles")
           .select("id, username")
           .ilike("username", `%${cleanSearch}%`)
-          .limit(6),
-        supabase
-          .from("gaming_accounts")
-          .select("user_id, account_id")
-          .eq("platform", platform)
-          .eq("category", category)
-          .eq("game", game)
-          .ilike("account_id", `%${cleanSearch}%`)
-          .limit(6),
-      ]);
+          .not("username", "ilike", "qa.%")
+          .limit(6);
 
-      if (profileSearch.error || accountSearch.error) {
+      if (profileSearch.error) {
         console.error(
           "Could not search players for team invites:",
-          profileSearch.error || accountSearch.error
+          profileSearch.error
         );
         setPlayerResults([]);
         setPlayerSearchError("Player search is unavailable. Please try again.");
@@ -292,52 +282,13 @@ function TeamHubContent() {
       }
 
       const profiles = profileSearch.data || [];
-      const accounts = accountSearch.data || [];
-      const profileIds = new Set(profiles.map((profile) => profile.id));
-      const accountUserIds = [...new Set(accounts.map((account) => account.user_id))];
-      const missingProfileIds = accountUserIds.filter((id) => !profileIds.has(id));
-      let gamertagProfiles: { id: string; username: string | null }[] = [];
-
-      if (missingProfileIds.length > 0) {
-        const { data, error } = await supabase
-          .from("profiles")
-          .select("id, username")
-          .in("id", missingProfileIds);
-
-        if (error) {
-          console.error("Could not load player names for team invites:", error);
-          setPlayerResults([]);
-          setPlayerSearchError("Player search is unavailable. Please try again.");
-          setSearchingPlayers(false);
-          return;
-        }
-
-        gamertagProfiles = data || [];
-      }
-
-      const profileById = new Map(
-        [...profiles, ...gamertagProfiles].map((profile) => [profile.id, profile])
-      );
-      const accountByUserId = new Map(
-        accounts.map((account) => [account.user_id, account.account_id])
-      );
       const resultsById = new Map<string, PlayerSearchResult>();
 
-      for (const account of accounts) {
-        resultsById.set(account.user_id, {
-          id: account.user_id,
-          username: profileById.get(account.user_id)?.username || null,
-          gamertag: account.account_id,
-          canInvite: true,
-        });
-      }
-
-      for (const profile of [...profiles, ...gamertagProfiles]) {
+      for (const profile of profiles) {
         if (!resultsById.has(profile.id)) {
           resultsById.set(profile.id, {
             id: profile.id,
             username: profile.username,
-            gamertag: accountByUserId.get(profile.id) || null,
             canInvite: true,
           });
         }
@@ -405,7 +356,7 @@ function TeamHubContent() {
           ? {
               ...slot,
               playerId: player.id,
-              username: player.username || player.gamertag || "Invited Player",
+              username: player.username || "Invited Player",
               role: "Member",
             }
           : slot
@@ -1492,7 +1443,9 @@ function TeamHubContent() {
                             </div>
                           </div>
 
-                          {createError && <div className="create-error">{createError}</div>}
+                          {createError && <div className="create-error" role="alert">{createError}{" "}
+                            {createError.toLowerCase().includes("verified linked gaming account") && <Link href="/profile/edit?focus=gaming-account">Link a gaming account in profile settings</Link>}
+                          </div>}
                         </div>
                       </div>
 
@@ -1561,7 +1514,7 @@ function TeamHubContent() {
                                           className="slot-search-input"
                                           value={searchPlayer}
                                           onChange={(e) => setSearchPlayer(e.target.value)}
-                                          placeholder="Type username or gamertag"
+                                          placeholder="Type username"
                                           autoFocus
                                         />
 
@@ -1578,9 +1531,6 @@ function TeamHubContent() {
                                               <div className="player-result" key={player.id}>
                                                 <div>
                                                   <div className="player-info">{player.username || "No username"}</div>
-                                                  {player.gamertag && (
-                                                    <div className="small-note">Gamertag: {player.gamertag}</div>
-                                                  )}
                                                 </div>
 
                                                 {player.canInvite ? (

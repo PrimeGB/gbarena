@@ -104,11 +104,14 @@ test("rules use game art and avoid repeating a game name in the ladder title", a
 });
 
 test("BF6 team rankings use the shared ladder", () => {
+  const supabase = {};
+  const rosterIdentities = load("lib/teamRosterIdentities.ts", { "./supabase": { supabase } });
   for (const slug of ["team"]) {
     const Page = load("app/ladders/[platform]/battlefield/[game]/[ladder]/rankings/page.tsx", {
       "next/navigation": { useParams: () => ({ platform: "pc", game: "battlefield-6", ladder: slug }) },
-      "../../../../../../../lib/supabase": { supabase: {} },
+      "../../../../../../../lib/supabase": { supabase },
       "../../../../../../../lib/ladderStandings": { systemRankings: (teams) => teams },
+      "../../../../../../../lib/teamRosterIdentities": rosterIdentities,
       "../../../../../../../lib/ladderCatalog": catalog,
       "../../../../../../components/RankingSystemFilter": { default: () => null },
       "../../../../../../components/LadderDetailHeader": { default: () => null },

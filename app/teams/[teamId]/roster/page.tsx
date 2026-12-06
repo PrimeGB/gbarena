@@ -7,7 +7,6 @@ import { supabase } from "../../../../lib/supabase";
 import SiteNav from "../../../components/SiteNav";
 import TeamTabs from "../../../components/TeamTabs";
 import { ladderPlatformLabel } from "../../../../lib/ladderCatalog";
-import { resolveGamingAccountId } from "../../../../lib/gamingAccounts";
 import { rapidRoyalDisplayName } from "../../../../lib/rapidRoyal";
 
 type TeamRole = "leader" | "co-leader" | "captain" | "member";
@@ -27,8 +26,7 @@ type RosterMember = {
   user_id: string;
   role: TeamRole;
   username: string;
-  display_gt: string;
-  gaming_id: string | null;
+  has_verified_identity: boolean;
   gb_rank_points: number;
   gb_wins: number;
   gb_losses: number;
@@ -41,7 +39,6 @@ type Eligibility = "green" | "yellow" | "purple" | "red";
 type SearchResult = {
   id: string;
   username: string;
-  display_gt: string;
   gb_rank_points: number;
   gb_wins: number;
   gb_losses: number;
@@ -109,75 +106,6 @@ function roleLabel(role: TeamRole) {
   if (role === "leader") return "Leader";
   if (role === "captain") return "Captain";
   return "Member";
-}
-
-function profileGamertag(profile: RosterProfile, platform: string | null) {
-  const p = String(platform || "").toLowerCase();
-
-  const candidates =
-    p === "xbox"
-          ? [
-          profile?.xbox_gamertag,
-          profile?.gt_xbox,
-          profile?.xbox_gt,
-          profile?.xbox,
-          profile?.gamertag,
-          profile?.gt,
-          profile?.user_gt,
-          profile?.platform_gt,
-          profile?.display_gt,
-        ]
-      : p === "playstation" || p === "ps"
-        ? [
-            profile?.playstation_gamertag,
-            profile?.psn,
-            profile?.psn_id,
-            profile?.playstation_id,
-            profile?.gamertag,
-            profile?.gt,
-            profile?.user_gt,
-            profile?.platform_gt,
-            profile?.display_gt,
-          ]
-        : p === "nintendo" || p === "switch"
-          ? [
-              profile?.nintendo_gamertag,
-              profile?.nintendo_id,
-              profile?.switch_code,
-              profile?.friend_code,
-              profile?.gamertag,
-              profile?.gt,
-              profile?.user_gt,
-              profile?.platform_gt,
-              profile?.display_gt,
-            ]
-          : [
-              profile?.pc_gamertag,
-              profile?.steam,
-              profile?.steam_id,
-              profile?.battle_net,
-              profile?.battlenet,
-              profile?.gamertag,
-              profile?.gt,
-              profile?.user_gt,
-              profile?.platform_gt,
-              profile?.display_gt,
-            ];
-
-  const value = candidates.find(
-    (item) =>
-      item !== null &&
-      item !== undefined &&
-      String(item).trim() !== ""
-  );
-
-  if (value) return String(value);
-
-  if (profile?.username === "Prime") {
-    return "Prime#3139";
-  }
-
-  return profile?.username || "Unknown";
 }
 
 function isMissingTableError(error: { message?: string; code?: string } | null) {
@@ -362,18 +290,13 @@ export default function EditRosterPage() {
     const { data: memberProfiles } = await supabase
       .from("profiles")
       .select(
-        "id, username, gt_xbox, xbox_gt, gt_playstation, psn_gt, gt_nintendo, nintendo_gt, gt_pc, pc_gt, gb_rank_points, gb_wins, gb_losses"
+        "id, username, gb_rank_points, gb_wins, gb_losses"
       )
       .in("id", memberUserIds);
 
     if (!isCurrent()) return;
-    const { data: accountRows, error: accountError } = await supabase
-      .from("gaming_accounts")
-      .select("user_id,account_id")
-      .in("user_id", memberUserIds)
-      .eq("platform", teamData.platform || "xbox")
-      .eq("category", teamData.category || "call-of-duty")
-      .eq("game", teamData.game || "modern-warfare-4");
+    const { data: identityRows, error: accountError } = await supabase
+      .rpc("gb_team_roster_identities", { p_team_id: teamId });
 
     if (!isCurrent()) return;
     if (accountError) {
@@ -382,10 +305,9 @@ export default function EditRosterPage() {
       return;
     }
 
-    const gamingIdMap: Record<string, string> = {};
-    (accountRows || []).forEach((account) => {
-      gamingIdMap[account.user_id] = account.account_id;
-    });
+    const identityMap = new Map<string, { display_name: string; has_verified_identity: boolean }>(
+      (identityRows || []).map((row: { user_id: string; display_name: string; has_verified_identity: boolean }) => [row.user_id, row]),
+    );
 
     const profileMap: Record<string, RosterProfile> = {};
 
@@ -410,28 +332,20 @@ export default function EditRosterPage() {
 
     const loadedRoster = members.map((member) => {
       const profile = profileMap[String(member.user_id)] || {};
-      const gamingId = resolveGamingAccountId(
-        gamingIdMap[String(member.user_id)],
-        profile,
-        teamData.platform || "xbox",
-      );
+      const identity = identityMap.get(String(member.user_id));
 
       return {
         user_id: String(member.user_id),
         role: normalizeRole(member.role),
-        username: profile.username || "Player",
-        display_gt: profileGamertag(
-          profile,
-          teamData.platform
-        ),
-        gaming_id: gamingId || null,
+        username: identity?.display_name || profile.username || "Player",
+        has_verified_identity: identity?.has_verified_identity === true,
         gb_rank_points: Number(profile.gb_rank_points || 0),
         gb_wins: Number(profile.gb_wins || 0),
         gb_losses: Number(profile.gb_losses || 0),
         gb_place: rankMap[String(member.user_id)] || null,
         eligibility: eligibilityStatus(
           member,
-          Boolean(gamingId)
+          identity?.has_verified_identity === true
         ),
       } as RosterMember;
     });
@@ -476,22 +390,9 @@ export default function EditRosterPage() {
     setError("");
 
     const safeQuery = query.replace(/[%_,()]/g, "");
-    const profileColumns =
-      "id, username, gt_xbox, xbox_gt, gt_playstation, psn_gt, gt_nintendo, nintendo_gt, gt_pc, pc_gt, gb_rank_points, gb_wins, gb_losses";
-
-    const { data: gtMatches } = await supabase
-      .from("gaming_accounts")
-      .select("user_id")
-      .ilike("account_id", `%${safeQuery}%`)
-      .limit(10);
-    const gtUserIds = [...new Set((gtMatches || []).map((row) => row.user_id))];
-
-    let profileQuery = supabase.from("profiles").select(profileColumns);
-    profileQuery =
-      gtUserIds.length > 0
-        ? profileQuery.or(`username.ilike.%${safeQuery}%,id.in.(${gtUserIds.join(",")})`)
-        : profileQuery.ilike("username", `%${safeQuery}%`);
-    const { data: profiles, error: searchError } = await profileQuery.limit(10);
+    const { data: profiles, error: searchError } = await supabase.from("profiles")
+      .select("id, username, gb_rank_points, gb_wins, gb_losses")
+      .ilike("username", `%${safeQuery}%`).not("username", "ilike", "qa.%").limit(10);
 
     if (searchError) {
       setError(searchError.message);
@@ -503,10 +404,6 @@ export default function EditRosterPage() {
     const results = (profiles || []).map((profile) => ({
       id: String(profile.id),
       username: profile.username || "Player",
-      display_gt: profileGamertag(
-        profile,
-        team?.platform || null
-      ),
       gb_rank_points: Number(profile.gb_rank_points || 0),
       gb_wins: Number(profile.gb_wins || 0),
       gb_losses: Number(profile.gb_losses || 0),
@@ -515,7 +412,7 @@ export default function EditRosterPage() {
 
     setSearchResults(results);
     setSearching(false);
-  }, [search, team?.platform]);
+  }, [search]);
 
   useEffect(() => {
     if (search.trim().length < 2) return;
@@ -957,7 +854,7 @@ export default function EditRosterPage() {
                 <input
                   type="text"
                   value={search}
-                  placeholder="Type a username or gamertag..."
+                  placeholder="Type a username..."
                   onChange={(event) => {
                     setSearch(event.target.value);
                     if (event.target.value.trim().length < 2) setSearchResults([]);
@@ -994,9 +891,6 @@ export default function EditRosterPage() {
                             {player.username}
                           </div>
 
-                          <div className="result-gt">
-                            {player.display_gt}
-                          </div>
                         </div>
 
                         <div className="result-stats">
@@ -1056,8 +950,8 @@ export default function EditRosterPage() {
                 <thead>
                   <tr>
                     <th>Eligible</th>
-                    <th>Username</th>
-                    <th>{prettyText(team.platform)} ID</th>
+                    <th>Member</th>
+                    <th>{prettyText(team.platform)} account</th>
                     <th>Role</th>
                     <th className="center">Edit</th>
                     <th className="center">Remove</th>
@@ -1101,10 +995,10 @@ export default function EditRosterPage() {
                         </td>
 
                         <td className="gamertag">
-                          {member.gaming_id ? (
-                            member.gaming_id
+                          {member.has_verified_identity ? (
+                            "Verified"
                           ) : (
-                            <span className="no-id">Gaming ID not linked</span>
+                            <span className="no-id">Not verified</span>
                           )}
                         </td>
 

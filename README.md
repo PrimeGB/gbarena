@@ -27,6 +27,32 @@ The manually dispatched GitHub Actions workflow requires those values in the
 `e2e` environment and refuses the production database. Protect that environment
 and use credentials for a separate, isolated test project.
 
+## Gaming account verification (release work in progress)
+
+Steam linking uses Steam's OpenID ownership check and stores the verified
+SteamID64 server-side. It requires the existing Supabase service-role key and
+an HTTPS origin. A SteamID64 is an account identifier, not proof of an
+Activision, EA, Epic, or other game's invite handle. Do not treat typed
+profile or game IDs, or historical staff verification flags, as ownership
+proof.
+
+Xbox verification requires access to the relevant Xbox services through
+[Xbox partner onboarding](https://learn.microsoft.com/en-us/gaming/game-publishing/onboarding/overview).
+PlayStation verification requires approval and the account-linking
+documentation from [PlayStation Partners](https://partners.playstation.net/).
+Neither integration is configured here; no Xbox or PlayStation identity is
+verified merely by entering it. No provider access, subscription, or approval
+is implied.
+
+This feature is **not ready for release**: the platform-specific invite
+handles needed by games are not verified. The draft privacy migration and
+provider flows still need integration testing against an isolated environment,
+including the real scheduler and existing database permissions. Steam account
+ownership alone must not qualify as a verified
+gamertag for team membership or a game invitation. Until a verified invite
+handle integration exists, the draft migration blocks all new team memberships,
+team creation, and match posts or acceptance; do not apply it in production.
+
 ## Current Status
 
 🚧 Active Development

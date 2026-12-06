@@ -35,42 +35,29 @@ function GamingAccountsContent() {
   const searchParams = useSearchParams();
   const requestedUserId = searchParams.get("userId") || "";
   const viewedUserId = requestedUserId || user?.id || "";
+  const isOwn = !!user?.id && user.id === viewedUserId;
   const [result, setResult] = useState<AccountResult | null>(null);
-  const [staffCanVerify, setStaffCanVerify] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    void (async () => {
-      const { data } = await supabase.rpc("has_staff_permission", { permission_key: "team_enforcement" });
-      if (active) setStaffCanVerify(data === true);
-    })();
-    return () => { active = false; };
-  }, []);
-
-  async function toggleVerify(accountId: string, next: boolean) {
-    const { error } = await supabase.rpc("staff_set_gaming_account_verified", { p_account: accountId, p_verified: next });
-    if (error) {
-      setResult((prev) => (prev ? ({ ...prev, error: `Could not update verification: ${error.message}` } as AccountResult) : prev));
-      return;
-    }
-    setReloadKey((k) => k + 1);
-  }
-
-  useEffect(() => {
-    if ((!requestedUserId && loading) || !viewedUserId) return;
+    if (loading || !viewedUserId) return;
     let active = true;
 
     async function loadAccounts() {
-      const [profileResult, accountsResult, linkedResult] = await Promise.all([
-        supabase
-          .from("profiles")
-          .select("username,gt_xbox,xbox_gt,gt_playstation,psn_gt,gt_nintendo,nintendo_gt,gt_pc,pc_gt")
-          .eq("id", viewedUserId)
-          .maybeSingle(),
+      const profileResult = await supabase.from("profiles").select("username").eq("id", viewedUserId).maybeSingle();
+      if (!active) return;
+      if (profileResult.error || !profileResult.data) {
+        setResult({ userId: viewedUserId, error: profileResult.error ? `Gaming accounts could not be loaded: ${profileResult.error.message}` : "Player profile not found.", profile: null, accounts: [], linkedIds: [] });
+        return;
+      }
+      if (!isOwn) {
+        setResult({ userId: viewedUserId, error: "", profile: { ...profileResult.data, gt_xbox: null, xbox_gt: null, gt_playstation: null, psn_gt: null, gt_nintendo: null, nintendo_gt: null, gt_pc: null, pc_gt: null }, accounts: [], linkedIds: [] });
+        return;
+      }
+      const [idsResult, accountsResult, linkedResult] = await Promise.all([
+        supabase.rpc("gb_my_legacy_profile_ids"),
         supabase
           .from("gaming_accounts")
-          .select("id,user_id,platform,category,game,account_id,verified")
+          .select("id,user_id,platform,category,game,account_id")
           .eq("user_id", viewedUserId)
           .order("platform")
           .order("category")
@@ -80,16 +67,14 @@ function GamingAccountsContent() {
       ]);
       if (!active) return;
 
-      if (profileResult.error || accountsResult.error || linkedResult.error) {
-        const message = profileResult.error?.message || accountsResult.error?.message || linkedResult.error?.message;
+      if (idsResult.error || !idsResult.data?.[0] || accountsResult.error || linkedResult.error) {
+        const message = idsResult.error?.message || accountsResult.error?.message || linkedResult.error?.message || "Private IDs not found.";
         setResult({ userId: viewedUserId, error: `Gaming accounts could not be loaded: ${message}`, profile: null, accounts: [], linkedIds: [] });
-      } else if (!profileResult.data) {
-        setResult({ userId: viewedUserId, error: "Player profile not found.", profile: null, accounts: [], linkedIds: [] });
       } else {
         setResult({
           userId: viewedUserId,
           error: "",
-          profile: profileResult.data as ProfileAccounts,
+          profile: { ...profileResult.data, ...idsResult.data[0] } as ProfileAccounts,
           accounts: (accountsResult.data || []) as GamingAccount[],
           linkedIds: linkedResult.data || [],
         });
@@ -98,7 +83,7 @@ function GamingAccountsContent() {
 
     void loadAccounts();
     return () => { active = false; };
-  }, [loading, requestedUserId, viewedUserId, reloadKey]);
+  }, [loading, isOwn, viewedUserId]);
 
   const current = result?.userId === viewedUserId ? result : null;
   const profile = current?.profile;
@@ -131,8 +116,6 @@ function GamingAccountsContent() {
         .ga-note{margin:0 0 12px;color:#a9c3db;font-size:12px;line-height:1.5}
         .ga-empty{color:#a9c3db;font-size:13px;line-height:1.6}
         .ga-error{padding:12px;border:1px solid #a83e3e;color:#ffd5d5}
-        .ga-verified{display:inline-block;margin-top:6px;padding:2px 8px;border:1px solid #2f8f4e;border-radius:10px;color:#8ff0a8;font-size:11px;font-weight:bold}
-        .ga-verify-btn{display:block;margin-top:8px;padding:5px 10px;border:1px solid #315f88;background:#0b2438;color:#8ac6f5;font-size:11px;cursor:pointer;border-radius:4px}
       `}</style>
       <div className="ga-shell">
         <Link className="ga-back" href={backHref}>Back to profile</Link>
@@ -143,19 +126,21 @@ function GamingAccountsContent() {
           </div>
         </div>
 
-        {(!requestedUserId && loading) || (viewedUserId && !current) ? (
+        {loading || (viewedUserId && !current) ? (
           <p className="ga-empty" role="status">Loading gaming accounts...</p>
         ) : !viewedUserId ? (
           <p className="ga-empty">Sign in to view your gaming accounts. <Link className="ga-back" href="/login">Sign in</Link></p>
         ) : current?.error ? (
           <p className="ga-error" role="alert">{current.error}</p>
+        ) : !isOwn ? (
+          <p className="ga-empty">Gaming IDs are private.</p>
         ) : (
           <>
             {generalIds.length > 0 && (
               <section className="ga-section">
                 <h2>Profile System IDs</h2>
                 <div className="ga-body">
-                  <p className="ga-note">A system ID linked on your profile is used across games on that system. Older game-specific IDs below are used only if no system ID is set.</p>
+                  <p className="ga-note">These profile IDs are self-entered and do not establish account ownership.</p>
                   <div className="ga-grid">
                     {generalIds.map((entry) => (
                       <div className="ga-card" key={entry.platform}>
@@ -185,17 +170,7 @@ function GamingAccountsContent() {
                     <div className="ga-card" key={account.id}>
                       <div className="ga-label">{gamingPlatformLabel(account.platform)}</div>
                       <strong>{account.account_id}</strong>
-                      {account.verified && <span className="ga-verified">✔ Verified</span>}
                       <div className="ga-game">{gamingCategoryLabel(account.category)} · {gamingGameLabel(account.category, account.game)}</div>
-                      {staffCanVerify && requestedUserId && (
-                        <button
-                          type="button"
-                          className="ga-verify-btn"
-                          onClick={() => toggleVerify(account.id, !account.verified)}
-                        >
-                          {account.verified ? "Remove verification" : "Mark verified"}
-                        </button>
-                      )}
                     </div>
                   ))}
                 </div>

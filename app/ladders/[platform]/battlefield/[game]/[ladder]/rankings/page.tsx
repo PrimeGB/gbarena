@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../../../../../lib/supabase";
 import { ladderPlatforms, systemRankings } from "../../../../../../../lib/ladderStandings";
+import { loadTeamRosterIdentities, type RosterIdentity } from "../../../../../../../lib/teamRosterIdentities";
 import RankingSystemFilter from "../../../../../../components/RankingSystemFilter";
 import LadderDetailHeader from "../../../../../../components/LadderDetailHeader";
 import { fullLadderTitle, ladderTitleForGame } from "../../../../../../../lib/ladderCatalog";
@@ -19,12 +20,6 @@ type TeamRow = {
   rating_points: number | null;
   platform: string | null;
   created_at: string | null;
-};
-
-type RosterIdentity = {
-  userId: string;
-  username: string;
-  accountId: string;
 };
 
 const platformNames: Record<string, string> = {
@@ -127,64 +122,14 @@ export default function BattlefieldRankingsPage() {
         const loadedTeams = (data || []) as TeamRow[];
         setTeams(loadedTeams);
 
-        if (loadedTeams.length) {
-          const { data: members, error: memberError } = await supabase
-            .from("team_members")
-            .select("team_id,user_id")
-            .in("team_id", loadedTeams.map((team) => team.id));
-
+        try {
+          const rosters = await loadTeamRosterIdentities(loadedTeams.map((team) => team.id));
           if (cancelled) return;
-          if (memberError) {
-            setError("Team gaming IDs could not be loaded: " + memberError.message);
-          } else {
-            const memberIds = (members || []).map((member) => member.user_id);
-            if (memberIds.length) {
-              const [{ data: profiles, error: profileError }, { data: accounts, error: accountError }] =
-                await Promise.all([
-                  supabase.from("profiles").select("id,username").in("id", memberIds),
-                  supabase
-                    .from("gaming_accounts")
-                    .select("user_id,account_id,platform")
-                    .in("user_id", memberIds)
-                    .in("platform", availableSystems)
-                    .eq("category", "battlefield")
-                    .eq("game", game),
-                ]);
-
-              if (cancelled) return;
-              if (profileError || accountError) {
-                setError(
-                  "Team gaming IDs could not be loaded: " +
-                    (profileError?.message || accountError?.message),
-                );
-              } else {
-                const usernameById = new Map(
-                  (profiles || []).map((profile) => [profile.id, profile.username || "Player"]),
-                );
-                const accountByUserId = new Map(
-                  (accounts || []).map((account) => [`${account.user_id}:${account.platform}`, account.account_id]),
-                );
-                const teamSystems = new Map(loadedTeams.map((team) => [team.id, team.platform]));
-                const rosterMap: Record<string, RosterIdentity[]> = {};
-
-                (members || []).forEach((member) => {
-                  const accountId = accountByUserId.get(`${member.user_id}:${teamSystems.get(member.team_id)}`);
-                  if (!accountId) return;
-                  rosterMap[member.team_id] ||= [];
-                  rosterMap[member.team_id].push({
-                    userId: member.user_id,
-                    username: usernameById.get(member.user_id) || "Player",
-                    accountId,
-                  });
-                });
-                setRostersByTeam(rosterMap);
-              }
-            } else {
-              setRostersByTeam({});
-            }
-          }
-        } else {
-          setRostersByTeam({});
+          setRostersByTeam(rosters);
+        } catch (reason) {
+          if (cancelled) return;
+          setError("Team roster identities could not be loaded: " +
+            (reason instanceof Error ? reason.message : "Unknown error"));
         }
       }
       setLoading(false);
@@ -263,8 +208,8 @@ export default function BattlefieldRankingsPage() {
                       <div className="roster-identities">{platformNames[team.platform || ""] || team.platform}</div>
                       <div className="roster-identities">
                         {(rostersByTeam[team.id] || []).map((member) => (
-                          <span key={member.userId}>
-                            {member.username}: {member.accountId}
+                          <span key={member.user_id}>
+                            {member.display_name}
                           </span>
                         ))}
                       </div>

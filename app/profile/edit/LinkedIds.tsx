@@ -61,7 +61,7 @@ export default function LinkedIds({ userId }: { userId: string }) {
   return <details className="box linked-ids compact-section" open={error ? true : undefined}>
     <summary className="box-title">More Gamertags &amp; Usernames</summary>
     <div className="box-body">
-      <p className="section-intro">Add a public username for any service, like Battle.net or EA.</p>
+      <p className="section-intro">Add a private username for any service, like Battle.net or EA.</p>
       <div className="linked-id-form">
         <label>Service<input value={service} maxLength={32} placeholder="e.g. Battle.net" onChange={(event) => setService(event.target.value)} /></label>
         <label>Gamertag or username<input value={accountId} maxLength={80} placeholder="Your ID" onChange={(event) => setAccountId(event.target.value)} /></label>

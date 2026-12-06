@@ -31,6 +31,14 @@ type EarnedAward = {
 
 type EditTab = "main" | "awards" | "friends" | "settings";
 
+type GamingIdentity = {
+  provider: "steam" | "xbox" | "playstation";
+  status: "pending" | "verified" | "failed" | "expired";
+  verified_account_id: string | null;
+  verified_at: string | null;
+  verification_method: string | null;
+};
+
 function EditProfileContent() {
   return <EditProfileForm />;
 }
@@ -40,7 +48,6 @@ function EditProfileForm() {
   const { user, loading } = useUser();
   const currentUser = user as AppUser | null;
   const platformParam = searchParams.get("platform");
-  const initialSteamId = platformParam === "pc" ? searchParams.get("steam_id") || "" : "";
   const gamingAccountSectionRef = useRef<HTMLDivElement | null>(null);
   const gamingAccountIdInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -48,7 +55,7 @@ function EditProfileForm() {
     const tab = searchParams.get("tab");
     return tab === "awards" || tab === "friends" || tab === "settings" ? tab : "main";
   });
-  const [gamertagsOpen, setGamertagsOpen] = useState(() => searchParams.get("focus") === "gaming-account" || !!initialSteamId || !!searchParams.get("steam_error"));
+  const [gamertagsOpen, setGamertagsOpen] = useState(() => searchParams.get("focus") === "gaming-account" || !!searchParams.get("steam_link") || !!searchParams.get("steam_error"));
 
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -63,11 +70,16 @@ function EditProfileForm() {
   const [gtPlaystation, setGtPlaystation] = useState("");
   const [gtNintendo, setGtNintendo] = useState("");
   const [gtPc, setGtPc] = useState("");
+  const [identityDisplayPreference, setIdentityDisplayPreference] = useState<"username" | "gamertag">("username");
+  const [identities, setIdentities] = useState<GamingIdentity[]>([]);
+  const [identityError, setIdentityError] = useState("");
+  const [steamLinking, setSteamLinking] = useState(false);
   const [steamError] = useState(() => {
     const error = searchParams.get("steam_error");
-    return error ? error === "unavailable"
-      ? "Steam could not be reached. Please try again."
-      : "Steam sign-in could not be verified. Please try again." : "";
+    if (!error) return "";
+    if (error === "account_already_linked") return "This Steam account is already linked to another GameBattles account.";
+    if (error === "unavailable") return "Steam verification is unavailable. Please try again.";
+    return "Steam sign-in could not be verified. Please try again.";
   });
   const [displayAwards, setDisplayAwards] = useState<string[]>([]);
   const [earnedAwards, setEarnedAwards] = useState<EarnedAward[]>([]);
@@ -102,6 +114,7 @@ function EditProfileForm() {
   const [hasChanges, setHasChanges] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [legacyIdsReady, setLegacyIdsReady] = useState(false);
 
   useEffect(() => {
     if (platformParam !== "ea" && platformParam !== "pc") return;
@@ -135,18 +148,31 @@ function EditProfileForm() {
       if (!currentUser?.id) return;
 
       setPrivateProfileReady(false);
+      setLegacyIdsReady(false);
       setSecondaryEmail("");
       try {
         const { data: profileData, error: profileError } = await supabase
           .from("profiles")
           .select(
-            `username,role,profile_glow,profile_status_private,avatar_url,logo_url,location,location_locked,gt_xbox,gt_playstation,gt_nintendo,gt_pc,display_awards`
+            `username,role,profile_glow,profile_status_private,avatar_url,logo_url,location,location_locked,display_awards,identity_display_preference`
           )
           .eq("id", currentUser.id)
           .maybeSingle();
 
+        if (profileError) throw new Error(`Profile could not be loaded: ${profileError.message}`);
+        const { data: legacyRows, error: legacyError } = await supabase.rpc("gb_my_legacy_profile_ids");
+        if (legacyError || (profileData && !legacyRows?.[0])) {
+          throw new Error(`Gaming IDs could not be loaded${legacyError ? `: ${legacyError.message}` : "."}`);
+        }
+        const legacyIds = legacyRows?.[0];
+        setGtXbox(legacyIds?.gt_xbox || "");
+        setGtPlaystation(legacyIds?.gt_playstation || "");
+        setGtNintendo(legacyIds?.gt_nintendo || "");
+        setGtPc(legacyIds?.gt_pc || "");
+        setLegacyIdsReady(true);
+
         let loadedAwards: EarnedAward[] = [];
-        let awardsError = profileError?.message || "";
+        let awardsError = "";
         if (profileData?.username && !awardsError) {
           const { data: awardRows, error: historyError } = await supabase.rpc("staff_player_award_history", {
             target_username: profileData.username,
@@ -168,11 +194,7 @@ function EditProfileForm() {
           setInitialLocation(profileData.location || "");
           setLocation(profileData.location || "");
           setLocationLocked(!!profileData.location_locked && !!profileData.location?.trim());
-          setGtXbox(profileData.gt_xbox || "");
-          setGtPlaystation(profileData.gt_playstation || "");
-          setGtNintendo(profileData.gt_nintendo || "");
-          setGtPc((current) => current || initialSteamId || profileData.gt_pc || "");
-          if (initialSteamId) setHasChanges(true);
+          setIdentityDisplayPreference(profileData.identity_display_preference === "gamertag" ? "gamertag" : "username");
           const hasSavedSlots = Array.isArray(profileData.display_awards);
           const saved = hasSavedSlots ? (profileData.display_awards as string[]) : [];
           const resolved = saved
@@ -186,6 +208,13 @@ function EditProfileForm() {
           setDisplayAwards(slots);
           setAwardsReady(!awardsError);
         }
+
+        const { data: identityRows, error: identitiesError } = await supabase
+          .from("gaming_identity_links")
+          .select("provider,status,verified_account_id,verified_at,verification_method")
+          .eq("user_id", currentUser.id);
+        if (identitiesError) setIdentityError(`Verified accounts could not be loaded: ${identitiesError.message}`);
+        else setIdentities((identityRows || []) as GamingIdentity[]);
 
         const { data: privateRows, error: privateError } = await supabase
           .rpc("gb_private_profile", { p_user_id: currentUser.id });
@@ -239,18 +268,42 @@ function EditProfileForm() {
         setFriendsReady(true);
       } catch (err) {
         console.error("Profile could not be loaded:", err);
-        setSettingsMessage({ ok: false, text: "Profile details could not be loaded. Please try again." });
+        const detail = err instanceof Error ? err.message : "Profile details could not be loaded. Please try again.";
+        setSettingsMessage({ ok: false, text: detail });
+        setSavedMessage(detail);
         setAwardSaveStatus({ state: "error", message: "Profile details could not be loaded. Please try again." });
         setFriendsMessage("Could not load profile details. Please try again.");
       }
     }
 
     if (!loading) loadProfileAndRelations();
-  }, [loading, currentUser?.id, initialSteamId]);
+  }, [loading, currentUser?.id]);
 
-  function linkWithSteam() {
+  async function linkWithSteam() {
     if (hasChanges && !window.confirm("You have unsaved changes. Continue to Steam without saving?")) return;
-    window.location.href = "/api/steam/login";
+    setSteamLinking(true);
+    setIdentityError("");
+    try {
+      const { data: { session }, error } = await supabase.auth.getSession();
+      if (error || !session?.access_token) throw new Error("Please sign in again before linking Steam.");
+      const response = await fetch("/api/steam/login", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const result = await response.json() as { url?: string; error?: string };
+      if (!response.ok || !result.url) {
+        if (result.error === "already_linked") throw new Error("A verified Steam account is already linked.");
+        throw new Error("Steam verification could not be started. Please try again.");
+      }
+      const destination = new URL(result.url);
+      if (destination.origin !== "https://steamcommunity.com" || destination.pathname !== "/openid/login") {
+        throw new Error("Steam verification returned an invalid destination.");
+      }
+      window.location.assign(destination.href);
+    } catch (error) {
+      setIdentityError(error instanceof Error ? error.message : "Steam verification could not be started.");
+      setSteamLinking(false);
+    }
   }
 
   function handleAvatarChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -499,6 +552,10 @@ function EditProfileForm() {
 
   async function saveProfile() {
     if (!currentUser) return;
+    if (!legacyIdsReady) {
+      setSavedMessage("Save failed: gaming IDs could not be loaded. Please reload and try again.");
+      return;
+    }
     setSaving(true);
     setSavedMessage("");
 
@@ -526,6 +583,7 @@ function EditProfileForm() {
         gt_playstation: string | null;
         gt_nintendo: string | null;
         gt_pc: string | null;
+        identity_display_preference: "username" | "gamertag";
         avatar_url?: string;
         logo_url?: null;
         location?: string | null;
@@ -537,6 +595,7 @@ function EditProfileForm() {
         gt_playstation: gtPlaystation || null,
         gt_nintendo: gtNintendo || null,
         gt_pc: gtPc || null,
+        identity_display_preference: identityDisplayPreference,
       };
 
       if (avatarUrl) {
@@ -550,17 +609,16 @@ function EditProfileForm() {
         updateData.location_locked = true;
       }
 
-      const { error } = await supabase.from("profiles").upsert({ id: currentUser.id, ...updateData });
-
+      const { data: updated, error } = await supabase.from("profiles")
+        .update(updateData).eq("id", currentUser.id).select("id").maybeSingle();
       if (error) throw error;
+      if (!updated) {
+        const { error: insertError } = await supabase.from("profiles").insert({ id: currentUser.id, ...updateData });
+        if (insertError) throw insertError;
+      }
 
       setHasChanges(false);
       setSavedMessage("Profile saved.");
-      if (initialSteamId) {
-        const url = new URL(window.location.href);
-        for (const key of ["steam_id", "steam_error", "platform", "focus"]) url.searchParams.delete(key);
-        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
-      }
       if (shouldLockLocation) {
         setInitialLocation(location);
         setLocationLocked(true);
@@ -657,27 +715,12 @@ function EditProfileForm() {
           box-shadow:inset 0 0 12px rgba(0,0,0,.65);
         }
 
-        .logo-circle{
-          width:54px;
-          height:54px;
-          border-radius:50%;
-          background:linear-gradient(to bottom,#1c78c7,#0c2236);
-          border:2px solid #74b4e6;
-          margin-right:16px;
-          display:flex;
-          align-items:center;
-          justify-content:center;
-          color:#fff;
-          font-weight:bold;
-          box-shadow:0 0 10px rgba(50,120,200,.5);
-          overflow:hidden;
-        }
-
-        .logo-circle img{
-          width:100%;
-          height:100%;
-          padding:8px;
+        .logo-emblem{
+          width:48px;
+          height:48px;
           object-fit:contain;
+          flex:none;
+          margin-right:12px;
         }
 
         .logo-text{
@@ -1108,7 +1151,6 @@ function EditProfileForm() {
         .wrapper{ width:min(1120px,100%); box-shadow:none; }
         .header{ height:auto; min-height:72px; padding:0 6px 16px; background:transparent; border:0; }
         .logo-box{ height:auto; padding:0; background:transparent; border:0; box-shadow:none; }
-        .logo-circle{ width:48px; height:48px; margin-right:12px; }
         .logo-text{ font-size:32px; line-height:30px; }
         .title-bar{ position:relative; overflow:hidden; min-height:0; margin:0; padding:18px 24px; border:1px solid #285577; border-radius:14px 14px 0 0; background:linear-gradient(100deg,rgba(13,54,85,.97),rgba(6,23,39,.94)),url('/hex-grid.svg') center/420px; }
         .title-bar:after{ content:""; position:absolute; inset:0; opacity:.17; pointer-events:none; background:url('/hex-grid.svg') right center/420px; }
@@ -1202,9 +1244,7 @@ function EditProfileForm() {
         <div className="wrapper">
           <header className="header">
             <div className="logo-box">
-              <div className="logo-circle">
-                <Image width={100} height={100} src="/logo-emblem.png" alt="" />
-              </div>
+              <Image className="logo-emblem" width={48} height={48} src="/logo-emblem.png" alt="" />
 
               <div>
                 <div className="logo-text">GAMEBATTLES</div>
@@ -1296,6 +1336,18 @@ function EditProfileForm() {
                       )}
                     </div>
 
+                    <div className="form-row">
+                      <label htmlFor="identity-display-preference">Display GT or Username</label>
+                      <select id="identity-display-preference" value={identityDisplayPreference} onChange={(event) => {
+                        setIdentityDisplayPreference(event.target.value === "gamertag" ? "gamertag" : "username");
+                        markChanged();
+                      }}>
+                        <option value="username">Display Username</option>
+                        <option value="gamertag">Display Gamertag</option>
+                      </select>
+                      <div className="field-note">Your choice applies to public team rosters. Matches use your verified gaming account.</div>
+                    </div>
+
                     <details className="compact-section gamertags-section" open={gamertagsOpen} onToggle={(event) => setGamertagsOpen(event.currentTarget.open)}>
                       <summary>System Gamertags &amp; Steam</summary>
                       <div className="form-row gamertags-fields" ref={gamingAccountSectionRef}>
@@ -1306,12 +1358,24 @@ function EditProfileForm() {
                       <button
                         className="save-button"
                         type="button"
-                        onClick={linkWithSteam}
+                        onClick={() => void linkWithSteam()}
+                        disabled={steamLinking}
                       >
-                        Link with Steam
+                        {steamLinking ? "Connecting to Steam..." : "Link with Steam"}
                       </button>
-                      <div className="field-note">System IDs are used for matches. Link Steam to fill your PC ID.</div>
-                      {initialSteamId && <div className="field-note">Steam verified. Save changes to use this as your PC ID.</div>}
+                      <div className="field-note">Typed IDs are not verified. A verified linked account is required to join a team.</div>
+                      <div className="field-note">Steam linking confirms your Steam account, not a game-specific invite ID. Game invite verification is not available yet.</div>
+                      {(["steam", "xbox", "playstation"] as const).map((provider) => {
+                        const identity = identities.find((entry) => entry.provider === provider);
+                        return <div className="field-note" key={provider}>
+                          {provider === "steam" ? "Steam" : provider === "xbox" ? "Xbox" : "PlayStation"}: {identity?.status || "not linked"}
+                          {identity?.status === "verified" && identity.verified_account_id ? ` (${identity.verified_account_id})` : ""}
+                          {identity?.status === "verified" && identity.verified_at ? ` · ${new Date(identity.verified_at).toLocaleDateString()}` : ""}
+                          {identity?.status === "verified" && identity.verification_method ? ` · ${identity.verification_method}` : ""}
+                          {!identity && provider !== "steam" ? " — official verification is not available yet." : ""}
+                        </div>;
+                      })}
+                      {identityError && <div className="error-text" role="alert">{identityError}</div>}
                       {steamError && <div className="error-text" role="alert">{steamError}</div>}
                       </div>
                     </details>

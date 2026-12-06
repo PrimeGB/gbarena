@@ -11,6 +11,7 @@ import { gamingCategoryLabel, gamingGameLabel } from "../../../lib/gamingAccount
 import { ladderTitleForGame } from "../../../lib/ladderCatalog";
 import { rankedLadderTeams } from "../../../lib/ladderStandings";
 import { matchReportingOpensAt } from "../../../lib/matchTiming";
+import { attachMatchAccounts, loadMatchAccountSnapshots, matchAccountDisplay } from "../../../lib/matchIdentity";
 import { AdditionalMatchRules, postedRuleSettings } from "../../../lib/postedMatchRules";
 import { rapidRoyalDisplayName, rapidRoyalRules } from "../../../lib/rapidRoyal";
 import { UnscannedEvidenceLink } from "../../components/UnscannedEvidenceLink";
@@ -130,11 +131,11 @@ type MatchCommentRow = {
 
 type MatchParticipant = {
   id: string;
-  user_id?: string;
+  user_id?: string | null;
   team_id: string;
   team_name_at_match: string;
   username_at_match: string;
-  account_id_at_match: string;
+  account_id_at_match: string | null;
   platform?: string | null;
 };
 
@@ -298,6 +299,7 @@ export default function MatchDetailsPage() {
   const [disputeDetails, setDisputeDetails] = useState("");
   const [comments, setComments] = useState<MatchCommentRow[]>([]);
   const [participants, setParticipants] = useState<MatchParticipant[]>([]);
+  const [participantIdentityMessage, setParticipantIdentityMessage] = useState("");
   const [commentText, setCommentText] = useState("");
   const [commentLoading, setCommentLoading] = useState(false);
   const [commentMessage, setCommentMessage] = useState("");
@@ -384,8 +386,11 @@ export default function MatchDetailsPage() {
     };
   }, [match?.id, match?.posting_team_id, match?.accepting_team_id, match?.status, proofRefreshKey]);
   useEffect(() => {
+    let cancelled = false;
     async function loadMatch() {
       setLoading(true);
+      setParticipants([]);
+      setParticipantIdentityMessage("");
       setPageError("");
       setUserTeamId("");
       setReviewTeamIds([]);
@@ -463,16 +468,26 @@ export default function MatchDetailsPage() {
 
       const { data: participantRows, error: participantError } = await supabase
         .from("match_participants")
-        .select("id,user_id,team_id,team_name_at_match,username_at_match,account_id_at_match,platform")
+        .select("id,user_id,team_id,team_name_at_match,username_at_match,platform")
         .eq("match_id", officialMatch.id)
         .order("username_at_match");
 
+      if (cancelled) return;
       if (participantError) {
         setPageError("Match participation history could not be loaded: " + participantError.message);
         setLoading(false);
         return;
       }
-      setParticipants((participantRows || []) as MatchParticipant[]);
+      let identities: { user_id: string; account_id_at_match: string | null }[] = [];
+      if (currentUser?.id) {
+        const result = await loadMatchAccountSnapshots(() => supabase.rpc("gb_match_participant_identities", {
+          p_match_id: officialMatch.id,
+        }));
+        if (cancelled) return;
+        setParticipantIdentityMessage(result.message);
+        identities = result.identities;
+      }
+      setParticipants(attachMatchAccounts(participantRows || [], identities) as MatchParticipant[]);
 
       const teamIds = [
         officialMatch.posting_team_id,
@@ -596,6 +611,7 @@ export default function MatchDetailsPage() {
     }
 
     if (matchId) loadMatch();
+    return () => { cancelled = true; };
   }, [matchId, currentUser?.id]);
 
   const loadComments = useCallback(async () => {
@@ -1985,16 +2001,17 @@ export default function MatchDetailsPage() {
                         {sideParticipants.length ? sideParticipants.map((participant) => (
                           <div className="roster-player" key={participant.id}>
                             <span className="roster-avatar">
-                              {participant.username_at_match.slice(0, 2).toUpperCase()}
+                              {participant.account_id_at_match?.slice(0, 2).toUpperCase() || "—"}
                             </span>
                             <span className="roster-name">
-                              {participant.username_at_match}
-                              <small>{participant.account_id_at_match}{participant.platform ? ` · ${prettyText(participant.platform)}` : ""}</small>
+                              {matchAccountDisplay(participant.account_id_at_match)}
+                              <small>Stored at match · {participant.username_at_match}{participant.platform ? ` · ${prettyText(participant.platform)}` : ""}</small>
                             </span>
                           </div>
                         )) : (
                           <div className="participant-line">No participant history is available for this match.</div>
                         )}
+                        {participantIdentityMessage && <div className="participant-line">{participantIdentityMessage}</div>}
                       </div>
                     );
                   })}

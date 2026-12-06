@@ -14,7 +14,6 @@ import TeamDisbandDialog from "../../components/TeamDisbandDialog";
 import { ladderGameImage, ladderPlatformLabel } from "../../../lib/ladderCatalog";
 import { rankedLadderTeams } from "../../../lib/ladderStandings";
 import { matchListDate } from "../../../lib/matchTiming";
-import { profilePlatformAccountId } from "../../../lib/gamingAccounts";
 import { rapidRoyalDisplayName } from "../../../lib/rapidRoyal";
 
 type TeamRole = "leader" | "co-leader" | "captain" | "member";
@@ -219,7 +218,6 @@ export default function TeamPage() {
   const [team, setTeam] = useState<TeamData | null>(null);
   const [viewerRole, setViewerRole] = useState<TeamRole>("member");
   const [viewerIsMember, setViewerIsMember] = useState(false);
-  const [leaderName, setLeaderName] = useState("Loading...");
   const [loading, setLoading] = useState(true);
   const [disbandOpen, setDisbandOpen] = useState(false);
   const [playerSearch, setPlayerSearch] = useState("");
@@ -230,6 +228,7 @@ export default function TeamPage() {
   const [teamRankError, setTeamRankError] = useState("");
   const [rankMovement, setRankMovement] = useState<number | null>(null);
   const [rosterMembers, setRosterMembers] = useState<RosterMember[]>([]);
+  const [rosterError, setRosterError] = useState("");
   const [teamFollowers, setTeamFollowers] = useState<number | null>(null);
   const [teamFollowError, setTeamFollowError] = useState("");
   const [founder, setFounder] = useState<{ id: string; username: string | null } | null>(null);
@@ -393,7 +392,7 @@ export default function TeamPage() {
         const { data: memberProfiles } = await supabase
           .from("profiles")
           .select(
-            "id, username, gt_xbox, xbox_gt, gt_playstation, psn_gt, gt_nintendo, nintendo_gt, gt_pc, pc_gt, gb_rank_points, gb_wins, gb_losses"
+            "id, username, gb_rank_points, gb_wins, gb_losses"
           )
           .in("id", memberUserIds);
 
@@ -414,28 +413,17 @@ export default function TeamPage() {
         });
       }
 
-      const linkedAccountIds = new Set<string>();
+      const { data: identityRows, error: identitiesError } = await supabase.rpc("gb_team_roster_identities", { p_team_id: teamId });
+      setRosterError(identitiesError ? `Roster identities could not be loaded: ${identitiesError.message}` : "");
+      const identities = new Map<string, { display_name: string; has_verified_identity: boolean }>(
+        (identityRows || []).map((row: { user_id: string; display_name: string; has_verified_identity: boolean }) => [row.user_id, row]),
+      );
 
-      if (memberUserIds.length > 0) {
-        const { data: accountRows } = await supabase
-          .from("gaming_accounts")
-          .select("user_id,account_id")
-          .in("user_id", memberUserIds)
-          .eq("platform", teamData?.platform || "xbox")
-          .eq("category", teamData?.category || "call-of-duty")
-          .eq("game", teamData?.game || "modern-warfare-4");
-
-        (accountRows || []).forEach((account) => {
-          if (account.account_id) linkedAccountIds.add(String(account.user_id));
-        });
-      }
-
-      const loadedRoster = members.map((member) => {
+      const loadedRoster = members.filter((member) => identities.has(String(member.user_id))).map((member) => {
         const profile = profileMap[member.user_id] || {};
-        const username = profile.username || "Player";
-        const hasGamingId =
-          linkedAccountIds.has(String(member.user_id)) ||
-          Boolean(profilePlatformAccountId(profile, teamData?.platform || "xbox"));
+        const identity = identities.get(String(member.user_id));
+        const username = identity?.display_name || profile.username || "Player";
+        const hasGamingId = identity?.has_verified_identity === true;
 
         return {
           user_id: member.user_id,
@@ -514,9 +502,6 @@ export default function TeamPage() {
           setViewerIsMember(true);
         }
       }
-
-      const leaderRoster = loadedRoster.find((member) => String(member.user_id) === String(teamData?.owner_id));
-      setLeaderName(leaderRoster?.username || "Leader");
 
       setLoading(false);
     }
@@ -1068,6 +1053,7 @@ export default function TeamPage() {
 
                 <div className="panel" id="roster">
                   <div className="panel-title">Roster</div>
+                  {rosterError && <p role="alert">{rosterError}</p>}
 
                   <p className="table-hint">Swipe to see the full roster →</p>
                   <div className="table-scroll" role="region" aria-label="Roster, scroll horizontally for more columns" tabIndex={0}>
@@ -1121,23 +1107,7 @@ export default function TeamPage() {
                         ))
                       ) : (
                         <tr>
-                          <td className="member-name">
-                            <div className="member-identity">
-                              <Link className="status-box" href="/profile">
-                                <span className="online-guy"></span>
-                              </Link>
-
-                              <span className="member-text">
-                                <span className="member-gt">{leaderName}</span>
-                              </span>
-                            </div>
-                          </td>
-                          <td className="rank">Leader</td>
-                          <td>Unranked</td>
-                          <td>—</td>
-                          <td>
-                            <span className="eligible purple"></span>
-                          </td>
+                          <td colSpan={5}>No roster members to display.</td>
                         </tr>
                       )}
                     </tbody>

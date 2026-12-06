@@ -363,7 +363,7 @@ function CreateTeamContent() {
 
     if (insertError || !createdTeam) {
       setSaving(false);
-      setMessage("Team could not be created. We may need to fix Supabase next.");
+      setMessage(insertError?.message || "Team could not be created.");
       return;
     }
 
@@ -604,7 +604,9 @@ function CreateTeamContent() {
 
           <section className="content">
             <div className="panel">
-              {message ? <div className="message">{message}</div> : null}
+              {message ? <div className="message" role="alert">{message}{" "}
+                {message.toLowerCase().includes("verified linked gaming account") && <Link href="/profile/edit?focus=gaming-account">Link a gaming account in profile settings</Link>}
+              </div> : null}
 
               <div className="label">Team Name</div>
               <input

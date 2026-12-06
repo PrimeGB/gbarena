@@ -68,6 +68,7 @@ test("Create Match keeps its form and action links without a secondary navigatio
     "../../../lib/useUser": { useUser: () => ({ user: null }) },
     "../../../lib/supabase": { supabase: {} },
     "../../../lib/gamingAccounts": {},
+    "../../../lib/matchIdentity": {},
     "../../../lib/matchRules": { getGameRules: () => null, isBattlefieldSolos: () => false, bf6SolosMaps: [] },
     "../../../lib/bf6TeamLadders": { getBf6TeamLadder: () => null },
     "../../../lib/ladderCatalog": { ladderGameImage: () => "/game.jpg", ladderTitleForGame: () => "Solo" },
@@ -110,6 +111,7 @@ test("BF6 match snapshot shows the selected custom ruleset", () => {
     "../../../lib/useUser": { useUser: () => ({ user: null }) },
     "../../../lib/supabase": { supabase: {} },
     "../../../lib/gamingAccounts": { gamingCategoryLabel: () => "Battlefield", gamingGameLabel: () => "Battlefield 6" },
+    "../../../lib/matchIdentity": {},
     "../../../lib/bf6TeamLadders": { getBf6TeamLadder: () => bf6 },
     "../../../lib/matchRules": { isBattlefieldSolos: () => false, getGameRules: () => ({
       presetName: "ESB Conquest Small", teamSizes: ["8v8"], bestOf: ["Best of 3"], notes: [],
