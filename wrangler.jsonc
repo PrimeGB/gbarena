@@ -16,6 +16,21 @@
       "service": "gbarena"
     }
   ],
+  "previews": {
+    "ratelimits": [
+      {
+        "name": "DISCORD_AI_LIMIT",
+        "namespace_id": "1576654332",
+        "simple": { "limit": 5, "period": 60 }
+      }
+    ],
+    "ai": {
+      "binding": "AI"
+    },
+    "images": {
+      "binding": "IMAGES"
+    }
+  },
   "images": {
     "binding": "IMAGES"
   },

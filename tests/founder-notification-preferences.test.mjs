@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
-const migration = await readFile(new URL("../supabase/migrations/20261205230300_founder_notification_preferences.sql", import.meta.url), "utf8");
+const migration = await readFile(new URL("../supabase/migrations-test/20261206000001_founder_notifications_test.sql", import.meta.url), "utf8");
 const founder = "00000000-0000-0000-0000-000000000001";
 const member = "00000000-0000-0000-0000-000000000002";
 const staff = "00000000-0000-0000-0000-000000000003";

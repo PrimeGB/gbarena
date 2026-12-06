@@ -53,7 +53,7 @@ export default function SuggestionsPage() {
           ...(selectedType === "Bug Report" ? { area, device, browser } : {}),
         }),
       });
-      const result: { error?: string; emailDelivered?: boolean } = await response.json();
+      const result: { error?: string } = await response.json();
       if (!response.ok) {
         setError(result.error || "Your submission could not be sent. Please try again.");
         return;
@@ -66,12 +66,9 @@ export default function SuggestionsPage() {
       setBrowser("");
       setSuccess(
         selectedType === "Bug Report"
-          ? "Your bug report is saved for staff review and in the founder's inbox. Bug Finder awards require staff to confirm the issue is fixed."
-          : "Your suggestion is saved for staff review and in the founder's inbox."
+          ? "Your bug report is saved for staff review. Bug Finder awards require staff to confirm the issue is fixed."
+          : "Your suggestion is saved for staff review."
       );
-      if (result.emailDelivered !== true) {
-        setError("Your submission was saved, but the founder email notification could not be sent.");
-      }
     } catch (submitError) {
       setError(`Delivery could not be confirmed: ${submitError instanceof Error ? submitError.message : "Please check your connection."} Contact support before resubmitting to avoid duplicates.`);
     } finally {

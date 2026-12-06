@@ -99,3 +99,44 @@ test("welcome emails include the GB-OG claim, community update and sign-in last"
   assert.match(email.text, /Claim your GB-OG award: https:\/\/gamebattles\.app\/awards\/gb-og/);
   assert.match(email.text, /Sign In: https:\/\/gamebattles\.app\/login/);
 });
+
+test("webhook rejects unauthenticated, empty and malformed payloads without sending email", async () => {
+  const previousSecret = process.env.EMAIL_WEBHOOK_SECRET;
+  const previousKey = process.env.RESEND_API_KEY;
+  const originalFetch = globalThis.fetch;
+  let sends = 0;
+  process.env.EMAIL_WEBHOOK_SECRET = "test-secret";
+  process.env.RESEND_API_KEY = "test-api-key";
+  globalThis.fetch = async () => {
+    sends += 1;
+    return new Response(null, { status: 200 });
+  };
+  try {
+    const cases = [
+      ["wrong-secret", JSON.stringify({ to: "player@example.invalid", subject: "Test" }), 401],
+      ["test-secret", "", 400],
+      ["test-secret", "{", 400],
+      ["test-secret", "null", 400],
+      ["test-secret", "[]", 400],
+      ["test-secret", "{}", 400],
+      ["test-secret", JSON.stringify({ to: 42, subject: "Test" }), 400],
+      ["test-secret", JSON.stringify({ to: "player@example.invalid", subject: {} }), 400],
+      ["test-secret", JSON.stringify({ type: "welcome" }), 400],
+    ];
+    for (const [secret, body, expected] of cases) {
+      const response = await route.POST(new Request("https://example.invalid/api/email/notify", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-webhook-secret": secret },
+        body,
+      }));
+      assert.equal(response.status, expected, `body: ${body}`);
+    }
+    assert.equal(sends, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousSecret === undefined) delete process.env.EMAIL_WEBHOOK_SECRET;
+    else process.env.EMAIL_WEBHOOK_SECRET = previousSecret;
+    if (previousKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousKey;
+  }
+});
