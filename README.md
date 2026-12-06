@@ -10,6 +10,23 @@ Built by gamers, for gamers.
 
 ---
 
+## Authenticated browser checks
+
+`npm run test:browser` runs a real browser check of QA sign-in, session
+persistence, profile privacy, staff access denial, and logout. It requires two
+existing, distinct `qa.*` member accounts and these environment variables:
+`E2E_BASE_URL`, `E2E_SUPABASE_URL`, `E2E_SUPABASE_ANON_KEY`,
+`E2E_SUPABASE_SERVICE_KEY`, `E2E_QA_USERNAME`, and
+`E2E_OTHER_QA_USERNAME`. Use an isolated test project where possible; never
+commit the service key or expose it to untrusted pull requests. The check does
+not create accounts or send email. Install Playwright's Chromium browser with
+`npx playwright install chromium`, or set `E2E_BROWSER_PATH` to an existing
+Chromium-based browser. This check is not a substitute for the remaining
+team, match, tournament, staff, Founder, and integration journeys.
+The manually dispatched GitHub Actions workflow requires those values in the
+`e2e` environment and refuses the production database. Protect that environment
+and use credentials for a separate, isolated test project.
+
 ## Current Status
 
 🚧 Active Development

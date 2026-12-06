@@ -1,0 +1,44 @@
+name: Authenticated browser checks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: e2e
+    timeout-minutes: 20
+    env:
+      E2E_BASE_URL: ${{ vars.E2E_BASE_URL }}
+      E2E_SUPABASE_URL: ${{ vars.E2E_SUPABASE_URL }}
+      E2E_QA_USERNAME: ${{ vars.E2E_QA_USERNAME }}
+      E2E_OTHER_QA_USERNAME: ${{ vars.E2E_OTHER_QA_USERNAME }}
+      E2E_REQUIRE_ISOLATED: 'true'
+    steps:
+      - name: Require isolated test configuration
+        env:
+          E2E_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+          E2E_SUPABASE_SERVICE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_KEY }}
+        run: |
+          for name in E2E_BASE_URL E2E_SUPABASE_URL E2E_SUPABASE_ANON_KEY E2E_SUPABASE_SERVICE_KEY E2E_QA_USERNAME E2E_OTHER_QA_USERNAME; do
+            if [ -z "${!name}" ]; then echo "Missing required test configuration: $name" >&2; exit 1; fi
+          done
+          case "$E2E_SUPABASE_URL" in
+            https://rnmpfswimtnwopnddwgt.supabase.co*) echo "Use an isolated test project, not production." >&2; exit 1 ;;
+          esac
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+        env:
+          E2E_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+          E2E_SUPABASE_SERVICE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_KEY }}
