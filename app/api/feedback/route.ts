@@ -1,8 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { bugAreas, bugBrowsers, bugDevices } from "../../../lib/feedbackOptions";
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 type FeedbackPayload = {
   type?: unknown;
   title?: unknown;
@@ -95,56 +93,5 @@ export async function POST(request: Request) {
     return Response.json({ error: inboxError.message }, { status: 400 });
   }
 
-  const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM?.trim();
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!apiKey || !from || !serviceKey) {
-    console.error("Feedback email is not configured: set SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, and EMAIL_FROM.");
-    return Response.json({ ok: true, emailDelivered: false });
-  }
-  const text = [
-    `New GameBattles ${type.toLowerCase()}`,
-    "",
-    `Title: ${title}`,
-    "",
-    ...(context ? [context, ""] : []),
-    "Details:",
-    details,
-    "",
-    `Submitted: ${new Date().toISOString()}`,
-    `Page: ${new URL("/suggestions", request.url).toString()}`,
-  ].join("\n");
-
-  try {
-    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: email, error: ownerError } = await admin.rpc("gb_owner_feedback_email");
-    const ownerEmail = typeof email === "string" ? email.trim() : "";
-    if (ownerError || !emailPattern.test(ownerEmail)) {
-      console.error("Could not resolve the owner account's feedback email:", ownerError?.message || "Email is missing or invalid.");
-      return Response.json({ ok: true, emailDelivered: false });
-    }
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [ownerEmail],
-        subject: `[GameBattles] New ${type}: ${title.replace(/[\r\n]+/g, " ")}`,
-        text,
-      }),
-    });
-
-    if (!response.ok) {
-      console.error("Feedback email delivery failed with status", response.status);
-      return Response.json({ ok: true, emailDelivered: false });
-    }
-  } catch (error) {
-    console.error("Feedback email delivery failed.", error);
-    return Response.json({ ok: true, emailDelivered: false });
-  }
-
-  return Response.json({ ok: true, emailDelivered: true });
+  return Response.json({ ok: true });
 }
