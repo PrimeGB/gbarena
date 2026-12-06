@@ -20,7 +20,7 @@
     "ratelimits": [
       {
         "name": "DISCORD_AI_LIMIT",
-        "namespace_id": 1576654332,
+        "namespace_id": "1576654332",
         "simple": { "limit": 5, "period": 60 }
       }
     ],
