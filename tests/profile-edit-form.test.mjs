@@ -159,6 +159,35 @@ test("profile save failures are reported rather than presented as saved", async 
   }
 });
 
+test("saving other settings leaves a blank location editable until a location is saved", async () => {
+  const render = harness("", null, null, {
+    username: "Player", role: "member", location: "", location_locked: true,
+  });
+  render();
+  render.load();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const location = (tree) => find(tree, (element) => element.type === "input" && element.props.placeholder === "Example: Canada");
+  let tree = render();
+  assert.equal(location(tree).props.disabled, false);
+  find(tree, (element) => element.type === "button" && element.props.children === "Save Changes").props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal("location_locked" in render.savedProfiles[0], false);
+  assert.equal(location(render()).props.disabled, false);
+
+  location(render()).props.onChange({ target: { value: "  " } });
+  find(render(), (element) => element.type === "button" && element.props.children === "Save Changes").props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal("location_locked" in render.savedProfiles[1], false);
+  assert.equal(location(render()).props.disabled, false);
+
+  location(render()).props.onChange({ target: { value: "Canada" } });
+  find(render(), (element) => element.type === "button" && element.props.children === "Save Changes").props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(render.savedProfiles[2].location, "Canada");
+  assert.equal(render.savedProfiles[2].location_locked, true);
+  assert.equal(location(render()).props.disabled, true);
+});
+
 test("existing profile pictures stay until a new avatar replaces them", async () => {
   const render = harness("", null, null, {
     username: "Player", role: "member", profile_glow: "On", location: "set",

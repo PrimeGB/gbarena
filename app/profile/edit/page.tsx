@@ -167,7 +167,7 @@ function EditProfileForm() {
           setAvatarPreview(profileData.logo_url || profileData.avatar_url || null);
           setInitialLocation(profileData.location || "");
           setLocation(profileData.location || "");
-          setLocationLocked(!!profileData.location_locked);
+          setLocationLocked(!!profileData.location_locked && !!profileData.location?.trim());
           setGtXbox(profileData.gt_xbox || "");
           setGtPlaystation(profileData.gt_playstation || "");
           setGtNintendo(profileData.gt_nintendo || "");
@@ -544,9 +544,9 @@ function EditProfileForm() {
         updateData.logo_url = null;
       }
 
-      // Location: only save if initial location was empty (first save)
-      if (!initialLocation || initialLocation === "") {
-        updateData.location = location || null;
+      const shouldLockLocation = !initialLocation?.trim() && !!location.trim();
+      if (shouldLockLocation) {
+        updateData.location = location;
         updateData.location_locked = true;
       }
 
@@ -561,7 +561,10 @@ function EditProfileForm() {
         for (const key of ["steam_id", "steam_error", "platform", "focus"]) url.searchParams.delete(key);
         window.history.replaceState(null, "", url.pathname + url.search + url.hash);
       }
-      if (!initialLocation || initialLocation === "") setLocationLocked(true);
+      if (shouldLockLocation) {
+        setInitialLocation(location);
+        setLocationLocked(true);
+      }
     } catch (err) {
       console.error("Profile save error:", err);
       const message = err && typeof err === "object" && "message" in err && typeof err.message === "string"
