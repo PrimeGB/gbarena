@@ -12,15 +12,13 @@ const optionsCompiled = ts.transpileModule(optionsSource, { compilerOptions: { m
 const feedbackOptions = {};
 new Function("exports", optionsCompiled)(feedbackOptions);
 
-function loadHandler({ inboxError = null, email = "owner@example.test", user = true } = {}) {
+function loadHandler({ inboxError = null, user = true } = {}) {
   const calls = [];
   const exports = {};
-  const createClient = (_url, key) => key === "service-key"
-    ? { rpc: async (name) => { calls.push(name); return { data: email, error: null }; } }
-    : {
-      auth: { getUser: async () => ({ data: { user: user ? { id: "player" } : null }, error: null }) },
-      rpc: async (name, args) => { calls.push([name, args]); return { error: inboxError }; },
-    };
+  const createClient = () => ({
+    auth: { getUser: async () => ({ data: { user: user ? { id: "player" } : null }, error: null }) },
+    rpc: async (name, args) => { calls.push([name, args]); return { error: inboxError }; },
+  });
   new Function("require", "exports", compiled)((name) => {
     if (name === "@supabase/supabase-js") return { createClient };
     if (name === "../../../lib/feedbackOptions") return feedbackOptions;
@@ -39,51 +37,36 @@ function request(token = "player-token", type = "Suggestion", fields = {}) {
   });
 }
 
-test("feedback requires sign-in and stores inbox before emailing the owner", async () => {
+test("feedback requires sign-in and leaves notification delivery to the database", async () => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.test";
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key";
-  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
-  process.env.RESEND_API_KEY = "test-key";
-  process.env.EMAIL_FROM = "sender@example.test";
   const oldFetch = globalThis.fetch;
-  const deliveries = [];
-  globalThis.fetch = async (_url, options) => {
-    deliveries.push(JSON.parse(options.body));
-    return new Response("{}", { status: 200 });
+  let deliveries = 0;
+  globalThis.fetch = async () => {
+    deliveries += 1;
+    throw new Error("Feedback must not send email directly");
   };
   try {
     const { post, calls } = loadHandler();
     assert.equal((await post(request(""))).status, 401);
     const response = await post(request());
-    assert.deepEqual(await response.json(), { ok: true, emailDelivered: true });
+    assert.deepEqual(await response.json(), { ok: true });
     assert.equal(calls[0][0], "gb_submit_community_feedback");
-    assert.equal(calls[1], "gb_owner_feedback_email");
-    assert.deepEqual(deliveries[0].to, ["owner@example.test"]);
+    assert.equal(calls.length, 1);
+    assert.equal(deliveries, 0);
   } finally {
     globalThis.fetch = oldFetch;
   }
 });
 
-test("bug reports are submitted to the staff queue and inbox before the owner email", async () => {
-  process.env.RESEND_API_KEY = "test-key";
-  const oldFetch = globalThis.fetch;
-  let emailText;
-  globalThis.fetch = async (_url, options) => {
-    emailText = JSON.parse(options.body).text;
-    return new Response("{}", { status: 200 });
-  };
-  try {
-    const { post, calls } = loadHandler();
-    const response = await post(request("player-token", "Bug Report", { area: "Team ladders", device: "Phone", browser: "Safari" }));
-    assert.deepEqual(await response.json(), { ok: true, emailDelivered: true });
-    assert.equal(calls[0][0], "gb_submit_community_feedback");
-    assert.equal(calls[0][1].p_type, "Bug Report");
-    assert.equal(calls[0][1].p_details, "Area: Team ladders\nDevice: Phone\nBrowser: Safari\n\nTest feedback details");
-    assert.equal(calls[1], "gb_owner_feedback_email");
-    assert.match(emailText, /Area: Team ladders\nDevice: Phone\nBrowser: Safari/);
-  } finally {
-    globalThis.fetch = oldFetch;
-  }
+test("bug report context is submitted to the staff queue", async () => {
+  const { post, calls } = loadHandler();
+  const response = await post(request("player-token", "Bug Report", { area: "Team ladders", device: "Phone", browser: "Safari" }));
+  assert.deepEqual(await response.json(), { ok: true });
+  assert.equal(calls[0][0], "gb_submit_community_feedback");
+  assert.equal(calls[0][1].p_type, "Bug Report");
+  assert.equal(calls[0][1].p_details, "Area: Team ladders\nDevice: Phone\nBrowser: Safari\n\nTest feedback details");
+  assert.equal(calls.length, 1);
 });
 
 test("invalid bug report options and oversized combined details are rejected", async () => {
@@ -101,45 +84,18 @@ test("invalid bug report options and oversized combined details are rejected", a
 });
 
 test("older bug report clients without area still submit", async () => {
-  process.env.RESEND_API_KEY = "test-key";
-  const oldFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response("{}", { status: 200 });
-  try {
-    const { post, calls } = loadHandler();
-    assert.equal((await post(request("player-token", "Bug Report"))).status, 200);
-    assert.equal(calls[0][1].p_details, "Test feedback details");
-  } finally {
-    globalThis.fetch = oldFetch;
-  }
+  const { post, calls } = loadHandler();
+  assert.equal((await post(request("player-token", "Bug Report"))).status, 200);
+  assert.equal(calls[0][1].p_details, "Test feedback details");
 });
 
-test("email delivery failure is reported after feedback is saved", async () => {
-  process.env.RESEND_API_KEY = "test-key";
-  const oldFetch = globalThis.fetch;
-  const originalError = console.error;
-  globalThis.fetch = async () => new Response("Unavailable", { status: 503 });
-  console.error = () => {};
-  try {
-    const { post, calls } = loadHandler();
-    assert.deepEqual(await (await post(request())).json(), { ok: true, emailDelivered: false });
-    assert.equal(calls[0][0], "gb_submit_community_feedback");
-  } finally {
-    globalThis.fetch = oldFetch;
-    console.error = originalError;
-  }
-});
-
-test("inbox failures are errors and missing email configuration reports partial success", async () => {
+test("feedback persistence failures are reported", async () => {
   const originalError = console.error;
   console.error = () => {};
   try {
     const failed = loadHandler({ inboxError: { message: "Too many submissions." } });
     assert.equal((await failed.post(request())).status, 400);
     assert.equal(failed.calls.length, 1);
-    delete process.env.RESEND_API_KEY;
-    const saved = loadHandler();
-    assert.deepEqual(await (await saved.post(request())).json(), { ok: true, emailDelivered: false });
-    assert.equal(saved.calls.length, 1);
   } finally {
     console.error = originalError;
   }
