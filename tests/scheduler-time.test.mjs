@@ -47,6 +47,21 @@ check("cron timezone winter", () => {
 check("cron timezone summer", () => {
   if (nextRunAt("0 9 * * *", new Date("2026-07-01T00:00:00.000Z"), "America/New_York") !== "2026-07-01T13:00:00.000Z") throw new Error("bad summer cron");
 });
+check("cron stepped day and weekday fields", () => {
+  if (nextRunAt("0 9 */2 * *", new Date("2026-01-02T00:00:00Z")) !== "2026-01-03T09:00:00.000Z") throw new Error("day step ignored");
+  if (nextRunAt("0 9 * * */2", new Date("2026-01-01T10:00:00Z")) !== "2026-01-03T09:00:00.000Z") throw new Error("weekday step ignored");
+  if (nextRunAt("0 9 */2 * */2", new Date("2026-01-02T00:00:00Z")) !== "2026-01-03T09:00:00.000Z") throw new Error("stepped fields not combined");
+});
+check("cron restricted day fields use OR", () => {
+  if (nextRunAt("0 9 10 * 1", new Date("2026-01-01T00:00:00Z")) !== "2026-01-05T09:00:00.000Z") throw new Error("restricted fields not combined");
+});
+check("malformed cron fields are rejected", () => {
+  for (const value of ["0 9 * * 1/", "0 9 * * 1/2/3", "0 9 * * 1--2", "0 9 * * ,1"]) {
+    let threw = false;
+    try { nextRunAt(value, from); } catch { threw = true; }
+    if (!threw) throw new Error(`accepted ${value}`);
+  }
+});
 check("timezone valid", () => {
   if (validateTimezone("America/New_York") !== "America/New_York") throw new Error("bad zone");
 });
