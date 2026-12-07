@@ -161,7 +161,7 @@ test("roster preferences, selector authorization and match snapshot privacy", as
     await assert.rejects(db.query("select * from public.gb_match_roster_identities($1,'pc','cod','game')", [teamA]), /permission denied/);
     await assert.rejects(db.query("select * from public.gb_match_participant_identities($1)", [match]), /permission denied/);
     await db.exec("reset role");
-    await db.query("update public.profiles set identity_display_preference='gamertag' where id=$1", [a]);
+    await assert.rejects(db.query("update public.profiles set identity_display_preference='gamertag' where id=$1", [a]), /verified gamertag/);
     await assert.rejects(db.query("update public.profiles set identity_display_preference='other' where id=$1", [a]), /check constraint/);
     await db.exec("set role anon");
     roster = await db.query("select * from public.gb_team_roster_identities($1)", [teamA]);
@@ -192,12 +192,12 @@ test("roster preferences, selector authorization and match snapshot privacy", as
     await identity(db, a);
     assert.deepEqual((await db.query("select * from public.gb_match_roster_identities($1,'pc','cod','game')", [teamA])).rows[0], { user_id: a, username: "alpha", is_verified: false, verified_account_id: null });
     assert.equal((await db.query("select * from public.gb_match_roster_identities($1,'xbox','cod','game')", [teamA])).rows.length, 0);
-    assert.equal((await db.query("select * from public.gb_match_participant_identities($1)", [match])).rows[0].account_id_at_match, "historical");
+    assert.equal((await db.query("select * from public.gb_match_participant_identities($1)", [match])).rows[0].account_id_at_match, null);
     await assert.rejects(db.query("select * from public.match_participants"), /permission denied/);
   } finally { await db.close(); }
 });
 
-test("abandoned pending challenges expire without changing verified links", async () => {
+test("pending challenges and time-limited verified links expire", async () => {
   const db = await setup();
   try {
     await db.query(`insert into public.gaming_identity_links
@@ -209,10 +209,69 @@ test("abandoned pending challenges expire without changing verified links", asyn
     await db.exec("set role authenticated");
     await assert.rejects(db.query("select public.gb_expire_gaming_identity_links()"), /permission denied/);
     await db.exec("reset role; set role service_role");
-    assert.equal((await db.query("select public.gb_expire_gaming_identity_links() as n")).rows[0].n, 1);
+    assert.equal((await db.query("select public.gb_expire_gaming_identity_links() as n")).rows[0].n, 2);
     assert.equal((await db.query("select public.gb_expire_gaming_identity_links() as n")).rows[0].n, 0);
     assert.deepEqual((await db.query("select user_id,status from public.gaming_identity_links order by user_id")).rows, [
-      { user_id: a, status: "expired" }, { user_id: b, status: "pending" }, { user_id: c, status: "verified" },
+      { user_id: a, status: "expired" }, { user_id: b, status: "pending" }, { user_id: c, status: "expired" },
     ]);
+    assert.equal((await db.query("select verified_account_id from public.gaming_identity_links where user_id=$1", [c])).rows[0].verified_account_id, null);
+  } finally { await db.close(); }
+});
+
+test("gamertag preference is enforced server-side and falls back after verification is lost", async () => {
+  const db = await setup();
+  try {
+    await identity(db, a);
+    await assert.rejects(db.query("update public.profiles set identity_display_preference='gamertag' where id=$1", [a]), /verified gamertag/);
+    // Simulate a future game-specific provider; Steam ownership alone is not a game handle.
+    await db.exec(`create or replace function public.gb_gaming_account_id(p_user_id uuid,p_platform text,p_category text,p_game text)
+      returns text language sql stable security definer as $$
+        select case when exists (select 1 from public.gaming_identity_links
+          where user_id=$1 and provider='steam' and status='verified'
+          and (verification_expires_at is null or verification_expires_at > now()))
+          then 'verified game handle' else null end
+      $$;`);
+    await db.query("insert into public.gaming_identity_links values ($1,'steam','verified','76561198000000001',now(),'steam_openid',null)", [a]);
+    await db.exec("set role authenticated");
+    assert.equal((await db.query("select public.gb_my_verified_roster_gamertag_available() as available")).rows[0].available, true);
+    await db.query("update public.profiles set identity_display_preference='gamertag' where id=$1", [a]);
+    await db.exec("reset role; set role anon");
+    assert.equal((await db.query("select display_name from public.gb_team_roster_identities($1)", [teamA])).rows[0].display_name, "verified game handle");
+    await db.exec("reset role");
+    await db.query("update public.gaming_identity_links set status='expired',verified_account_id=null,verified_at=null where user_id=$1", [a]);
+    await db.exec("set role anon");
+    assert.equal((await db.query("select display_name from public.gb_team_roster_identities($1)", [teamA])).rows[0].display_name, "alpha");
+    await db.exec("reset role");
+    await db.query("update public.profiles set identity_display_preference='username' where id=$1", [a]);
+    await assert.rejects(db.query("update public.profiles set identity_display_preference='gamertag' where id=$1", [a]), /verified gamertag/);
+  } finally { await db.close(); }
+});
+
+test("a simulated game provider is scoped to its platform and preserves verified match snapshots", async () => {
+  const db = await setup();
+  try {
+    await db.exec(`create or replace function public.gb_gaming_account_id(p_user_id uuid,p_platform text,p_category text,p_game text)
+      returns text language sql stable security definer as $$
+        select case when p_platform='pc' and p_category='cod' and p_game='game' and exists (
+          select 1 from public.gaming_identity_links where user_id=p_user_id
+            and provider='steam' and status='verified'
+            and (verification_expires_at is null or verification_expires_at > now())
+        ) then 'game-' || p_user_id::text else null end
+      $$;`);
+    await db.query("insert into public.gaming_identity_links values ($1,'steam','verified','76561198000000001',now(),'steam_openid',null),($2,'steam','verified','76561198000000003',now(),'steam_openid',null)", [a, c]);
+    await db.query("insert into public.teams values ($1,$2,'pc','cod','game','ladder','Team C')", [c, c]);
+    await assert.rejects(db.query("insert into public.team_members values ($1,$2,'member')", [teamB, c]), /verified linked gaming account/);
+    await db.query("insert into public.match_posts(id,team_id,platform,category,game,ladder,players,posting_roster,status,match_time,crossplay) values ($1,$2,'pc','cod','game','ladder','1v1',array[$3]::uuid[],'open','tomorrow',false)", [match, teamA, a]);
+    await identity(db, c);
+    const accepted = await db.query("select * from public.accept_match_post($1,$2,array[$2]::uuid[])", [match, c]);
+    const matchId = accepted.rows[0].match_id;
+    const snapshots = await db.query("select user_id,account_id_at_match,identity_verified_at_match from public.match_participants where match_id=$1 order by user_id", [matchId]);
+    assert.deepEqual(snapshots.rows, [
+      { user_id: a, account_id_at_match: `game-${a}`, identity_verified_at_match: true },
+      { user_id: c, account_id_at_match: `game-${c}`, identity_verified_at_match: true },
+    ]);
+    const displayed = await db.query("select * from public.gb_match_participant_identities($1) order by user_id", [matchId]);
+    assert.deepEqual(displayed.rows, snapshots.rows.map(({ user_id, account_id_at_match }) => ({ user_id, account_id_at_match })));
+    assert.equal((await db.query("select account_id_at_match from public.match_participants where match_id=$1", [match])).rows[0].account_id_at_match, "historical");
   } finally { await db.close(); }
 });

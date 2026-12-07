@@ -66,8 +66,8 @@ returns integer language plpgsql security definer set search_path = public, pg_t
 declare v_count integer;
 begin
   update public.gaming_identity_links
-    set status = 'expired'
-    where status = 'pending' and verification_expires_at <= now();
+    set status = 'expired', verified_account_id = null, verified_at = null
+    where status in ('pending', 'verified') and verification_expires_at <= now();
   get diagnostics v_count = row_count;
   return v_count;
 end;
@@ -119,6 +119,37 @@ returns text language sql stable security definer set search_path = public, pg_t
   select null::text;
 $$;
 revoke all on function public.gb_gaming_account_id(uuid, text, text, text) from public, anon, authenticated;
+
+create function public.gb_my_verified_roster_gamertag_available()
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (
+    select 1 from public.team_members m
+    join public.teams t on t.id = m.team_id
+    where m.user_id = auth.uid()
+      and public.gb_gaming_account_id(m.user_id, t.platform, t.category, t.game) is not null
+  );
+$$;
+revoke all on function public.gb_my_verified_roster_gamertag_available() from public, anon, authenticated;
+grant execute on function public.gb_my_verified_roster_gamertag_available() to authenticated;
+
+create function public.gb_guard_gamertag_display_preference()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.identity_display_preference = 'gamertag'
+     and (tg_op = 'INSERT' or old.identity_display_preference is distinct from new.identity_display_preference)
+     and not exists (
+       select 1 from public.team_members m join public.teams t on t.id = m.team_id
+       where m.user_id = new.id
+         and public.gb_gaming_account_id(m.user_id, t.platform, t.category, t.game) is not null
+     ) then
+    raise exception 'A verified gamertag is required to display it on a team roster.';
+  end if;
+  return new;
+end;
+$$;
+create trigger profiles_guard_gamertag_display_preference before insert or update of identity_display_preference
+  on public.profiles for each row execute function public.gb_guard_gamertag_display_preference();
+revoke all on function public.gb_guard_gamertag_display_preference() from public, anon, authenticated;
 
 create function public.gb_require_verified_team_identity()
 returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
@@ -207,6 +238,30 @@ revoke all on function public.gb_match_roster_identities(uuid, text, text, text)
 grant execute on function public.gb_match_roster_identities(uuid, text, text, text) to authenticated;
 
 -- Match snapshots remain unchanged, but their IDs must not be publicly readable.
+-- Historical IDs were not ownership-verified and must not be presented as verified.
+alter table public.match_participants add column identity_verified_at_match boolean not null default false;
+
+create or replace function public.capture_match_participants()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  insert into public.match_participants (
+    match_id, team_id, team_name_at_match, user_id, username_at_match,
+    platform, category, game, account_id_at_match, identity_verified_at_match
+  )
+  select new.id, team.id, coalesce(team.name, 'Team'), roster.user_id, coalesce(profile.username, 'Player'),
+         team.platform, new.category, new.game, identity.account_id, identity.account_id is not null
+  from (
+    select new.posting_team_id as team_id, unnest(new.locked_posting_roster) as user_id
+    union all
+    select new.accepting_team_id, unnest(new.locked_accepting_roster)
+  ) roster
+  join public.teams team on team.id = roster.team_id
+  join public.profiles profile on profile.id = roster.user_id
+  cross join lateral (select public.gb_gaming_account_id(roster.user_id, team.platform, new.category, new.game) as account_id) identity;
+  return new;
+end;
+$$;
+
 revoke select on public.match_participants from public, anon, authenticated;
 revoke select (account_id_at_match) on public.match_participants from public, anon, authenticated;
 grant select (id, match_id, team_id, team_name_at_match, user_id, username_at_match,
@@ -227,7 +282,7 @@ $$;
 create function public.gb_match_participant_identities(p_match_id uuid)
 returns table(user_id uuid, account_id_at_match text)
 language sql stable security definer set search_path = public, pg_temp as $$
-  select mp.user_id, mp.account_id_at_match
+  select mp.user_id, case when mp.identity_verified_at_match then mp.account_id_at_match else null end
   from public.match_participants mp
   where mp.match_id = p_match_id and auth.uid() is not null and (
     exists (select 1 from public.match_participants own

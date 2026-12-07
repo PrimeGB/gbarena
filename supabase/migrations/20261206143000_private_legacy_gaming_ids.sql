@@ -194,7 +194,7 @@ begin
     new.locked_until := old.locked_until;
   end if;
   if new.verified is distinct from old.verified and not v_override then
-    raise exception 'Only staff can verify a gaming ID.';
+    raise exception 'Manual gaming ID verification is disabled.';
   end if;
   return new;
 end;

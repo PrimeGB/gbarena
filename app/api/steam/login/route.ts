@@ -10,6 +10,7 @@ export async function POST(request: Request) {
       !["localhost", "127.0.0.1", "[::1]"].includes(requestUrl.hostname)) {
     return fail("insecure_origin", 403);
   }
+
   if (request.headers.get("origin") && request.headers.get("origin") !== origin) {
     return fail("invalid_origin", 403);
   }
@@ -56,6 +57,38 @@ export async function POST(request: Request) {
     });
   } catch {
     console.error("Steam linking could not be started.");
+    return fail("unavailable", 503);
+  }
+}
+
+export async function DELETE(request: Request) {
+  const url = new URL(request.url);
+  const fail = (error: string, status: number) =>
+    Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+  if (url.protocol !== "https:" &&
+      !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return fail("insecure_origin", 403);
+  if (request.headers.get("origin") && request.headers.get("origin") !== url.origin) return fail("invalid_origin", 403);
+  const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (!token) return fail("unauthorized", 401);
+  try {
+    const admin = adminClient();
+    const { data, error } = await admin.auth.getUser(token);
+    if (error || !data.user) return fail("unauthorized", 401);
+    const { data: removed, error: removeError } = await admin.from("gaming_identity_links")
+      .update({
+        status: "expired",
+        verified_account_id: null,
+        verified_at: null,
+        verification_method: null,
+        verification_expires_at: null,
+      })
+      .eq("user_id", data.user.id).eq("provider", "steam").eq("status", "verified")
+      .select("user_id").maybeSingle();
+    if (removeError) return fail("unavailable", 503);
+    if (!removed) return fail("not_linked", 409);
+    return Response.json({ unlinked: true }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    console.error("Steam unlinking could not be completed.");
     return fail("unavailable", 503);
   }
 }

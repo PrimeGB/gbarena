@@ -71,6 +71,7 @@ function EditProfileForm() {
   const [gtNintendo, setGtNintendo] = useState("");
   const [gtPc, setGtPc] = useState("");
   const [identityDisplayPreference, setIdentityDisplayPreference] = useState<"username" | "gamertag">("username");
+  const [verifiedRosterGamertagAvailable, setVerifiedRosterGamertagAvailable] = useState(false);
   const [identities, setIdentities] = useState<GamingIdentity[]>([]);
   const [identityError, setIdentityError] = useState("");
   const [steamLinking, setSteamLinking] = useState(false);
@@ -216,6 +217,14 @@ function EditProfileForm() {
         if (identitiesError) setIdentityError(`Verified accounts could not be loaded: ${identitiesError.message}`);
         else setIdentities((identityRows || []) as GamingIdentity[]);
 
+        const { data: canDisplayGamertag, error: displayError } = await supabase.rpc("gb_my_verified_roster_gamertag_available");
+        if (displayError) {
+          setIdentityError(`Gamertag display availability could not be loaded: ${displayError.message}`);
+          setVerifiedRosterGamertagAvailable(false);
+        } else {
+          setVerifiedRosterGamertagAvailable(canDisplayGamertag === true);
+        }
+
         const { data: privateRows, error: privateError } = await supabase
           .rpc("gb_private_profile", { p_user_id: currentUser.id });
         if (privateError || !privateRows?.[0]) {
@@ -302,6 +311,30 @@ function EditProfileForm() {
       window.location.assign(destination.href);
     } catch (error) {
       setIdentityError(error instanceof Error ? error.message : "Steam verification could not be started.");
+      setSteamLinking(false);
+    }
+  }
+
+  async function unlinkSteam() {
+    setSteamLinking(true);
+    setIdentityError("");
+    try {
+      const { data: { session }, error } = await supabase.auth.getSession();
+      if (error || !session?.access_token) throw new Error("Please sign in again before unlinking Steam.");
+      const response = await fetch("/api/steam/login", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!response.ok) throw new Error("Steam could not be unlinked. Please try again.");
+      setIdentities((previous) => previous.map((identity) => identity.provider === "steam"
+        ? { ...identity, status: "expired", verified_account_id: null, verified_at: null, verification_method: null }
+        : identity));
+      const { data: available, error: availabilityError } = await supabase.rpc("gb_my_verified_roster_gamertag_available");
+      setVerifiedRosterGamertagAvailable(!availabilityError && available === true);
+      if (availabilityError) setIdentityError(`Steam was unlinked, but gamertag display availability could not be loaded: ${availabilityError.message}`);
+    } catch (error) {
+      setIdentityError(error instanceof Error ? error.message : "Steam could not be unlinked.");
+    } finally {
       setSteamLinking(false);
     }
   }
@@ -1339,13 +1372,15 @@ function EditProfileForm() {
                     <div className="form-row">
                       <label htmlFor="identity-display-preference">Display GT or Username</label>
                       <select id="identity-display-preference" value={identityDisplayPreference} onChange={(event) => {
+                        if (event.target.value === "gamertag" && !verifiedRosterGamertagAvailable) return;
                         setIdentityDisplayPreference(event.target.value === "gamertag" ? "gamertag" : "username");
                         markChanged();
                       }}>
                         <option value="username">Display Username</option>
-                        <option value="gamertag">Display Gamertag</option>
+                        <option value="gamertag" disabled={!verifiedRosterGamertagAvailable}>Display Gamertag (GT)</option>
                       </select>
                       <div className="field-note">Your choice applies to public team rosters. Matches use your verified gaming account.</div>
+                      {!verifiedRosterGamertagAvailable && <div className="field-note">A verified gamertag for a team roster is required to select gamertag display.</div>}
                     </div>
 
                     <details className="compact-section gamertags-section" open={gamertagsOpen} onToggle={(event) => setGamertagsOpen(event.currentTarget.open)}>
@@ -1358,10 +1393,10 @@ function EditProfileForm() {
                       <button
                         className="save-button"
                         type="button"
-                        onClick={() => void linkWithSteam()}
+                        onClick={() => void (identities.some((identity) => identity.provider === "steam" && identity.status === "verified") ? unlinkSteam() : linkWithSteam())}
                         disabled={steamLinking}
                       >
-                        {steamLinking ? "Connecting to Steam..." : "Link with Steam"}
+                        {steamLinking ? "Updating Steam link..." : identities.some((identity) => identity.provider === "steam" && identity.status === "verified") ? "Unlink Steam" : "Link with Steam"}
                       </button>
                       <div className="field-note">Typed IDs are not verified. A verified linked account is required to join a team.</div>
                       <div className="field-note">Steam linking confirms your Steam account, not a game-specific invite ID. Game invite verification is not available yet.</div>

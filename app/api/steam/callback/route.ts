@@ -82,6 +82,7 @@ export async function GET(request: Request) {
       verified_account_id: steamId,
       verified_at: new Date().toISOString(),
       verification_method: "steam_openid",
+      verification_expires_at: null,
     }).eq("user_id", state.userId).eq("provider", "steam").eq("status", "failed")
       .eq("verification_method", stateMethod(state.nonce, true))
       .gt("verification_expires_at", new Date().toISOString()).select("user_id").maybeSingle();

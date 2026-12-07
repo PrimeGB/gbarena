@@ -31,13 +31,18 @@ and use credentials for a separate, isolated test project.
 
 Steam linking uses Steam's OpenID ownership check and stores the verified
 SteamID64 server-side. It requires the existing Supabase service-role key and
-an HTTPS origin. A SteamID64 is an account identifier, not proof of an
+an HTTPS origin. Users can unlink the account and link again; OpenID does not
+provide automatic revocation notifications. A SteamID64 is an account identifier, not proof of an
 Activision, EA, Epic, or other game's invite handle. Do not treat typed
 profile or game IDs, or historical staff verification flags, as ownership
 proof.
 
 Xbox verification requires access to the relevant Xbox services through
 [Xbox partner onboarding](https://learn.microsoft.com/en-us/gaming/game-publishing/onboarding/overview).
+Microsoft's documented [partner XSTS flow](https://docs.xbox.com/services/xbox-services/fundamentals/s2s-auth-calls/service-authentication/live-title-service-authentication)
+requires publisher-level relying-party configuration, an encryption certificate,
+and title-level web-service endpoint configuration; access for this site and
+its games has not been established.
 PlayStation verification requires approval and the account-linking
 documentation from [PlayStation Partners](https://partners.playstation.net/).
 Neither integration is configured here; no Xbox or PlayStation identity is
@@ -52,6 +57,23 @@ ownership alone must not qualify as a verified
 gamertag for team membership or a game invitation. Until a verified invite
 handle integration exists, the draft migration blocks all new team memberships,
 team creation, and match posts or acceptance; do not apply it in production.
+
+The draft keeps historical match records, but hides historical account IDs
+from the match identity API because their ownership was not verified. Choosing
+gamertag display requires a verified handle for an existing roster; otherwise
+the roster uses the username. The current draft has no real game-handle
+provider, so this choice is unavailable.
+
+### Rollback preparation
+
+Do not apply these draft migrations. Before any eventual rollout, verify a
+restorable database backup and rehearse the application and database rollback
+together against an isolated copy of the actual schema. Preserve identity,
+team and match rows and the historical snapshot columns; do not drop tables
+or restore unverified IDs as trusted identities. The prior application expects
+legacy column grants and functions, so reverting only the application is not
+proven safe. A concrete rollback must be tested against the final migration
+and deployment order before release.
 
 ## Current Status
 

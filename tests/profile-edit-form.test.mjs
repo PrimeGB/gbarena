@@ -19,7 +19,7 @@ const glowExports = {};
 new Function("require", "exports", compile("lib/profileGlow.ts"))(require, glowExports);
 const source = compile("app/profile/edit/page.tsx", "\nexport { EditProfileForm };\n");
 
-function harness(params, savedSteamGame = null, saveError = null, profile = null, idsError = null) {
+function harness(params, savedSteamGame = null, saveError = null, profile = null, idsError = null, canDisplayGamertag = false, identityRows = []) {
   const states = [];
   const effects = [];
   const savedProfiles = [];
@@ -67,12 +67,13 @@ function harness(params, savedSteamGame = null, saveError = null, profile = null
         },
         async upsert(value) { savedProfiles.push(value); return { error: saveError }; },
         async insert(value) { savedProfiles.push(value); return { error: saveError }; },
-        then(resolve) { resolve({ data: table === "gaming_identity_links" ? [] : null, error: null }); },
+        then(resolve) { resolve({ data: table === "gaming_identity_links" ? identityRows : null, error: null }); },
       };
       return builder;
     },
     async rpc(name) {
       if (name === "gb_my_legacy_profile_ids") return { data: idsError ? null : profile ? [profile] : [], error: idsError };
+      if (name === "gb_my_verified_roster_gamertag_available") return { data: canDisplayGamertag, error: null };
       return { data: name === "gb_profile_friends" ? { friends: [] } : [], error: null };
     },
   };
@@ -122,13 +123,25 @@ test("Steam query parameters do not overwrite a saved PC ID or establish ownersh
   assert.equal(find(render(), (element) => element.props?.children === "Steam verified. Save changes to use this as your PC ID."), null);
 });
 
-test("roster display preference defaults to username and persists a change", async () => {
+test("roster display preference rejects gamertag selection without a verified handle", async () => {
   const render = harness("", null, null, { username: "Player", role: "member", location: "set" });
   render();
   render.load();
   await new Promise((resolve) => setTimeout(resolve, 0));
   const preference = () => find(render(), (element) => element.type === "select" && element.props.id === "identity-display-preference");
   assert.equal(preference().props.value, "username");
+  assert.equal(find(preference(), (element) => element.type === "option" && element.props.value === "gamertag").props.disabled, true);
+  preference().props.onChange({ target: { value: "gamertag" } });
+  assert.equal(preference().props.value, "username");
+});
+
+test("verified roster gamertag preference persists a change", async () => {
+  const render = harness("", null, null, { username: "Player", role: "member", location: "set" }, null, true);
+  render();
+  render.load();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const preference = () => find(render(), (element) => element.type === "select" && element.props.id === "identity-display-preference");
+  assert.equal(find(preference(), (element) => element.type === "option" && element.props.value === "gamertag").props.disabled, false);
   preference().props.onChange({ target: { value: "gamertag" } });
   find(render(), (element) => element.type === "button" && element.props.children === "Save Changes").props.onClick();
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -160,6 +173,31 @@ test("Steam linking starts an authenticated request and only redirects to Steam"
     assert.ok(find(second(), (element) => element.props?.children === "Steam verification returned an invalid destination."));
   } finally {
     globalThis.window = originalWindow;
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("linked Steam account can be unlinked without changing other profile settings", async () => {
+  const originalFetch = globalThis.fetch;
+  let method = "";
+  globalThis.fetch = async (_url, options) => {
+    method = options.method;
+    assert.equal(options.headers.Authorization, "Bearer test-token");
+    return { ok: true };
+  };
+  try {
+    const render = harness("", null, null, { username: "Player", role: "member" }, null, false, [
+      { provider: "steam", status: "verified", verified_account_id: "76561198000000001", verified_at: null, verification_method: "steam_openid" },
+    ]);
+    render();
+    render.load();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    find(render(), (element) => element.type === "button" && element.props.children === "Unlink Steam").props.onClick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(method, "DELETE");
+    assert.ok(find(render(), (element) => element.type === "button" && element.props.children === "Link with Steam"));
+    assert.equal(render.savedProfiles.length, 0);
+  } finally {
     globalThis.fetch = originalFetch;
   }
 });

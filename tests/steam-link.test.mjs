@@ -144,7 +144,31 @@ test("only Steam-verified raw ID is persisted, with no identity prefill or crede
   assert.equal(f.row().status, "verified");
   assert.equal(f.row().verification_method, "steam_openid");
   assert.ok(f.row().verified_at);
+  assert.equal(f.row().verification_expires_at, null);
   assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
+});
+
+test("only the signed-in owner can unlink a verified Steam identity and start a fresh link", async () => {
+  const f = fixture();
+  const flow = await f.assertion();
+  await f.complete(flow);
+  const request = (headers = {}) => new Request(`${origin}/api/steam/login`, {
+    method: "DELETE", headers: { authorization: "Bearer valid-access-token", origin, ...headers },
+  });
+  assert.equal((await f.login.DELETE(request({ authorization: "" }))).status, 401);
+  assert.equal((await f.login.DELETE(request({ origin: "https://attacker.example" }))).status, 403);
+  assert.equal(f.row().status, "verified");
+  assert.equal((await f.login.DELETE(request())).status, 200);
+  assert.equal(f.row().status, "expired");
+  assert.equal(f.row().verified_account_id, null);
+  assert.equal((await f.login.DELETE(request())).status, 409);
+  assert.equal((await f.initiate()).status, 200);
+  const other = fixture({ row: {
+    user_id: "22222222-2222-4222-8222-222222222222", provider: "steam",
+    status: "verified", verified_account_id: steamId,
+  } });
+  assert.equal((await other.login.DELETE(request())).status, 409);
+  assert.equal(other.row().status, "verified");
 });
 
 test("restoring a consumed cookie cannot replay callback or check provider again", async () => {
