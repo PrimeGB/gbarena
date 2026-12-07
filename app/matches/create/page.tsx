@@ -902,7 +902,7 @@ function CreateMatchForm() {
                           <label>Match Roster</label>
                           <div>
                             <div className="small-note">
-                              Select exactly {rosterLimit} eligible (green) players. Only team members with a verified invite ID for this game on {platformName} can be selected. Provider-account verification alone is not sufficient.
+                              Select exactly {rosterLimit} eligible (green) players with a verified identity supported for this game on {platformName}.
                               {platform === "pc" && " A verified Steam ID identifies the Steam account, not a game-specific invite handle."}
                             </div>
                             <div className="roster-picker">
@@ -918,7 +918,7 @@ function CreateMatchForm() {
                                     disabled={!isEligible}
                                     onClick={() => toggleRosterPlayer(player.id)}
                                   >
-                                    {player.username} — {player.accountId || "Gaming ID unavailable"}
+                                    {player.accountId || "Gaming ID unavailable"} — {player.username}
                                   </button>
                                 );
                               })}
@@ -931,7 +931,7 @@ function CreateMatchForm() {
                         <div className="row row-wide">
                           <label>Match Roster</label>
                           <div className="small-note error-note">
-                            No eligible match roster is available. Match play requires supported verification of this game&apos;s invite ID.
+                            No eligible match roster is available. Match play requires a verified identity supported for this game.
                           </div>
                         </div>
                       )}

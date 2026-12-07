@@ -110,15 +110,53 @@ create trigger gaming_accounts_prevent_manual_verification before insert or upda
   for each row execute function public.gb_prevent_manual_gaming_verification();
 revoke all on function public.gb_prevent_manual_gaming_verification() from public, anon, authenticated;
 
--- Provider authentication does not establish a game's invite handle. No
--- game-specific verified-handle provider is implemented yet, so fail closed.
+-- Unknown games and platforms remain unavailable until their identity and
+-- invitation requirements have been independently established.
+create function public.gb_game_identity_capabilities(p_platform text, p_category text, p_game text)
+returns table(verification_method text, ownership_available boolean, match_identity_kind text,
+  invite_handle_provider boolean, automatic_invitations boolean)
+language sql immutable set search_path = public, pg_temp as $$
+  select case when p_platform = 'pc' and p_category = 'tactical-shooters' and p_game = 'counter-strike-2'
+           then 'steam_openid' else null end,
+    coalesce(p_platform = 'pc' and p_category = 'tactical-shooters' and p_game = 'counter-strike-2', false),
+    case when p_platform = 'pc' and p_category = 'tactical-shooters' and p_game = 'counter-strike-2'
+           then 'steamid64' else null end,
+    false, false;
+$$;
+revoke all on function public.gb_game_identity_capabilities(text, text, text) from public, anon, authenticated;
+grant execute on function public.gb_game_identity_capabilities(text, text, text) to anon, authenticated;
+
+create function public.gb_verified_platform_account(
+  p_user_id uuid, p_platform text, p_category text, p_game text
+)
+returns text language sql stable security definer set search_path = public, pg_temp as $$
+  select link.verified_account_id
+  from public.gb_game_identity_capabilities(p_platform, p_category, p_game) capability
+  join public.gaming_identity_links link
+    on capability.ownership_available and capability.verification_method = link.verification_method
+    and capability.verification_method = 'steam_openid' and link.provider = 'steam'
+  where link.user_id = p_user_id and link.status = 'verified'
+    and (link.verification_expires_at is null or link.verification_expires_at > now());
+$$;
+revoke all on function public.gb_verified_platform_account(uuid, text, text, text) from public, anon, authenticated;
+
 create or replace function public.gb_gaming_account_id(
   p_user_id uuid, p_platform text, p_category text, p_game text
 )
 returns text language sql stable security definer set search_path = public, pg_temp as $$
-  select null::text;
+  select case when capability.match_identity_kind = 'steamid64'
+    then public.gb_verified_platform_account(p_user_id, p_platform, p_category, p_game)
+    else null end
+  from public.gb_game_identity_capabilities(p_platform, p_category, p_game) capability;
 $$;
 revoke all on function public.gb_gaming_account_id(uuid, text, text, text) from public, anon, authenticated;
+
+-- A SteamID64 identifies an account, but is not a verified display gamertag.
+create function public.gb_verified_roster_gamertag(uuid, text, text, text)
+returns text language sql stable security definer set search_path = public, pg_temp as $$
+  select null::text;
+$$;
+revoke all on function public.gb_verified_roster_gamertag(uuid, text, text, text) from public, anon, authenticated;
 
 create function public.gb_my_verified_roster_gamertag_available()
 returns boolean language sql stable security definer set search_path = public, pg_temp as $$
@@ -126,7 +164,7 @@ returns boolean language sql stable security definer set search_path = public, p
     select 1 from public.team_members m
     join public.teams t on t.id = m.team_id
     where m.user_id = auth.uid()
-      and public.gb_gaming_account_id(m.user_id, t.platform, t.category, t.game) is not null
+      and public.gb_verified_roster_gamertag(m.user_id, t.platform, t.category, t.game) is not null
   );
 $$;
 revoke all on function public.gb_my_verified_roster_gamertag_available() from public, anon, authenticated;
@@ -140,7 +178,7 @@ begin
      and not exists (
        select 1 from public.team_members m join public.teams t on t.id = m.team_id
        where m.user_id = new.id
-         and public.gb_gaming_account_id(m.user_id, t.platform, t.category, t.game) is not null
+         and public.gb_verified_roster_gamertag(m.user_id, t.platform, t.category, t.game) is not null
      ) then
     raise exception 'A verified gamertag is required to display it on a team roster.';
   end if;
@@ -158,8 +196,16 @@ begin
   if tg_op = 'UPDATE' and (new.team_id, new.user_id) is not distinct from (old.team_id, old.user_id) then
     return new;
   end if;
+  perform pg_advisory_xact_lock(hashtextextended(new.user_id::text, 0));
   select * into v_team from public.teams where id = new.team_id;
-  if public.gb_gaming_account_id(new.user_id, v_team.platform, v_team.category, v_team.game) is null then
+  if tg_op = 'INSERT' and pg_trigger_depth() = 2 and new.role = 'leader'
+     and v_team.owner_id = new.user_id and exists (
+       select 1 from public.teams t where t.id = new.team_id
+         and t.xmin::text::bigint = mod(txid_current(), 4294967296)
+     ) then
+    return new;
+  end if;
+  if public.gb_verified_platform_account(new.user_id, v_team.platform, v_team.category, v_team.game) is null then
     raise exception 'A verified linked gaming account for the team platform is required.';
   end if;
   return new;
@@ -175,7 +221,8 @@ begin
   if (new.platform, new.category, new.game) is distinct from (old.platform, old.category, old.game) and exists (
     select 1 from public.team_members m
     where m.team_id = old.id
-      and public.gb_gaming_account_id(m.user_id, new.platform, new.category, new.game) is null
+      and m.user_id is distinct from old.owner_id
+      and public.gb_verified_platform_account(m.user_id, new.platform, new.category, new.game) is null
   ) then
     raise exception 'Every team member needs a verified linked gaming account for the new team context.';
   end if;
@@ -191,9 +238,9 @@ returns table(user_id uuid, display_name text, has_verified_identity boolean)
 language sql stable security definer set search_path = public, pg_temp as $$
   select m.user_id,
     case when p.identity_display_preference = 'gamertag'
-      then coalesce(public.gb_gaming_account_id(m.user_id, t.platform, t.category, t.game), p.username)
+      then coalesce(public.gb_verified_roster_gamertag(m.user_id, t.platform, t.category, t.game), p.username)
       else p.username end,
-    public.gb_gaming_account_id(m.user_id, t.platform, t.category, t.game) is not null
+    public.gb_verified_platform_account(m.user_id, t.platform, t.category, t.game) is not null
   from public.team_members m
   join public.teams t on t.id = m.team_id
   join public.profiles p on p.id = m.user_id

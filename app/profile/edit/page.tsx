@@ -1399,7 +1399,7 @@ function EditProfileForm() {
                         {steamLinking ? "Updating Steam link..." : identities.some((identity) => identity.provider === "steam" && identity.status === "verified") ? "Unlink Steam" : "Link with Steam"}
                       </button>
                       <div className="field-note">Typed IDs are not verified. A verified linked account is required to join a team.</div>
-                      <div className="field-note">Steam linking confirms your Steam account, not a game-specific invite ID. Game invite verification is not available yet.</div>
+                      <div className="field-note">Steam linking confirms your Steam account. Counter-Strike 2 uses your verified Steam ID; automatic game invitations are not available.</div>
                       {(["steam", "xbox", "playstation"] as const).map((provider) => {
                         const identity = identities.find((entry) => entry.provider === provider);
                         return <div className="field-note" key={provider}>

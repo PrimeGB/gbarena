@@ -65,4 +65,6 @@ test("match interfaces use restricted RPCs instead of public profile gaming IDs"
   assert.match(detail, /rpc\("gb_match_participant_identities"/);
   assert.match(detail, /matchAccountDisplay\(participant\.account_id_at_match\)/);
   assert.match(detail, /matchAccountDisplay\(participant\.account_id_at_match\)\}[\s\S]*?<small>Stored at match · \{participant\.username_at_match\}/);
+  assert.match(detail, /steamcommunity\.com\/profiles\/\$\{participant\.account_id_at_match\}/);
+  assert.match(detail, /Game invitations are not sent automatically/);
 });

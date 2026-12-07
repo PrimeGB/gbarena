@@ -889,14 +889,14 @@ function MatchFinderContent() {
                           )
                         }
                       >
-                        {player.username} — {player.accountId || "Gaming ID unavailable"}{selected ? " (selected)" : ""}
+                        {player.accountId || "Gaming ID unavailable"} — {player.username}{selected ? " (selected)" : ""}
                       </button>
                     );
                   })}
                 </div>
               ) : (
                 <div className="accept-roster-note">
-                  No eligible players have a verified invite ID for this game on {prettyText(platform)}. Provider-account verification alone is not sufficient.
+                  No eligible players have a verified identity supported for this game on {prettyText(platform)}.
                 </div>
               )}
               {acceptanceError && <p className="accept-roster-note" role="alert">{acceptanceError}</p>}

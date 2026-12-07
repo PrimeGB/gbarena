@@ -1991,6 +1991,7 @@ export default function MatchDetailsPage() {
               </section>
 
               <section className="match-info">
+                <p>Game invitations are not sent automatically. Players must arrange invitations in the game or on their platform.</p>
                 <div className="participants-grid">
                   {[match.posting_team_id, match.accepting_team_id].map((teamId, index) => {
                     const sideParticipants = participants.filter((participant) => participant.team_id === teamId);
@@ -2005,6 +2006,9 @@ export default function MatchDetailsPage() {
                             </span>
                             <span className="roster-name">
                               {matchAccountDisplay(participant.account_id_at_match)}
+                              {match.category === "tactical-shooters" && match.game === "counter-strike-2"
+                                && participant.platform === "pc" && /^\d{17}$/.test(participant.account_id_at_match || "")
+                                && <small><a href={`https://steamcommunity.com/profiles/${participant.account_id_at_match}`} target="_blank" rel="noopener noreferrer">Steam profile</a></small>}
                               <small>Stored at match · {participant.username_at_match}{participant.platform ? ` · ${prettyText(participant.platform)}` : ""}</small>
                             </span>
                           </div>

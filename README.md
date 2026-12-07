@@ -49,20 +49,23 @@ Neither integration is configured here; no Xbox or PlayStation identity is
 verified merely by entering it. No provider access, subscription, or approval
 is implied.
 
-This feature is **not ready for release**: the platform-specific invite
-handles needed by games are not verified. The draft privacy migration and
-provider flows still need integration testing against an isolated environment,
-including the real scheduler and existing database permissions. Steam account
-ownership alone must not qualify as a verified
-gamertag for team membership or a game invitation. Until a verified invite
-handle integration exists, the draft migration blocks all new team memberships,
-team creation, and match posts or acceptance; do not apply it in production.
+This feature is **not ready for release**. Team creation does not require
+verification. New non-owner memberships require a verified account supported
+for their game and platform. Counter-Strike 2 on PC supports a Steam OpenID
+identity: SteamID64 identifies the player for manual Steam profile lookup,
+but is not a verified display gamertag. It does not send game invitations.
+Other games remain unavailable for new membership and match participation
+until their actual identity requirements and ownership methods are supported;
+Steam ownership does not prove an Activision, Epic, EA, or other game ID.
+The draft migrations and provider flow still need integration testing against
+an isolated copy of the actual schema, including the real scheduler and
+existing database permissions. Do not apply them in production.
 
 The draft keeps historical match records, but hides historical account IDs
 from the match identity API because their ownership was not verified. Choosing
 gamertag display requires a verified handle for an existing roster; otherwise
-the roster uses the username. The current draft has no real game-handle
-provider, so this choice is unavailable.
+the roster uses the username. The current draft has no verified display
+gamertag provider, so this choice is unavailable.
 
 ### Rollback preparation
 
