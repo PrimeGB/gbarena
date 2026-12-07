@@ -20,12 +20,9 @@
 
 export type AiProvider = "openai" | "openrouter" | "anthropic" | "cloudflare";
 
-// Cloudflare Workers AI has a documented, enforceable free tier:
-  // - 100,000 Neuron requests/day per account
-  // - No payment method required
-  // - No automatic billing or paid overage (requests fail if limit exceeded)
-  // - Model-level verification via VERIFIED_CLOUDFLARE_MODELS
-const ZERO_COST_VERIFIED_PROVIDERS: ReadonlySet<AiProvider> = new Set<AiProvider>(["cloudflare"]);
+// The Workers Paid plan charges for usage above its free allocation; the
+// runtime cannot currently verify an account-level hard spending limit.
+const ZERO_COST_VERIFIED_PROVIDERS: ReadonlySet<AiProvider> = new Set<AiProvider>();
 export const ZERO_COST_INFERENCE_BLOCK_MESSAGE =
   "No inference provider has independently verified, enforceable zero-cost billing. No inference request was sent.";
 
