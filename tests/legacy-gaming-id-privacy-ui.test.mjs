@@ -11,7 +11,7 @@ const source = ts.transpileModule(readFileSync("app/profile/gaming-accounts/page
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 
-function harness(viewedId, currentId, rpcError = null) {
+function harness(viewedId, currentId, accountsError = null, empty = false) {
   const states = [];
   const effects = [];
   const calls = [];
@@ -32,14 +32,15 @@ function harness(viewedId, currentId, rpcError = null) {
         select() { return this; },
         eq() { return this; },
         order() { return this; },
-        async maybeSingle() { return { data: { username: "Player" }, error: null }; },
-        then(resolve) { resolve({ data: [], error: null }); },
+        async maybeSingle() { return { data: { username: "Player", gt_xbox: empty ? null : "PublicTag" }, error: null }; },
+        then(resolve) {
+          const data = table === "gaming_accounts"
+            ? [{ id: "game", platform: "pc", category: "game", game: "game", account_id: "GameTag" }]
+            : [{ id: "linked", service: "EA", account_id: "LinkedTag" }];
+          resolve({ data: empty ? [] : data, error: table === "gaming_accounts" ? accountsError : null });
+        },
       };
       return builder;
-    },
-    async rpc(name) {
-      calls.push(name);
-      return rpcError ? { data: null, error: rpcError } : { data: [{ gt_xbox: "PrivateTag" }], error: null };
     },
   };
   const exports = {};
@@ -57,23 +58,24 @@ function harness(viewedId, currentId, rpcError = null) {
   return { render, load: () => effects[0](), calls };
 }
 
-test("public gaming account pages never request private IDs", async () => {
-  for (const currentId of [null, "other"]) {
+test("linked IDs are visible to visitors and owners", async () => {
+  for (const currentId of [null, "other", "player"]) {
     const page = harness("player", currentId);
     page.render(); page.load();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.match(page.render(), /Gaming IDs are private/);
-    assert.deepEqual(page.calls, ["profiles"]);
+    assert.match(page.render(), /PublicTag/);
+    assert.match(page.render(), /GameTag/);
+    assert.match(page.render(), /LinkedTag/);
+    assert.deepEqual(page.calls, ["profiles", "gaming_accounts", "profile_linked_ids"]);
   }
 });
 
-test("owners can see their IDs and private loading errors are visible", async () => {
-  const page = harness("player", "player");
+test("empty profiles and loading errors are visible to visitors", async () => {
+  const page = harness("player", "other", null, true);
   page.render(); page.load();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.match(page.render(), /PrivateTag/);
-  assert.ok(page.calls.includes("gb_my_legacy_profile_ids"));
-  const failed = harness("player", "player", { message: "Unavailable" });
+  assert.match(page.render(), /No gaming accounts linked yet/);
+  const failed = harness("player", "other", { message: "Unavailable" });
   failed.render(); failed.load();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.match(failed.render(), /Gaming accounts could not be loaded: Unavailable/);

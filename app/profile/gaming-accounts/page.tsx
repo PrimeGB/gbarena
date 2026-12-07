@@ -35,7 +35,6 @@ function GamingAccountsContent() {
   const searchParams = useSearchParams();
   const requestedUserId = searchParams.get("userId") || "";
   const viewedUserId = requestedUserId || user?.id || "";
-  const isOwn = !!user?.id && user.id === viewedUserId;
   const [result, setResult] = useState<AccountResult | null>(null);
 
   useEffect(() => {
@@ -43,18 +42,13 @@ function GamingAccountsContent() {
     let active = true;
 
     async function loadAccounts() {
-      const profileResult = await supabase.from("profiles").select("username").eq("id", viewedUserId).maybeSingle();
+      const profileResult = await supabase.from("profiles").select("username,gt_xbox,xbox_gt,gt_playstation,psn_gt,gt_nintendo,nintendo_gt,gt_pc,pc_gt").eq("id", viewedUserId).maybeSingle();
       if (!active) return;
       if (profileResult.error || !profileResult.data) {
         setResult({ userId: viewedUserId, error: profileResult.error ? `Gaming accounts could not be loaded: ${profileResult.error.message}` : "Player profile not found.", profile: null, accounts: [], linkedIds: [] });
         return;
       }
-      if (!isOwn) {
-        setResult({ userId: viewedUserId, error: "", profile: { ...profileResult.data, gt_xbox: null, xbox_gt: null, gt_playstation: null, psn_gt: null, gt_nintendo: null, nintendo_gt: null, gt_pc: null, pc_gt: null }, accounts: [], linkedIds: [] });
-        return;
-      }
-      const [idsResult, accountsResult, linkedResult] = await Promise.all([
-        supabase.rpc("gb_my_legacy_profile_ids"),
+      const [accountsResult, linkedResult] = await Promise.all([
         supabase
           .from("gaming_accounts")
           .select("id,user_id,platform,category,game,account_id")
@@ -67,14 +61,14 @@ function GamingAccountsContent() {
       ]);
       if (!active) return;
 
-      if (idsResult.error || !idsResult.data?.[0] || accountsResult.error || linkedResult.error) {
-        const message = idsResult.error?.message || accountsResult.error?.message || linkedResult.error?.message || "Private IDs not found.";
+      if (accountsResult.error || linkedResult.error) {
+        const message = accountsResult.error?.message || linkedResult.error?.message;
         setResult({ userId: viewedUserId, error: `Gaming accounts could not be loaded: ${message}`, profile: null, accounts: [], linkedIds: [] });
       } else {
         setResult({
           userId: viewedUserId,
           error: "",
-          profile: { ...profileResult.data, ...idsResult.data[0] } as ProfileAccounts,
+          profile: profileResult.data as ProfileAccounts,
           accounts: (accountsResult.data || []) as GamingAccount[],
           linkedIds: linkedResult.data || [],
         });
@@ -83,7 +77,7 @@ function GamingAccountsContent() {
 
     void loadAccounts();
     return () => { active = false; };
-  }, [loading, isOwn, viewedUserId]);
+  }, [loading, viewedUserId]);
 
   const current = result?.userId === viewedUserId ? result : null;
   const profile = current?.profile;
@@ -132,8 +126,6 @@ function GamingAccountsContent() {
           <p className="ga-empty">Sign in to view your gaming accounts. <Link className="ga-back" href="/login">Sign in</Link></p>
         ) : current?.error ? (
           <p className="ga-error" role="alert">{current.error}</p>
-        ) : !isOwn ? (
-          <p className="ga-empty">Gaming IDs are private.</p>
         ) : (
           <>
             {generalIds.length > 0 && (

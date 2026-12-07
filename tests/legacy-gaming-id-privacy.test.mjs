@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
 const migration = await readFile(new URL("../supabase/migrations/20261206143000_private_legacy_gaming_ids.sql", import.meta.url), "utf8");
+const publicMigration = await readFile(new URL("../supabase/migrations/20261207010000_public_linked_gaming_ids.sql", import.meta.url), "utf8");
 const a = "00000000-0000-0000-0000-000000000001";
 const b = "00000000-0000-0000-0000-000000000002";
 const c = "00000000-0000-0000-0000-000000000003";
@@ -49,7 +50,7 @@ async function setup(traceLocks = false) {
       using (user_id = auth.uid()) with check (user_id = auth.uid());
     grant select on public.gaming_accounts to anon, authenticated;
     grant insert, update, delete on public.gaming_accounts to authenticated;
-    create table public.profile_linked_ids (id uuid primary key default gen_random_uuid(), user_id uuid, service text, account_id text);
+    create table public.profile_linked_ids (id uuid primary key default gen_random_uuid(), user_id uuid, service text, account_id text, created_at timestamptz default now());
     create table public.fixture_profile_lock_trace (lock_key text);
     alter table public.profile_linked_ids enable row level security;
     create policy "Linked profile IDs are public" on public.profile_linked_ids for select to anon, authenticated using (true);
@@ -98,6 +99,26 @@ test("legacy IDs are private while public profile data and own IDs remain access
     await identity(db, b);
     assert.equal((await db.query("select gt_xbox from public.gb_my_legacy_profile_ids()")).rows[0].gt_xbox, "Taken");
     assert.equal((await db.query("select account_id from public.gaming_accounts")).rows[0].account_id, "Other-Tag");
+  } finally { await db.close(); }
+});
+
+test("public linked IDs are readable without granting edits or other private columns", async () => {
+  const db = await setup();
+  try {
+    await db.exec(publicMigration);
+    for (const role of ["anon", "authenticated"]) {
+      await db.exec(`set role ${role}`);
+      if (role === "authenticated") await identity(db, a);
+      assert.equal((await db.query("select gt_xbox from public.profiles where id=$1", [b])).rows[0].gt_xbox, "Taken");
+      assert.equal((await db.query("select account_id from public.gaming_accounts where user_id=$1", [b])).rows[0].account_id, "Other-Tag");
+      assert.equal((await db.query("select account_id from public.profile_linked_ids where user_id=$1", [b])).rows[0].account_id, "private-b");
+      await assert.rejects(db.query("select email from public.profiles"), /permission denied/);
+      if (role === "authenticated") {
+        assert.equal((await db.query("update public.profile_linked_ids set account_id='stolen' where user_id=$1 returning id", [b])).rows.length, 0);
+        assert.equal((await db.query("update public.gaming_accounts set account_id='stolen' where user_id=$1 returning id", [b])).rows.length, 0);
+      }
+      await db.exec("reset role");
+    }
   } finally { await db.close(); }
 });
 
