@@ -69,6 +69,18 @@ test("Discord output is bounded and never pings users or roles", () => {
   assert.deepEqual(message.allowed_mentions, { parse: [] });
 });
 
+test("community guidance is available without staff access and remains private", () => {
+  for (const [name, path] of [
+    ["start", "/getting-started"], ["ladders", "/ladders"], ["teams", "/team-hub"],
+    ["matches", "/matches/finder"], ["tournaments", "/tournaments"], ["support", "/support"],
+  ]) {
+    const result = discordCommandAction(command("gb", [{ name, type: 1 }], "0"));
+    assert.equal(result.reply.data.flags, 64);
+    assert.ok(result.reply.data.content.includes(`https://gamebattles.app${path}`));
+    assert.deepEqual(result.reply.data.allowed_mentions, { parse: [] });
+  }
+});
+
 test("registration upserts each named guild command without bulk deleting and reports upstream failure", async () => {
   const calls = [];
   await registerDiscordCommands("private-test-token", async (url, init) => {
@@ -227,9 +239,10 @@ test("unlinked Discord users never receive shared knowledge or private project c
   const pending = [];
   let memoryReads = 0;
   let projectAdmin;
-  const admin = { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({
-    maybeSingle: async () => ({ data: null, error: null }),
-  }) }) }) }) };
+  const admin = { rpc: async (name) => {
+    assert.equal(name, "gb_discord_linked_user");
+    return { data: null, error: null };
+  } };
   const route = {};
   new Function("require", "exports", "fetch", routeCode)((name) => {
     if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () => ({
@@ -265,10 +278,11 @@ test("linked Founder Discord turns use the web workspace and append both message
   const writes = [];
   let inferred;
   const admin = {
-    from: () => ({ select: () => ({ eq: () => ({ eq: () => ({
-      maybeSingle: async () => ({ data: { user_id: "founder" }, error: null }),
-    }) }) }) }),
     rpc: async (name, args) => {
+      if (name === "gb_discord_linked_user") {
+        assert.deepEqual(args, { p_discord_id: "1508229536058183792" });
+        return { data: "founder", error: null };
+      }
       writes.push({ name, args });
       return { data: { conversationId: "shared-workspace" }, error: null };
     },

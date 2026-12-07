@@ -15,6 +15,12 @@ export const discordCommands = [
       { name: "ping", description: "Check the GB-AI connection.", type: 1 },
       { name: "help", description: "Show available commands.", type: 1 },
       { name: "link", description: "Open GameBattles account linking.", type: 1 },
+      { name: "start", description: "Get started on GameBattles.", type: 1 },
+      { name: "ladders", description: "Find games and ladders.", type: 1 },
+      { name: "teams", description: "Find or create a team.", type: 1 },
+      { name: "matches", description: "Find or post a ladder match.", type: 1 },
+      { name: "tournaments", description: "Find upcoming tournaments and cups.", type: 1 },
+      { name: "support", description: "Get help or report a problem.", type: 1 },
     ],
   },
   {
@@ -106,14 +112,25 @@ export function discordCommandAction(interaction: Extract<DiscordInteraction, { 
   if (interaction.data.name === "gb") {
     const option = interaction.data.options[0];
     if (interaction.data.options.length !== 1 || option?.type !== 1) {
-      return { reply: discordReply("Choose /gb ping, /gb help or /gb link.") };
+      return { reply: discordReply("Use /gb help to see the available commands.") };
     }
     if (option.name === "ping") return { reply: discordReply("GB-AI is connected to Cloudflare.") };
     if (option.name === "link") {
       return { reply: discordReply("Sign in at https://gamebattles.app/profile/security and select Link Discord. Account linking requires the site's Discord OAuth provider to be configured.") };
     }
     if (option.name === "help") {
-      return { reply: discordReply("/gb ping - connection check\n/gb link - account linking\n/gb-ai question - staff-only AI answers\nGB-AI cannot moderate, change roles, alter matches/rewards, deploy, spend, or delete anything.") };
+      return { reply: discordReply("/gb start - getting started\n/gb ladders - games and ladders\n/gb teams - find or create a team\n/gb matches - find or post a ladder match\n/gb tournaments - tournaments and cups\n/gb support - help and reports\n/gb link - Discord account linking\n/gb ping - connection check\n/gb-ai question - staff-only AI answers") };
+    }
+    const guidance: Record<string, string> = {
+      start: "Welcome to GameBattles! Create an account, set up your profile and link your gaming IDs. Get started: https://gamebattles.app/getting-started",
+      ladders: "Browse games and ladders, then check their rules and rankings: https://gamebattles.app/ladders",
+      teams: "Find or create a team and manage your roster: https://gamebattles.app/team-hub",
+      matches: "Find a ladder match or post one for another team to accept: https://gamebattles.app/matches/finder",
+      tournaments: "See tournaments and their current registration details: https://gamebattles.app/tournaments",
+      support: "For account help, technical problems or match disputes, contact the appropriate staff through support: https://gamebattles.app/support",
+    };
+    if (Object.prototype.hasOwnProperty.call(guidance, option.name)) {
+      return { reply: discordReply(guidance[option.name]) };
     }
     return { reply: discordReply("That GB command is not supported.") };
   }

@@ -263,6 +263,13 @@ Three failed attempts suspend further automatic attempts. Pause/cancel individua
 tasks or disable `cloud_enabled` to stop it. It does not invoke models, send
 private code, execute shell commands, modify application files or deploy.
 This is bounded reference retrieval, not autonomous cloud development.
+Reference jobs that exhausted their retries because page extraction removed the
+readable content are requeued once when the extraction fix is installed.
+
+Discord account identity is resolved only from the verified Supabase Discord
+OAuth identity, not self-entered profile IDs. Discord OAuth must be configured
+and each staff member must link their account before staff permissions or shared
+Founder history are available in Discord.
 
 Discord tools can read guild metadata, members, channels and roles. Sending
 messages or creating text channels requires a linked authorized Founder and
@@ -290,7 +297,9 @@ by name without deleting other commands. Command-registration failures appear
 in Worker logs; endpoint verification alone does not prove registration succeeded.
 
 `/gb ping` checks the connection, `/gb help` lists capabilities, and `/gb link`
-opens the existing profile-security page. The latter does not configure or
+opens the existing profile-security page. Public `/gb` guidance commands cover
+getting started, ladders, teams, matches, tournaments and support without a
+model call. Account linking does not configure or
 prove Supabase Discord OAuth linking. `/gb-ai question` provides private AI
 answers to members with Manage Server or Administrator permission during the
 initial rollout. The shared registry applies linked-account permissions;
