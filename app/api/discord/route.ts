@@ -51,14 +51,14 @@ function getSupabaseAdmin(env: Record<string, unknown>): SupabaseClient | null {
 }
 
 async function resolveDiscordUserId(admin: SupabaseClient, discordUserId: string): Promise<string | null> {
-  const { data, error } = await admin
-    .from("profile_linked_ids")
-    .select("user_id")
-    .eq("service", "discord")
-    .eq("account_id", discordUserId)
-    .maybeSingle();
+  const { data, error } = await admin.rpc("gb_discord_linked_user", {
+    p_discord_id: discordUserId,
+  });
   if (error) throw new Error("Discord account linking could not be checked.");
-  return data?.user_id ?? null;
+  if (data !== null && typeof data !== "string") {
+    throw new Error("Discord account linking returned an invalid user.");
+  }
+  return data;
 }
 
 function sanitizeForLike(query: string): string {
