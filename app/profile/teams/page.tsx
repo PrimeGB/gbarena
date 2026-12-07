@@ -391,7 +391,6 @@ function ProfileTeamsContent() {
                 <div className="box-title">Pending Team Invites</div>
                 <div className="box-body">
                   {inviteError && <p role="alert">{inviteError}{" "}
-                    {inviteError.toLowerCase().includes("verified linked gaming account") && <Link href="/profile/edit?focus=gaming-account">Link a gaming account in profile settings</Link>}
                   </p>}
                   <div className="team-list">
                     {pendingInvites.map((team) => (

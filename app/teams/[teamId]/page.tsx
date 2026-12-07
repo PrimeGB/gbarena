@@ -222,6 +222,7 @@ export default function TeamPage() {
   const [disbandOpen, setDisbandOpen] = useState(false);
   const [playerSearch, setPlayerSearch] = useState("");
   const [teamMatches, setTeamMatches] = useState<TeamMatch[]>([]);
+  const [matchGtState, setMatchGtState] = useState<{ key: string; ids: Record<string, string[]>; error: string }>({ key: "", ids: {}, error: "" });
   const [teamNames, setTeamNames] = useState<TeamNameMap>({});
   const [matchesError, setMatchesError] = useState("");
   const [teamPlace, setTeamPlace] = useState<number | null>(null);
@@ -239,6 +240,27 @@ export default function TeamPage() {
   const canEditRoster = viewerRole === "leader" || viewerRole === "co-leader";
   const canCreateMatch = viewerRole === "leader" || viewerRole === "co-leader" || viewerRole === "captain";
   const isLeader = viewerRole === "leader";
+  const matchGtKey = JSON.stringify([user?.id, teamId, viewerIsMember, teamMatches.map((match) => match.id)]);
+  const matchGts = matchGtState.key === matchGtKey ? matchGtState.ids : {};
+  const matchGtError = matchGtState.key === matchGtKey ? matchGtState.error : "";
+
+  useEffect(() => {
+    let active = true;
+    if (!user?.id || !viewerIsMember || !teamMatches.length) return;
+    async function loadMatchGts() {
+      const entries = await Promise.all(teamMatches.map(async (match) => {
+        const { data, error } = await supabase.rpc("gb_match_participant_identities", { p_match_id: match.id });
+        if (error) throw new Error(error.message);
+        const rows = (data || []) as { account_id_at_match: string | null }[];
+        return [match.id, rows.map((row) => row.account_id_at_match?.trim() || "GT unavailable")] as const;
+      }));
+      if (active) setMatchGtState({ key: matchGtKey, ids: Object.fromEntries(entries), error: "" });
+    }
+    void loadMatchGts().catch((error: unknown) => {
+      if (active) setMatchGtState({ key: matchGtKey, ids: {}, error: error instanceof Error ? error.message : "Could not load match GTs." });
+    });
+    return () => { active = false; };
+  }, [matchGtKey, teamMatches, user?.id, viewerIsMember]);
 
   const teamName = team?.name || "Team Name";
   const teamTag = team?.tag || "TAG";
@@ -415,15 +437,15 @@ export default function TeamPage() {
 
       const { data: identityRows, error: identitiesError } = await supabase.rpc("gb_team_roster_identities", { p_team_id: teamId });
       setRosterError(identitiesError ? `Roster identities could not be loaded: ${identitiesError.message}` : "");
-      const identities = new Map<string, { display_name: string; has_verified_identity: boolean }>(
-        (identityRows || []).map((row: { user_id: string; display_name: string; has_verified_identity: boolean }) => [row.user_id, row]),
+      const identities = new Map<string, { display_name: string; has_gaming_id: boolean }>(
+        (identityRows || []).map((row: { user_id: string; display_name: string; has_gaming_id: boolean }) => [row.user_id, row]),
       );
 
       const loadedRoster = members.filter((member) => identities.has(String(member.user_id))).map((member) => {
         const profile = profileMap[member.user_id] || {};
         const identity = identities.get(String(member.user_id));
         const username = identity?.display_name || profile.username || "Player";
-        const hasGamingId = identity?.has_verified_identity === true;
+        const hasGamingId = identity?.has_gaming_id === true;
 
         return {
           user_id: member.user_id,
@@ -1041,7 +1063,9 @@ export default function TeamPage() {
                             <td className={resultClass(match, teamId)}>
                               {resultText(match, teamId) === "W" ? "Win" : resultText(match, teamId) === "L" ? "Loss" : resultText(match, teamId)}
                             </td>
-                            <td><Link href={`/matches/${match.id}`}>Details</Link></td>
+                            <td><Link href={`/matches/${match.id}`}>Details</Link>
+                              {!!matchGts[match.id]?.length && <div>{matchGts[match.id].join(", ")}</div>}
+                            </td>
                           </tr>
                           );
                         })}
@@ -1049,6 +1073,7 @@ export default function TeamPage() {
                         </table>
                       </div>
                     )}
+                    {matchGtError && <div className="team-follow-error" role="alert">Match GTs could not be loaded: {matchGtError}</div>}
                   </div>
 
                 <div className="panel" id="roster">

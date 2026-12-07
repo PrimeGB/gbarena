@@ -1,12 +1,11 @@
-import { adminClient } from "@/lib/paypalServer";
-import { OPENID_NS, readState, returnTo, stateCookie, stateMethod, STATE_TTL_MS, STEAM_ENDPOINT } from "../state";
+import { OPENID_NS, readState, returnTo, stateCookie, STATE_TTL_MS, STEAM_ENDPOINT } from "../state";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const redirect = (result: string, success = false) => new Response(null, {
     status: 302,
     headers: {
-      Location: `${url.origin}/profile/edit?platform=pc&${success ? "steam_link" : "steam_error"}=${result}`,
+      Location: `${url.origin}/profile/edit?platform=pc&focus=gaming-account&${success ? "steam_name" : "steam_error"}=${encodeURIComponent(result)}`,
       "Set-Cookie": stateCookie(url.origin),
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
@@ -14,30 +13,12 @@ export async function GET(request: Request) {
   });
 
   try {
-    const state = readState(request, true);
+    const state = readState(request);
     if (!state || url.searchParams.get("state") !== state.nonce) return redirect("invalid_state");
     const params = url.searchParams;
     for (const key of new Set(params.keys())) {
       if (params.getAll(key).length !== 1) return redirect("invalid");
     }
-    const admin = adminClient();
-    const expire = async (processing = false) => {
-      const { error } = await admin.from("gaming_identity_links").update({ status: "expired" })
-        .eq("user_id", state.userId).eq("provider", "steam")
-        .eq("status", processing ? "failed" : "pending")
-        .eq("verification_method", stateMethod(state.nonce, processing))
-        .lte("verification_expires_at", new Date().toISOString()).select("user_id").maybeSingle();
-      return redirect(error ? "unavailable" : "expired_or_replayed");
-    };
-    if (state.expires <= Date.now()) return await expire();
-    // Claim once before contacting Steam; even concurrent callbacks cannot reuse a state.
-    const { data: claimed, error: claimError } = await admin.from("gaming_identity_links")
-      .update({ status: "failed", verification_method: stateMethod(state.nonce, true) })
-      .eq("user_id", state.userId).eq("provider", "steam").eq("status", "pending")
-      .eq("verification_method", stateMethod(state.nonce))
-      .gt("verification_expires_at", new Date().toISOString()).select("user_id").maybeSingle();
-    if (claimError) return redirect("unavailable");
-    if (!claimed) return await expire();
     if (params.get("openid.mode") === "cancel") return redirect("cancelled");
 
     const steamId = params.get("openid.claimed_id")?.match(/^https:\/\/steamcommunity\.com\/openid\/id\/(\d{17})$/)?.[1];
@@ -76,19 +57,14 @@ export async function GET(request: Request) {
         lines.some((line) => line.startsWith("is_valid:") && line !== "is_valid:true")) {
       return redirect("invalid");
     }
-    if (state.expires <= Date.now()) return await expire(true);
-    const { data: saved, error: saveError } = await admin.from("gaming_identity_links").update({
-      status: "verified",
-      verified_account_id: steamId,
-      verified_at: new Date().toISOString(),
-      verification_method: "steam_openid",
-      verification_expires_at: null,
-    }).eq("user_id", state.userId).eq("provider", "steam").eq("status", "failed")
-      .eq("verification_method", stateMethod(state.nonce, true))
-      .gt("verification_expires_at", new Date().toISOString()).select("user_id").maybeSingle();
-    if (saveError) return redirect(saveError.code === "23505" ? "account_already_linked" : "unavailable");
-    if (!saved) return await expire(true);
-    return redirect("verified", true);
+    if (state.expires <= Date.now()) return redirect("expired");
+    const profile = await fetch(`https://steamcommunity.com/profiles/${steamId}?xml=1`, {
+      signal: AbortSignal.timeout(4000), redirect: "error", cache: "no-store",
+    });
+    if (!profile.ok) return redirect("unavailable");
+    const name = (await profile.text()).match(/<steamID><!\[CDATA\[(.*?)\]\]><\/steamID>/)?.[1]?.trim().slice(0, 40);
+    if (!name || /^\d{17}$/.test(name)) return redirect("unavailable");
+    return redirect(name, true);
   } catch {
     console.error("Steam verification could not be completed.");
     return redirect("unavailable");

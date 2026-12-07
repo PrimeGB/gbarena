@@ -1,19 +1,16 @@
 export type MatchRosterIdentity = {
   user_id: string;
   username: string | null;
-  is_verified: boolean | null;
-  verified_account_id: string | null;
+  account_id: string | null;
 };
 
 export function matchRosterPlayers(rows: MatchRosterIdentity[]) {
   return rows.map((row) => {
-    const accountId = row.is_verified === true && typeof row.verified_account_id === "string"
-      ? row.verified_account_id.trim()
-      : "";
+    const accountId = typeof row.account_id === "string" ? row.account_id.trim() : "";
     return {
       id: row.user_id,
       username: row.username || "Player",
-      isVerified: !!accountId,
+      hasGamingId: !!accountId,
       accountId: accountId || null,
     };
   });

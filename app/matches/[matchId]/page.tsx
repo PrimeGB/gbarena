@@ -2006,9 +2006,6 @@ export default function MatchDetailsPage() {
                             </span>
                             <span className="roster-name">
                               {matchAccountDisplay(participant.account_id_at_match)}
-                              {match.category === "tactical-shooters" && match.game === "counter-strike-2"
-                                && participant.platform === "pc" && /^\d{17}$/.test(participant.account_id_at_match || "")
-                                && <small><a href={`https://steamcommunity.com/profiles/${participant.account_id_at_match}`} target="_blank" rel="noopener noreferrer">Steam profile</a></small>}
                               <small>Stored at match · {participant.username_at_match}{participant.platform ? ` · ${prettyText(participant.platform)}` : ""}</small>
                             </span>
                           </div>

@@ -27,56 +27,18 @@ The manually dispatched GitHub Actions workflow requires those values in the
 `e2e` environment and refuses the production database. Protect that environment
 and use credentials for a separate, isolated test project.
 
-## Gaming account verification (release work in progress)
+## Saved gaming IDs and roster display
 
-Steam linking uses Steam's OpenID ownership check and stores the verified
-SteamID64 server-side. It requires the existing Supabase service-role key and
-an HTTPS origin. Users can unlink the account and link again; OpenID does not
-provide automatic revocation notifications. A SteamID64 is an account identifier, not proof of an
-Activision, EA, Epic, or other game's invite handle. Do not treat typed
-profile or game IDs, or historical staff verification flags, as ownership
-proof.
+Players can save gaming IDs in their profile and choose whether public team
+rosters show their username or the saved GT for that team's platform and game.
+If there is no corresponding GT, the roster shows their username. Saved IDs
+are not proof of platform account ownership. Match lineups use saved GTs
+regardless of that preference; game invitations are arranged by the players,
+not sent automatically. A numeric SteamID64 is not a playable GT.
 
-Xbox verification requires access to the relevant Xbox services through
-[Xbox partner onboarding](https://learn.microsoft.com/en-us/gaming/game-publishing/onboarding/overview).
-Microsoft's documented [partner XSTS flow](https://docs.xbox.com/services/xbox-services/fundamentals/s2s-auth-calls/service-authentication/live-title-service-authentication)
-requires publisher-level relying-party configuration, an encryption certificate,
-and title-level web-service endpoint configuration; access for this site and
-its games has not been established.
-PlayStation verification requires approval and the account-linking
-documentation from [PlayStation Partners](https://partners.playstation.net/).
-Neither integration is configured here; no Xbox or PlayStation identity is
-verified merely by entering it. No provider access, subscription, or approval
-is implied.
-
-This feature is **not ready for release**. Team creation does not require
-verification. New non-owner memberships require a verified account supported
-for their game and platform. Counter-Strike 2 on PC supports a Steam OpenID
-identity: SteamID64 identifies the player for manual Steam profile lookup,
-but is not a verified display gamertag. It does not send game invitations.
-Other games remain unavailable for new membership and match participation
-until their actual identity requirements and ownership methods are supported;
-Steam ownership does not prove an Activision, Epic, EA, or other game ID.
-The draft migrations and provider flow still need integration testing against
-an isolated copy of the actual schema, including the real scheduler and
-existing database permissions. Do not apply them in production.
-
-The draft keeps historical match records, but hides historical account IDs
-from the match identity API because their ownership was not verified. Choosing
-gamertag display requires a verified handle for an existing roster; otherwise
-the roster uses the username. The current draft has no verified display
-gamertag provider, so this choice is unavailable.
-
-### Rollback preparation
-
-Do not apply these draft migrations. Before any eventual rollout, verify a
-restorable database backup and rehearse the application and database rollback
-together against an isolated copy of the actual schema. Preserve identity,
-team and match rows and the historical snapshot columns; do not drop tables
-or restore unverified IDs as trusted identities. The prior application expects
-legacy column grants and functions, so reverting only the application is not
-proven safe. A concrete rollback must be tested against the final migration
-and deployment order before release.
+The draft database migrations have not been applied to production. Rehearse
+them and any application rollback against an isolated copy of the actual
+schema and verify a restorable backup before a future release.
 
 ## Current Status
 

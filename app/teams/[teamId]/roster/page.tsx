@@ -26,7 +26,7 @@ type RosterMember = {
   user_id: string;
   role: TeamRole;
   username: string;
-  has_verified_identity: boolean;
+  has_gaming_id: boolean;
   gb_rank_points: number;
   gb_wins: number;
   gb_losses: number;
@@ -305,8 +305,8 @@ export default function EditRosterPage() {
       return;
     }
 
-    const identityMap = new Map<string, { display_name: string; has_verified_identity: boolean }>(
-      (identityRows || []).map((row: { user_id: string; display_name: string; has_verified_identity: boolean }) => [row.user_id, row]),
+    const identityMap = new Map<string, { display_name: string; has_gaming_id: boolean }>(
+      (identityRows || []).map((row: { user_id: string; display_name: string; has_gaming_id: boolean }) => [row.user_id, row]),
     );
 
     const profileMap: Record<string, RosterProfile> = {};
@@ -330,7 +330,7 @@ export default function EditRosterPage() {
       rankMap[String(profile.id)] = index + 1;
     });
 
-    const loadedRoster = members.map((member) => {
+    const loadedRoster = members.filter((member) => identityMap.has(String(member.user_id))).map((member) => {
       const profile = profileMap[String(member.user_id)] || {};
       const identity = identityMap.get(String(member.user_id));
 
@@ -338,14 +338,14 @@ export default function EditRosterPage() {
         user_id: String(member.user_id),
         role: normalizeRole(member.role),
         username: identity?.display_name || profile.username || "Player",
-        has_verified_identity: identity?.has_verified_identity === true,
+        has_gaming_id: identity?.has_gaming_id === true,
         gb_rank_points: Number(profile.gb_rank_points || 0),
         gb_wins: Number(profile.gb_wins || 0),
         gb_losses: Number(profile.gb_losses || 0),
         gb_place: rankMap[String(member.user_id)] || null,
         eligibility: eligibilityStatus(
           member,
-          identity?.has_verified_identity === true
+          identity?.has_gaming_id === true
         ),
       } as RosterMember;
     });
@@ -995,10 +995,10 @@ export default function EditRosterPage() {
                         </td>
 
                         <td className="gamertag">
-                          {member.has_verified_identity ? (
-                            "Verified"
+                          {member.has_gaming_id ? (
+                            "GT saved"
                           ) : (
-                            <span className="no-id">Not verified</span>
+                            <span className="no-id">No GT saved</span>
                           )}
                         </td>
 

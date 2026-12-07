@@ -232,6 +232,37 @@ function MatchFinderContent() {
   const [viewMatch, setViewMatch] = useState<MatchPost | null>(null);
   const [cancelMatch, setCancelMatch] = useState<MatchPost | null>(null);
   const [viewerRole, setViewerRole] = useState<TeamRole>("member");
+  const [postingIdentityState, setPostingIdentityState] = useState<{
+    key: string; gamertags: Record<string, string[]>; error: string;
+  }>({ key: "", gamertags: {}, error: "" });
+  const postingIdentityKey = JSON.stringify([user?.id, viewerTeamId, matches.map((match) => match.id)]);
+  const postingGamertags = postingIdentityState.key === postingIdentityKey ? postingIdentityState.gamertags : {};
+  const postingGamertagsError = postingIdentityState.key === postingIdentityKey ? postingIdentityState.error : "";
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!user?.id || !viewerTeamId || !matches.length) return;
+
+    async function loadPostingGamertags() {
+      const results = await Promise.all(matches.map(async (match) => {
+        const { data, error } = await supabase.rpc("gb_match_post_roster_identities", {
+          p_post_id: match.id,
+          p_viewer_team_id: viewerTeamId,
+        });
+        if (error) throw new Error(error.message);
+        const rows = (data || []) as { account_id: string | null }[];
+        return [match.id, rows.map((row) => row.account_id?.trim() || "GT unavailable")] as const;
+      }));
+      if (!cancelled) setPostingIdentityState({ key: postingIdentityKey, gamertags: Object.fromEntries(results), error: "" });
+    }
+
+    void loadPostingGamertags().catch((error: unknown) => {
+      if (!cancelled) setPostingIdentityState({
+        key: postingIdentityKey, gamertags: {}, error: error instanceof Error ? error.message : "Could not load posted GTs.",
+      });
+    });
+    return () => { cancelled = true; };
+  }, [matches, user?.id, viewerTeamId, postingIdentityKey]);
 
   const viewerCanManageMatches = canManageMatches(viewerRole);
 
@@ -267,14 +298,14 @@ function MatchFinderContent() {
 
       if (error) {
         if (!cancelled) {
-          setAcceptanceError("Could not load your verified team roster: " + error.message);
+          setAcceptanceError("Could not load your team roster: " + error.message);
           setLoadingAcceptingRoster(false);
         }
         return;
       }
 
       const eligible = matchRosterPlayers((data || []) as MatchRosterIdentity[])
-        .filter((player) => player.isVerified);
+        .filter((player) => player.hasGamingId);
 
       if (!cancelled) {
         setAcceptingRoster(eligible);
@@ -331,7 +362,7 @@ function MatchFinderContent() {
     const allOpenPosts = ((data || []) as MatchPost[]).filter((post) => post.platform === platform || post.crossplay);
     setMatches(allOpenPosts.filter((post) => !isPostPastTime(post)));
     setHasLoaded(true);
-  }, [platform, category, game, ladder, setMatches, setHasLoaded]);
+  }, [platform, category, game, ladder, setPageError, setMatches, setHasLoaded]);
 
   // Effect 1: Handles Initial Load & Sets up the Realtime Database Listener
   useEffect(() => {
@@ -441,11 +472,11 @@ function MatchFinderContent() {
 
     const requiredPlayers = requiredMatchPlayers(confirmMatch.players);
     if (selectedAcceptingRoster.length !== requiredPlayers) {
-      setAcceptanceError(`Select exactly ${requiredPlayers} rostered players with a verified gaming ID.`);
+      setAcceptanceError(`Select exactly ${requiredPlayers} rostered players with a saved gaming GT.`);
       return;
     }
     if (selectedAcceptingRoster.some((id) => !acceptingRoster.some((player) => player.id === id))) {
-      setAcceptanceError("Only players with a verified gaming ID can be selected.");
+      setAcceptanceError("Only players with a saved gaming GT can be selected.");
       return;
     }
 
@@ -796,7 +827,9 @@ function MatchFinderContent() {
 
                       return (
                         <div className="match-row" key={match.id}>
-                          <div className="match-cell players">{match.players}</div>
+                          <div className="match-cell players">{match.players}
+                            {!!postingGamertags[match.id]?.length && <span className="rules-meta">{postingGamertags[match.id].join(", ")}</span>}
+                          </div>
                           <div className="match-cell mode">{rapidRoyalDisplayName(match.game_mode)}<span className="mode-preset">{rapidRoyalDisplayName(match.preset || "Rules not specified")}</span></div>
                           <div className="match-cell rules-type">{match.best_of}<span className="rules-meta">{prettyText(match.platform)} · Cross Play {match.crossplay ? "On" : "Off"}</span></div>
                           <div className="match-cell time">{formatMatchTime(match)}</div>
@@ -860,6 +893,9 @@ function MatchFinderContent() {
                 <br />
                 Time: {formatMatchTime(confirmMatch)}
               </div>
+              <p>Opponent GTs: {postingGamertags[confirmMatch.id]?.join(", ") || "Unavailable"}</p>
+              {postingGamertagsError && <p role="alert">Could not load opponent GTs: {postingGamertagsError}</p>}
+              <p>Game invitations are not sent automatically.</p>
               <button className="view-rules-link" type="button" onClick={() => setViewMatch(confirmMatch)}>View all posted rules before accepting</button>
               {confirmMatch.platform !== platform && (
                 <p className="accept-roster-note">Cross-play match: make sure both teams&apos; game versions can play together.</p>
@@ -868,7 +904,6 @@ function MatchFinderContent() {
                 {requiredMatchPlayers(confirmMatch.players) === 1 && acceptingRoster.length === 1
                   ? "Your eligible player is selected automatically."
                   : `Select ${requiredMatchPlayers(confirmMatch.players)} eligible ${requiredMatchPlayers(confirmMatch.players) === 1 ? "player" : "players"} for your match lineup.`}
-                {platform === "pc" && " A verified Steam ID identifies the Steam account, not a game-specific invite handle."}
               </div>
               {loadingAcceptingRoster ? (
                 <div className="accept-roster-note">Loading eligible team roster...</div>
@@ -896,7 +931,7 @@ function MatchFinderContent() {
                 </div>
               ) : (
                 <div className="accept-roster-note">
-                  No eligible players have a verified identity supported for this game on {prettyText(platform)}.
+                  No eligible players have a saved GT for {prettyText(platform)}. Add one in <Link href="/profile/edit?focus=gaming-account">profile settings</Link>.
                 </div>
               )}
               {acceptanceError && <p className="accept-roster-note" role="alert">{acceptanceError}</p>}
@@ -945,6 +980,8 @@ function MatchFinderContent() {
                 <br />
                 Time: {formatMatchTime(viewMatch)}
               </div>
+              <p>Posted GTs: {postingGamertags[viewMatch.id]?.join(", ") || "Sign in with a compatible team to view GTs."}</p>
+              {postingGamertagsError && <p role="alert">Could not load posted GTs: {postingGamertagsError}</p>}
               <strong>Posted settings</strong>
               {postedRuleSettings(viewMatch).length ? (
                 <div className="posted-rules">

@@ -1,31 +1,76 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { supabase } from "../../../lib/supabase";
+import { useUser } from "../../../lib/useUser";
+
+type MatchHistory = {
+  id: string;
+  teamName: string;
+  opponent: string;
+  platform: string;
+  result: string;
+  xp: number | null;
+  date: string;
+  gamertags: string[];
+};
+
 export default function ProfileMatchesPage() {
-  const matches = [
-    {
-      teamName: "Nova Elite",
-      platform: "Xbox",
-      result: "Win",
-      xp: "+125 XP",
-      opponent: "Ghost Ops",
-      date: "Today",
-    },
-    {
-      teamName: "Nova Elite",
-      platform: "PlayStation",
-      result: "Loss",
-      xp: "-40 XP",
-      opponent: "Toxic Gaming",
-      date: "Yesterday",
-    },
-    {
-      teamName: "Ghost Ops",
-      platform: "PC",
-      result: "Win",
-      xp: "+95 XP",
-      opponent: "Zero Hour",
-      date: "This Week",
-    },
-  ];
+  const { user, loading } = useUser();
+  const [history, setHistory] = useState<{ userId: string; matches: MatchHistory[]; error: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!user?.id) return;
+    const userId = user.id;
+    async function loadHistory() {
+      const { data: participantRows, error: participantError } = await supabase.from("match_participants")
+        .select("match_id,team_id,team_name_at_match").eq("user_id", userId);
+      if (participantError) throw new Error(participantError.message);
+      const participants = participantRows || [];
+      const ids = [...new Set(participants.map((row) => row.match_id))];
+      if (!ids.length) return [];
+      const [matchResult, xpResult] = await Promise.all([
+        supabase.from("matches").select("id,posting_team_id,accepting_team_id,platform,status,winning_team_id,losing_team_id,match_time,created_at").in("id", ids).order("created_at", { ascending: false }),
+        supabase.from("xp_ledger").select("match_id,xp").eq("user_id", userId).in("match_id", ids),
+      ]);
+      if (matchResult.error) throw new Error(matchResult.error.message);
+      if (xpResult.error) throw new Error(xpResult.error.message);
+      const rows = matchResult.data || [];
+      const teamIds = [...new Set(rows.flatMap((row) => [row.posting_team_id, row.accepting_team_id]).filter(Boolean))];
+      const teamResult = teamIds.length ? await supabase.from("teams").select("id,name").in("id", teamIds) : { data: [], error: null };
+      if (teamResult.error) throw new Error(teamResult.error.message);
+      const teams = new Map((teamResult.data || []).map((team) => [team.id, team.name]));
+      return Promise.all(rows.map(async (row) => {
+        const participant = participants.find((entry) => entry.match_id === row.id);
+        const opponentId = participant?.team_id === row.posting_team_id ? row.accepting_team_id : row.posting_team_id;
+        const identityResult = await supabase.rpc("gb_match_participant_identities", { p_match_id: row.id });
+        if (identityResult.error) throw new Error(identityResult.error.message);
+        const identityRows = (identityResult.data || []) as { account_id_at_match: string | null }[];
+        const xp = (xpResult.data || []).filter((entry) => entry.match_id === row.id);
+        return {
+          id: row.id,
+          teamName: participant?.team_name_at_match || teams.get(participant?.team_id) || "Team unavailable",
+          opponent: teams.get(opponentId) || "Team unavailable",
+          platform: row.platform || "Unknown",
+          result: row.winning_team_id === participant?.team_id ? "Win" : row.losing_team_id === participant?.team_id ? "Loss" : row.status || "Pending",
+          xp: xp.length ? xp.reduce((sum, entry) => sum + Number(entry.xp || 0), 0) : null,
+          date: row.match_time || row.created_at || "Unknown",
+          gamertags: identityRows.map((entry) => entry.account_id_at_match?.trim() || "GT unavailable"),
+        };
+      }));
+    }
+    void loadHistory().then((matches) => {
+      if (active) setHistory({ userId, matches, error: "" });
+    }).catch((error: unknown) => {
+      if (active) setHistory({ userId, matches: [], error: error instanceof Error ? error.message : "Could not load matches." });
+    });
+    return () => { active = false; };
+  }, [user?.id]);
+
+  const current = history?.userId === user?.id ? history : null;
+  const matches = current?.matches || [];
 
   return (
     <>
@@ -246,7 +291,13 @@ export default function ProfileMatchesPage() {
           <div className="box-title">Recent Matches</div>
 
           <div className="box-body">
-            {matches.length === 0 ? (
+            {loading || (user && !current) ? (
+              <div className="empty-message" role="status">Loading matches...</div>
+            ) : !user ? (
+              <div className="empty-message"><Link href="/login">Sign in</Link> to view your matches.</div>
+            ) : current?.error ? (
+              <div className="empty-message" role="alert">Matches could not be loaded: {current.error}</div>
+            ) : matches.length === 0 ? (
               <div className="empty-message">
                 <strong>No matches yet.</strong>
                 Join a ladder or tournament to start building your record.
@@ -266,15 +317,17 @@ export default function ProfileMatchesPage() {
 
                 <tbody>
                   {matches.map((match) => (
-                    <tr key={`${match.teamName}-${match.opponent}-${match.date}`}>
+                    <tr key={match.id}>
                       <td>{match.teamName}</td>
-                      <td>{match.opponent}</td>
+                      <td><Link href={`/matches/${match.id}`}>{match.opponent}</Link>
+                        {!!match.gamertags.length && <div>GTs: {match.gamertags.join(", ")}</div>}
+                      </td>
                       <td>{match.platform}</td>
                       <td className={match.result === "Win" ? "win" : "loss"}>
                         {match.result}
                       </td>
-                      <td className={match.xp.startsWith("+") ? "xp-positive" : "xp-negative"}>
-                        {match.xp}
+                      <td className={match.xp !== null && match.xp >= 0 ? "xp-positive" : "xp-negative"}>
+                        {match.xp === null ? "—" : `${match.xp > 0 ? "+" : ""}${match.xp} XP`}
                       </td>
                       <td>{match.date}</td>
                     </tr>

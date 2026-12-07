@@ -140,11 +140,11 @@ function CreateMatchForm() {
   const [crossplay, setCrossplay] = useState<CrossPlayType>("Off");
   const [players, setPlayers] = useState(playerOptions[0]);
   const [teamRoster, setTeamRoster] = useState<
-    { id: string; username: string; isVerified: boolean; accountId: string | null }[]
+    { id: string; username: string; hasGamingId: boolean; accountId: string | null }[]
   >([]);
   const [selectedRosterPlayers, setSelectedRosterPlayers] = useState<string[]>([]);
   const eligibleTeamRoster = useMemo(
-    () => teamRoster.filter((player) => player.isVerified),
+    () => teamRoster.filter((player) => player.hasGamingId),
     [teamRoster],
   );
   const [matchDateTime, setMatchDateTime] = useState(() =>
@@ -215,7 +215,7 @@ function CreateMatchForm() {
       if (error) {
         setTeamRoster([]);
         setSelectedRosterPlayers([]);
-        setPostError("Verified team roster could not be loaded: " + error.message);
+        setPostError("Team roster could not be loaded: " + error.message);
         return;
       }
 
@@ -312,7 +312,7 @@ function CreateMatchForm() {
 
     if (eligibleTeamRoster.length < rosterLimit) {
       setPostError(
-        `This ${ladderName} match requires ${rosterLimit} eligible (green) rostered players with a verified ${platformName} ID.`,
+        `This ${ladderName} match requires ${rosterLimit} eligible (green) rostered players with a saved ${platformName} GT.`,
       );
       return;
     }
@@ -323,7 +323,7 @@ function CreateMatchForm() {
     }
 
     if (selectedRosterPlayers.some((id) => !eligibleTeamRoster.some((player) => player.id === id))) {
-      setPostError("Only eligible (green) rostered players with a verified platform ID can be selected.");
+      setPostError("Only eligible (green) rostered players with a saved platform GT can be selected.");
       return;
     }
 
@@ -902,13 +902,12 @@ function CreateMatchForm() {
                           <label>Match Roster</label>
                           <div>
                             <div className="small-note">
-                              Select exactly {rosterLimit} eligible (green) players with a verified identity supported for this game on {platformName}.
-                              {platform === "pc" && " A verified Steam ID identifies the Steam account, not a game-specific invite handle."}
+                              Select exactly {rosterLimit} eligible (green) players with a saved GT for {platformName}.
                             </div>
                             <div className="roster-picker">
                               {teamRoster.map((player) => {
                                 const isSelected = selectedRosterPlayers.includes(player.id);
-                                const isEligible = player.isVerified;
+                                const isEligible = player.hasGamingId;
 
                                 return (
                                   <button
@@ -931,7 +930,7 @@ function CreateMatchForm() {
                         <div className="row row-wide">
                           <label>Match Roster</label>
                           <div className="small-note error-note">
-                            No eligible match roster is available. Match play requires a verified identity supported for this game.
+                            No eligible match roster is available. Players can add a GT in <Link href="/profile/edit?focus=gaming-account">profile settings</Link>.
                           </div>
                         </div>
                       )}

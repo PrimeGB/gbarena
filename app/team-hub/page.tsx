@@ -1444,7 +1444,6 @@ function TeamHubContent() {
                           </div>
 
                           {createError && <div className="create-error" role="alert">{createError}{" "}
-                            {createError.toLowerCase().includes("verified linked gaming account") && <Link href="/profile/edit?focus=gaming-account">Link a gaming account in profile settings</Link>}
                           </div>}
                         </div>
                       </div>

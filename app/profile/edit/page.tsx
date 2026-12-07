@@ -31,14 +31,6 @@ type EarnedAward = {
 
 type EditTab = "main" | "awards" | "friends" | "settings";
 
-type GamingIdentity = {
-  provider: "steam" | "xbox" | "playstation";
-  status: "pending" | "verified" | "failed" | "expired";
-  verified_account_id: string | null;
-  verified_at: string | null;
-  verification_method: string | null;
-};
-
 function EditProfileContent() {
   return <EditProfileForm />;
 }
@@ -55,7 +47,7 @@ function EditProfileForm() {
     const tab = searchParams.get("tab");
     return tab === "awards" || tab === "friends" || tab === "settings" ? tab : "main";
   });
-  const [gamertagsOpen, setGamertagsOpen] = useState(() => searchParams.get("focus") === "gaming-account" || !!searchParams.get("steam_link") || !!searchParams.get("steam_error"));
+  const [gamertagsOpen, setGamertagsOpen] = useState(() => searchParams.get("focus") === "gaming-account" || !!searchParams.get("steam_name") || !!searchParams.get("steam_error"));
 
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -70,17 +62,19 @@ function EditProfileForm() {
   const [gtPlaystation, setGtPlaystation] = useState("");
   const [gtNintendo, setGtNintendo] = useState("");
   const [gtPc, setGtPc] = useState("");
+  const loadedGamingIds = useRef<{
+    xbox: string; playstation: string; nintendo: string; pc: string;
+    xboxAlias: string | null; playstationAlias: string | null; nintendoAlias: string | null; pcAlias: string | null;
+  } | null>(null);
   const [identityDisplayPreference, setIdentityDisplayPreference] = useState<"username" | "gamertag">("username");
-  const [verifiedRosterGamertagAvailable, setVerifiedRosterGamertagAvailable] = useState(false);
-  const [identities, setIdentities] = useState<GamingIdentity[]>([]);
   const [identityError, setIdentityError] = useState("");
   const [steamLinking, setSteamLinking] = useState(false);
+  const steamName = searchParams.get("steam_name")?.trim().slice(0, 40) || "";
   const [steamError] = useState(() => {
     const error = searchParams.get("steam_error");
     if (!error) return "";
-    if (error === "account_already_linked") return "This Steam account is already linked to another GameBattles account.";
-    if (error === "unavailable") return "Steam verification is unavailable. Please try again.";
-    return "Steam sign-in could not be verified. Please try again.";
+    if (error === "unavailable") return "Steam sign-in is unavailable. Please try again.";
+    return "Steam sign-in could not be completed. Please try again.";
   });
   const [displayAwards, setDisplayAwards] = useState<string[]>([]);
   const [earnedAwards, setEarnedAwards] = useState<EarnedAward[]>([]);
@@ -166,10 +160,21 @@ function EditProfileForm() {
           throw new Error(`Gaming IDs could not be loaded${legacyError ? `: ${legacyError.message}` : "."}`);
         }
         const legacyIds = legacyRows?.[0];
-        setGtXbox(legacyIds?.gt_xbox || "");
-        setGtPlaystation(legacyIds?.gt_playstation || "");
-        setGtNintendo(legacyIds?.gt_nintendo || "");
-        setGtPc(legacyIds?.gt_pc || "");
+        const loadedIds = {
+          xbox: legacyIds?.gt_xbox || legacyIds?.xbox_gt || "",
+          playstation: legacyIds?.gt_playstation || legacyIds?.psn_gt || "",
+          nintendo: legacyIds?.gt_nintendo || legacyIds?.nintendo_gt || "",
+          pc: legacyIds?.gt_pc || legacyIds?.pc_gt || "",
+          xboxAlias: legacyIds?.xbox_gt || null,
+          playstationAlias: legacyIds?.psn_gt || null,
+          nintendoAlias: legacyIds?.nintendo_gt || null,
+          pcAlias: legacyIds?.pc_gt || null,
+        };
+        loadedGamingIds.current = loadedIds;
+        setGtXbox(loadedIds.xbox);
+        setGtPlaystation(loadedIds.playstation);
+        setGtNintendo(loadedIds.nintendo);
+        setGtPc(loadedIds.pc);
         setLegacyIdsReady(true);
 
         let loadedAwards: EarnedAward[] = [];
@@ -208,21 +213,6 @@ function EditProfileForm() {
           awardsDraft.current = slots;
           setDisplayAwards(slots);
           setAwardsReady(!awardsError);
-        }
-
-        const { data: identityRows, error: identitiesError } = await supabase
-          .from("gaming_identity_links")
-          .select("provider,status,verified_account_id,verified_at,verification_method")
-          .eq("user_id", currentUser.id);
-        if (identitiesError) setIdentityError(`Verified accounts could not be loaded: ${identitiesError.message}`);
-        else setIdentities((identityRows || []) as GamingIdentity[]);
-
-        const { data: canDisplayGamertag, error: displayError } = await supabase.rpc("gb_my_verified_roster_gamertag_available");
-        if (displayError) {
-          setIdentityError(`Gamertag display availability could not be loaded: ${displayError.message}`);
-          setVerifiedRosterGamertagAvailable(false);
-        } else {
-          setVerifiedRosterGamertagAvailable(canDisplayGamertag === true);
         }
 
         const { data: privateRows, error: privateError } = await supabase
@@ -301,40 +291,15 @@ function EditProfileForm() {
       });
       const result = await response.json() as { url?: string; error?: string };
       if (!response.ok || !result.url) {
-        if (result.error === "already_linked") throw new Error("A verified Steam account is already linked.");
-        throw new Error("Steam verification could not be started. Please try again.");
+        throw new Error("Steam sign-in could not be started. Please try again.");
       }
       const destination = new URL(result.url);
       if (destination.origin !== "https://steamcommunity.com" || destination.pathname !== "/openid/login") {
-        throw new Error("Steam verification returned an invalid destination.");
+        throw new Error("Steam sign-in returned an invalid destination.");
       }
       window.location.assign(destination.href);
     } catch (error) {
-      setIdentityError(error instanceof Error ? error.message : "Steam verification could not be started.");
-      setSteamLinking(false);
-    }
-  }
-
-  async function unlinkSteam() {
-    setSteamLinking(true);
-    setIdentityError("");
-    try {
-      const { data: { session }, error } = await supabase.auth.getSession();
-      if (error || !session?.access_token) throw new Error("Please sign in again before unlinking Steam.");
-      const response = await fetch("/api/steam/login", {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      if (!response.ok) throw new Error("Steam could not be unlinked. Please try again.");
-      setIdentities((previous) => previous.map((identity) => identity.provider === "steam"
-        ? { ...identity, status: "expired", verified_account_id: null, verified_at: null, verification_method: null }
-        : identity));
-      const { data: available, error: availabilityError } = await supabase.rpc("gb_my_verified_roster_gamertag_available");
-      setVerifiedRosterGamertagAvailable(!availabilityError && available === true);
-      if (availabilityError) setIdentityError(`Steam was unlinked, but gamertag display availability could not be loaded: ${availabilityError.message}`);
-    } catch (error) {
-      setIdentityError(error instanceof Error ? error.message : "Steam could not be unlinked.");
-    } finally {
+      setIdentityError(error instanceof Error ? error.message : "Steam sign-in could not be started.");
       setSteamLinking(false);
     }
   }
@@ -612,10 +577,14 @@ function EditProfileForm() {
       const updateData: {
         profile_glow: string | null;
         profile_status_private: boolean;
-        gt_xbox: string | null;
-        gt_playstation: string | null;
-        gt_nintendo: string | null;
-        gt_pc: string | null;
+        gt_xbox?: string | null;
+        gt_playstation?: string | null;
+        gt_nintendo?: string | null;
+        gt_pc?: string | null;
+        xbox_gt?: string | null;
+        psn_gt?: string | null;
+        nintendo_gt?: string | null;
+        pc_gt?: string | null;
         identity_display_preference: "username" | "gamertag";
         avatar_url?: string;
         logo_url?: null;
@@ -624,12 +593,27 @@ function EditProfileForm() {
       } = {
         profile_glow: profileGlow || null,
         profile_status_private: currentStatus === "Private",
-        gt_xbox: gtXbox || null,
-        gt_playstation: gtPlaystation || null,
-        gt_nintendo: gtNintendo || null,
-        gt_pc: gtPc || null,
         identity_display_preference: identityDisplayPreference,
       };
+
+      const previousIds = loadedGamingIds.current;
+      if (!previousIds) throw new Error("Gaming IDs have not loaded. Please reload and try again.");
+      if (gtXbox !== previousIds.xbox) {
+        updateData.gt_xbox = gtXbox || null;
+        if (previousIds.xboxAlias) updateData.xbox_gt = gtXbox || null;
+      }
+      if (gtPlaystation !== previousIds.playstation) {
+        updateData.gt_playstation = gtPlaystation || null;
+        if (previousIds.playstationAlias) updateData.psn_gt = gtPlaystation || null;
+      }
+      if (gtNintendo !== previousIds.nintendo) {
+        updateData.gt_nintendo = gtNintendo || null;
+        if (previousIds.nintendoAlias) updateData.nintendo_gt = gtNintendo || null;
+      }
+      if (gtPc !== previousIds.pc) {
+        updateData.gt_pc = gtPc || null;
+        if (previousIds.pcAlias) updateData.pc_gt = gtPc || null;
+      }
 
       if (avatarUrl) {
         updateData.avatar_url = avatarUrl;
@@ -652,6 +636,13 @@ function EditProfileForm() {
 
       setHasChanges(false);
       setSavedMessage("Profile saved.");
+      loadedGamingIds.current = {
+        xbox: gtXbox, playstation: gtPlaystation, nintendo: gtNintendo, pc: gtPc,
+        xboxAlias: previousIds.xboxAlias ? gtXbox || null : null,
+        playstationAlias: previousIds.playstationAlias ? gtPlaystation || null : null,
+        nintendoAlias: previousIds.nintendoAlias ? gtNintendo || null : null,
+        pcAlias: previousIds.pcAlias ? gtPc || null : null,
+      };
       if (shouldLockLocation) {
         setInitialLocation(location);
         setLocationLocked(true);
@@ -1372,15 +1363,13 @@ function EditProfileForm() {
                     <div className="form-row">
                       <label htmlFor="identity-display-preference">Display GT or Username</label>
                       <select id="identity-display-preference" value={identityDisplayPreference} onChange={(event) => {
-                        if (event.target.value === "gamertag" && !verifiedRosterGamertagAvailable) return;
                         setIdentityDisplayPreference(event.target.value === "gamertag" ? "gamertag" : "username");
                         markChanged();
                       }}>
                         <option value="username">Display Username</option>
-                        <option value="gamertag" disabled={!verifiedRosterGamertagAvailable}>Display Gamertag (GT)</option>
+                        <option value="gamertag">Display Gamertag (GT)</option>
                       </select>
-                      <div className="field-note">Your choice applies to public team rosters. Matches use your verified gaming account.</div>
-                      {!verifiedRosterGamertagAvailable && <div className="field-note">A verified gamertag for a team roster is required to select gamertag display.</div>}
+                      <div className="field-note">Your choice applies to public team rosters. Matches use your saved GT. If no GT is saved for a roster, your username is shown.</div>
                     </div>
 
                     <details className="compact-section gamertags-section" open={gamertagsOpen} onToggle={(event) => setGamertagsOpen(event.currentTarget.open)}>
@@ -1389,27 +1378,17 @@ function EditProfileForm() {
                       <input value={gtXbox} onChange={(e) => { setGtXbox(e.target.value); markChanged(); }} placeholder="Xbox GT" style={{marginBottom:8}} />
                       <input value={gtPlaystation} onChange={(e) => { setGtPlaystation(e.target.value); markChanged(); }} placeholder="PlayStation ID" style={{marginBottom:8}} />
                       <input value={gtNintendo} onChange={(e) => { setGtNintendo(e.target.value); markChanged(); }} placeholder="Nintendo ID" style={{marginBottom:8}} />
-                      <input ref={gamingAccountIdInputRef} value={gtPc} onChange={(e) => { setGtPc(e.target.value); markChanged(); }} placeholder="PC / Steam ID" style={{marginBottom:8}} />
+                      <input ref={gamingAccountIdInputRef} value={gtPc} onChange={(e) => { setGtPc(e.target.value); markChanged(); }} placeholder="PC / Steam GT" style={{marginBottom:8}} />
                       <button
                         className="save-button"
                         type="button"
-                        onClick={() => void (identities.some((identity) => identity.provider === "steam" && identity.status === "verified") ? unlinkSteam() : linkWithSteam())}
+                        onClick={() => void linkWithSteam()}
                         disabled={steamLinking}
                       >
-                        {steamLinking ? "Updating Steam link..." : identities.some((identity) => identity.provider === "steam" && identity.status === "verified") ? "Unlink Steam" : "Link with Steam"}
+                        {steamLinking ? "Opening Steam..." : "Use Steam profile name"}
                       </button>
-                      <div className="field-note">Typed IDs are not verified. A verified linked account is required to join a team.</div>
-                      <div className="field-note">Steam linking confirms your Steam account. Counter-Strike 2 uses your verified Steam ID; automatic game invitations are not available.</div>
-                      {(["steam", "xbox", "playstation"] as const).map((provider) => {
-                        const identity = identities.find((entry) => entry.provider === provider);
-                        return <div className="field-note" key={provider}>
-                          {provider === "steam" ? "Steam" : provider === "xbox" ? "Xbox" : "PlayStation"}: {identity?.status || "not linked"}
-                          {identity?.status === "verified" && identity.verified_account_id ? ` (${identity.verified_account_id})` : ""}
-                          {identity?.status === "verified" && identity.verified_at ? ` · ${new Date(identity.verified_at).toLocaleDateString()}` : ""}
-                          {identity?.status === "verified" && identity.verification_method ? ` · ${identity.verification_method}` : ""}
-                          {!identity && provider !== "steam" ? " — official verification is not available yet." : ""}
-                        </div>;
-                      })}
+                      {steamName && <div className="field-note">Steam profile name: {steamName} <button type="button" onClick={() => { setGtPc(steamName); markChanged(); }}>Use this name</button></div>}
+                      <div className="field-note">Enter the name opponents can use to invite you. Saved IDs are not proof of account ownership.</div>
                       {identityError && <div className="error-text" role="alert">{identityError}</div>}
                       {steamError && <div className="error-text" role="alert">{steamError}</div>}
                       </div>

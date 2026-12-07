@@ -38,21 +38,21 @@ function mockRpc(respond, calls) {
   };
 }
 
-test("bulk RPC groups preferred display names, including unverified and empty rosters", async () => {
+test("bulk RPC groups preferred display names, including missing IDs and empty rosters", async () => {
   const calls = [];
   const rows = [
-    { team_id: "first", user_id: "one", display_name: "PreferredUsername", has_verified_identity: true },
-    { team_id: "first", user_id: "two", display_name: "VerifiedTag", has_verified_identity: true },
-    { team_id: "second", user_id: "three", display_name: "UnverifiedPlayer", has_verified_identity: false },
+    { team_id: "first", user_id: "one", display_name: "PreferredUsername", has_gaming_id: true },
+    { team_id: "first", user_id: "two", display_name: "SavedTag", has_gaming_id: true },
+    { team_id: "second", user_id: "three", display_name: "OtherPlayer", has_gaming_id: false },
   ];
   const load = loadRosterLoader(mockRpc(() => ({ data: rows, error: null, count: rows.length }), calls));
 
   assert.deepEqual(await load(["first", "second", "empty"]), {
     first: [
-      { user_id: "one", display_name: "PreferredUsername", has_verified_identity: true },
-      { user_id: "two", display_name: "VerifiedTag", has_verified_identity: true },
+      { user_id: "one", display_name: "PreferredUsername", has_gaming_id: true },
+      { user_id: "two", display_name: "SavedTag", has_gaming_id: true },
     ],
-    second: [{ user_id: "three", display_name: "UnverifiedPlayer", has_verified_identity: false }],
+    second: [{ user_id: "three", display_name: "OtherPlayer", has_gaming_id: false }],
     empty: [],
   });
   assert.deepEqual(calls, [{
@@ -84,7 +84,7 @@ test("chunks team IDs and pages through server-limited results", async () => {
   const ids = Array.from({ length: 201 }, (_, index) => `team-${index}`);
   const load = loadRosterLoader(mockRpc((batch, start) => {
     const rows = batch.map((team_id) => ({
-      team_id, user_id: `user-${team_id}`, display_name: `name-${team_id}`, has_verified_identity: true,
+      team_id, user_id: `user-${team_id}`, display_name: `name-${team_id}`, has_gaming_id: true,
     }));
     return { data: rows.slice(start, start + 40), count: rows.length, error: null };
   }, calls));
@@ -99,7 +99,7 @@ test("chunks team IDs and pages through server-limited results", async () => {
 
 test("later page or chunk errors and changing counts fail the entire load", async () => {
   const ids = Array.from({ length: 101 }, (_, index) => `team-${index}`);
-  const rows = [{ team_id: ids[0], user_id: "one", display_name: "one", has_verified_identity: true }];
+  const rows = [{ team_id: ids[0], user_id: "one", display_name: "one", has_gaming_id: true }];
   for (const respond of [
     (batch, start) => start === 0
       ? { data: rows, count: 2, error: null }

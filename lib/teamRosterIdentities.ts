@@ -3,7 +3,7 @@ import { supabase } from "./supabase";
 export type RosterIdentity = {
   user_id: string;
   display_name: string;
-  has_verified_identity: boolean;
+  has_gaming_id: boolean;
 };
 
 type TeamRosterIdentity = RosterIdentity & { team_id: string };
@@ -34,14 +34,14 @@ export async function loadTeamRosterIdentities(teamIds: string[]) {
       }
       total = count;
 
-      for (const { team_id, user_id, display_name, has_verified_identity } of data as TeamRosterIdentity[]) {
+      for (const { team_id, user_id, display_name, has_gaming_id } of data as TeamRosterIdentity[]) {
         if (!batchIds.has(team_id)) {
           throw new Error("Unexpected team in roster identities response.");
         }
         const key = `${team_id}:${user_id}`;
         if (seen.has(key)) throw new Error("Duplicate team roster identity in response.");
         seen.add(key);
-        rosters[team_id].push({ user_id, display_name, has_verified_identity });
+        rosters[team_id].push({ user_id, display_name, has_gaming_id });
       }
       rowOffset += data.length;
     } while (rowOffset < total);

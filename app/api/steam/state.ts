@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const STEAM_ENDPOINT = "https://steamcommunity.com/openid/login";
 export const OPENID_NS = "http://specs.openid.net/auth/2.0";
@@ -53,10 +53,6 @@ function cookieName(origin: string) {
 
 export function stateCookie(origin: string, value = "") {
   return `${cookieName(origin)}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${value ? STATE_TTL_MS / 1000 : 0}${origin.startsWith("https:") ? "; Secure" : ""}`;
-}
-
-export function stateMethod(nonce: string, processing = false) {
-  return `steam_openid_${processing ? "processing" : "pending"}:${createHash("sha256").update(nonce).digest("hex")}`;
 }
 
 export function returnTo(origin: string, nonce: string) {

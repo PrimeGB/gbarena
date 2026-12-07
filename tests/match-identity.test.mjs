@@ -9,17 +9,16 @@ const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.Modu
 const identity = {};
 new Function("require", "exports", compiled)(createRequire(import.meta.url), identity);
 
-test("roster eligibility requires an explicit verified identity", () => {
+test("roster eligibility uses saved nonempty GTs without claiming verification", () => {
   const players = identity.matchRosterPlayers([
-    { user_id: "one", username: "One", is_verified: true, verified_account_id: "Verified GT" },
-    { user_id: "two", username: "Two", is_verified: false, verified_account_id: "typed GT" },
-    { user_id: "three", username: null, is_verified: true, verified_account_id: null },
-    { user_id: "four", username: "Four", is_verified: "true", verified_account_id: "GT" },
-    { user_id: "five", username: "Five", is_verified: true, verified_account_id: "  " },
+    { user_id: "one", username: "One", account_id: "Saved GT" },
+    { user_id: "two", username: "Two", account_id: "typed GT" },
+    { user_id: "three", username: null, account_id: null },
+    { user_id: "four", username: "Four", account_id: "  " },
   ]);
-  assert.deepEqual(players.filter((player) => player.isVerified).map((player) => player.id), ["one"]);
-  assert.equal(players[0].accountId, "Verified GT");
-  assert.equal(players[1].accountId, null);
+  assert.deepEqual(players.filter((player) => player.hasGamingId).map((player) => player.id), ["one", "two"]);
+  assert.equal(players[0].accountId, "Saved GT");
+  assert.equal(players[2].accountId, null);
 });
 
 test("match history uses only stored account snapshots and handles missing data", () => {
@@ -58,6 +57,7 @@ test("match interfaces use restricted RPCs instead of public profile gaming IDs"
   const create = readFileSync(new URL("../app/matches/create/page.tsx", import.meta.url), "utf8");
   const finder = readFileSync(new URL("../app/matches/finder/page.tsx", import.meta.url), "utf8");
   const detail = readFileSync(new URL("../app/matches/[matchId]/page.tsx", import.meta.url), "utf8");
+  const history = readFileSync(new URL("../app/profile/matches/page.tsx", import.meta.url), "utf8");
   for (const page of [create, finder]) {
     assert.match(page, /rpc\("gb_match_roster_identities"/);
     assert.doesNotMatch(page, /resolveGamingAccountId|gaming_accounts|gt_xbox/);
@@ -65,6 +65,9 @@ test("match interfaces use restricted RPCs instead of public profile gaming IDs"
   assert.match(detail, /rpc\("gb_match_participant_identities"/);
   assert.match(detail, /matchAccountDisplay\(participant\.account_id_at_match\)/);
   assert.match(detail, /matchAccountDisplay\(participant\.account_id_at_match\)\}[\s\S]*?<small>Stored at match · \{participant\.username_at_match\}/);
-  assert.match(detail, /steamcommunity\.com\/profiles\/\$\{participant\.account_id_at_match\}/);
+  assert.match(finder, /rpc\("gb_match_post_roster_identities"/);
   assert.match(detail, /Game invitations are not sent automatically/);
+  assert.match(history, /rpc\("gb_match_participant_identities"/);
+  assert.match(history, /match\.gamertags\.join/);
+  assert.doesNotMatch(history, /Nova Elite|Ghost Ops/);
 });

@@ -118,30 +118,30 @@ test("Steam query parameters do not overwrite a saved PC ID or establish ownersh
   render();
   render.load();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  const input = find(render(), (element) => element.type === "input" && element.props.placeholder === "PC / Steam ID");
+  const input = find(render(), (element) => element.type === "input" && element.props.placeholder === "PC / Steam GT");
   assert.equal(input.props.value, "old-id");
   assert.equal(find(render(), (element) => element.props?.children === "Steam verified. Save changes to use this as your PC ID."), null);
 });
 
-test("roster display preference rejects gamertag selection without a verified handle", async () => {
+test("roster display preference allows a GT without ownership verification", async () => {
   const render = harness("", null, null, { username: "Player", role: "member", location: "set" });
   render();
   render.load();
   await new Promise((resolve) => setTimeout(resolve, 0));
   const preference = () => find(render(), (element) => element.type === "select" && element.props.id === "identity-display-preference");
   assert.equal(preference().props.value, "username");
-  assert.equal(find(preference(), (element) => element.type === "option" && element.props.value === "gamertag").props.disabled, true);
+  assert.notEqual(find(preference(), (element) => element.type === "option" && element.props.value === "gamertag").props.disabled, true);
   preference().props.onChange({ target: { value: "gamertag" } });
-  assert.equal(preference().props.value, "username");
+  assert.equal(preference().props.value, "gamertag");
 });
 
-test("verified roster gamertag preference persists a change", async () => {
+test("saved roster gamertag preference persists a change", async () => {
   const render = harness("", null, null, { username: "Player", role: "member", location: "set" }, null, true);
   render();
   render.load();
   await new Promise((resolve) => setTimeout(resolve, 0));
   const preference = () => find(render(), (element) => element.type === "select" && element.props.id === "identity-display-preference");
-  assert.equal(find(preference(), (element) => element.type === "option" && element.props.value === "gamertag").props.disabled, false);
+  assert.notEqual(find(preference(), (element) => element.type === "option" && element.props.value === "gamertag").props.disabled, true);
   preference().props.onChange({ target: { value: "gamertag" } });
   find(render(), (element) => element.type === "button" && element.props.children === "Save Changes").props.onClick();
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -160,46 +160,49 @@ test("Steam linking starts an authenticated request and only redirects to Steam"
   };
   try {
     const render = harness("");
-    find(render(), (element) => element.type === "button" && element.props.children === "Link with Steam").props.onClick();
+    find(render(), (element) => element.type === "button" && element.props.children === "Use Steam profile name").props.onClick();
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(authorization, "Bearer test-token");
     assert.equal(destination, "https://steamcommunity.com/openid/login?test=1");
     destination = "";
     globalThis.fetch = async () => ({ ok: true, async json() { return { url: "https://example.test/" }; } });
     const second = harness("");
-    find(second(), (element) => element.type === "button" && element.props.children === "Link with Steam").props.onClick();
+    find(second(), (element) => element.type === "button" && element.props.children === "Use Steam profile name").props.onClick();
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(destination, "");
-    assert.ok(find(second(), (element) => element.props?.children === "Steam verification returned an invalid destination."));
+    assert.ok(find(second(), (element) => element.props?.children === "Steam sign-in returned an invalid destination."));
   } finally {
     globalThis.window = originalWindow;
     globalThis.fetch = originalFetch;
   }
 });
 
-test("linked Steam account can be unlinked without changing other profile settings", async () => {
-  const originalFetch = globalThis.fetch;
-  let method = "";
-  globalThis.fetch = async (_url, options) => {
-    method = options.method;
-    assert.equal(options.headers.Authorization, "Bearer test-token");
-    return { ok: true };
-  };
-  try {
-    const render = harness("", null, null, { username: "Player", role: "member" }, null, false, [
-      { provider: "steam", status: "verified", verified_account_id: "76561198000000001", verified_at: null, verification_method: "steam_openid" },
-    ]);
-    render();
-    render.load();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    find(render(), (element) => element.type === "button" && element.props.children === "Unlink Steam").props.onClick();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(method, "DELETE");
-    assert.ok(find(render(), (element) => element.type === "button" && element.props.children === "Link with Steam"));
-    assert.equal(render.savedProfiles.length, 0);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+test("Steam name suggestion only replaces an existing GT when the user chooses it", async () => {
+  const render = harness("steam_name=NewName", null, null, { username: "Player", role: "member", gt_pc: "OldName" });
+  render(); render.load();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const input = () => find(render(), (element) => element.type === "input" && element.props.placeholder === "PC / Steam GT");
+  assert.equal(input().props.value, "OldName");
+  find(render(), (element) => element.type === "button" && element.props.children === "Use this name").props.onClick();
+  assert.equal(input().props.value, "NewName");
+  assert.equal(render.savedProfiles.length, 0);
+});
+
+test("saved platform GTs can be added, edited and removed including legacy aliases", async () => {
+  const render = harness("", null, null, { username: "Player", role: "member", xbox_gt: "Old Xbox", gt_pc: "Old PC" });
+  render(); render.load();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const input = (placeholder) => find(render(), (element) => element.type === "input" && element.props.placeholder === placeholder);
+  assert.equal(input("Xbox GT").props.value, "Old Xbox");
+  input("Xbox GT").props.onChange({ target: { value: "New Xbox" } });
+  input("PlayStation ID").props.onChange({ target: { value: "New PS" } });
+  input("PC / Steam GT").props.onChange({ target: { value: "" } });
+  find(render(), (element) => element.type === "button" && element.props.children === "Save Changes").props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(render.savedProfiles[0].gt_xbox, "New Xbox");
+  assert.equal(render.savedProfiles[0].xbox_gt, "New Xbox");
+  assert.equal(render.savedProfiles[0].gt_playstation, "New PS");
+  assert.equal(render.savedProfiles[0].gt_pc, null);
 });
 
 test("system IDs are compact by default and unsaved changes remain visible", () => {
