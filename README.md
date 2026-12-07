@@ -239,11 +239,11 @@ bounded failure diagnostics distinguish inference stalls from test failures.
 It is not a continuous coding worker and cannot push or deploy.
 
 `ai_runtime_config` selects the shared provider/model without rebuilding.
-Website endpoints and configured Discord storage use those settings. New
-provider selections require verified zero-charge access indicated by the
-server-only `GB_AI_FREE_<PROVIDER>_VERIFIED=1` setting. Do not set that flag without
-verifying account billing restrictions; no credits or free access are implied.
-Existing deployment settings remain the default. Vercel Gateway credentials
+Website endpoints and configured Discord storage use those settings. Production
+inference is blocked until an independently verified, enforceable zero-cost
+provider is available; environment flags alone do not prove billing safety.
+Cloudflare's paid plan can charge for usage above its free allocation, and the
+per-user limiter is not an account-wide spending cap. Vercel Gateway credentials
 are rejected if paired with a non-Gateway endpoint.
 `GB_AI_USE_WORKER=1` relays both web chat endpoints to the fixed Worker, retaining
 Bearer authentication without forwarding browser cookies. The Worker must be
@@ -295,6 +295,11 @@ Only signed Discord requests are accepted; commands are restricted to
 GameBattles Community. Endpoint verification synchronizes `/gb` and `/gb-ai`
 by name without deleting other commands. Command-registration failures appear
 in Worker logs; endpoint verification alone does not prove registration succeeded.
+An authenticated Founder with portal access can inspect bot authentication,
+server access, channel permission flags and registered command options using
+`GET /api/staff/gb-ai?discord=status`. `POST /api/staff/gb-ai?discord=sync`
+checks access, synchronizes the two commands and checks again without inference.
+Permission flags do not prove that role hierarchy permits role changes.
 
 `/gb ping` checks the connection, `/gb help` lists capabilities, and `/gb link`
 opens the existing profile-security page. Public `/gb` guidance commands cover
@@ -346,8 +351,8 @@ aggregate counts from `owner_dashboard_overview`, not account identities,
 private reports or site code. Complete conversation turns are now saved in
 owned shared storage and restored after reloading. The
 existing rate limiter allows approximately five questions per minute per
-user/location; normal Workers AI quotas and billing still apply. The status
-indicator verifies binding availability; an actual reply verifies inference.
+user/location; it does not enforce an account-wide billing limit. Production
+inference remains blocked until a zero-cost provider can be verified.
 
 The assistant can discuss operations, recall shared knowledge, draft content and
 invoke configured tools through the central permission/confirmation registry.

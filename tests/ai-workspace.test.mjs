@@ -59,7 +59,7 @@ test("switching providers isolates generic credentials and rejects self-declared
   assert.equal(model.getModelConfig({ AI_PROVIDER: "openai", OPENAI_API_KEY: "vck_test-not-a-real-key", AI_BASE_URL: "https://ai-gateway.vercel.sh/v1" }).configured, false);
   await assert.rejects(workspace.runtimeModel(storage({ ai_runtime_config: { data: null, error: {} } }), env), /unavailable/);
 });
-test("shared runtime isolates old provider credentials when switching to verified Cloudflare", async () => {
+test("shared runtime isolates old credentials and blocks Cloudflare without an enforced zero-cost limit", async () => {
   const client = storage({
     ai_runtime_config: {
       data: { provider: "cloudflare", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", revision: 2 },
@@ -73,15 +73,12 @@ test("shared runtime isolates old provider credentials when switching to verifie
     AI_BASE_URL: "https://ai-gateway.vercel.sh/v1",
     AI: { run: async () => ({ response: "mock only" }) },
   });
-  // Old provider (OpenAI) credentials and Vercel Gateway URL are stripped when switching to Cloudflare
-  // Cloudflare is verified, so no zero-cost block. With mock AI binding, it's fully configured.
-  assert.equal(runtime.blocked, null);
+  assert.match(runtime.blocked, /zero-cost/);
   assert.equal(runtime.active.provider, "cloudflare");
-  assert.equal(runtime.active.configured, true);
+  assert.equal(runtime.active.configured, false);
   assert.equal(runtime.env.AI_API_KEY, undefined);
   assert.equal(runtime.env.AI_BASE_URL, undefined);
-  // Cloudflare provider shows as verified
-  assert.equal(runtime.providers.find(({ provider }) => provider === "cloudflare").freeVerified, true);
+  assert.equal(runtime.providers.find(({ provider }) => provider === "cloudflare").freeVerified, false);
 
   const paidModel = await workspace.runtimeModel(storage({
     ai_runtime_config: {
@@ -146,7 +143,7 @@ test("CopilotKit direct inference fails closed for the cloud worker, unverified 
   assert.equal(verified.configured, false);
   assert.match(verified.error, /zero-cost/);
 });
-test("production guard blocks unverified providers but allows verified Cloudflare", async () => {
+test("production guard blocks unverified providers including Cloudflare", async () => {
   const previousFetch = globalThis.fetch;
   let outboundRequests = 0;
   let cloudflareCalls = 0;
@@ -183,7 +180,6 @@ test("production guard blocks unverified providers but allows verified Cloudflar
         /not configured/,
       );
     }
-    // Verified Cloudflare with approved model should work
     const cfEnv = {
       NODE_ENV: "production",
       AI_PROVIDER: "cloudflare",
@@ -191,9 +187,9 @@ test("production guard blocks unverified providers but allows verified Cloudflar
       GB_AI_FREE_CLOUDFLARE_VERIFIED: "1",
     };
     const cfConfig = model.getModelConfig(cfEnv);
-    assert.equal(cfConfig.configured, true);
-    assert.equal(cfConfig.missing.length, 0);
-    // Note: we don't actually call chat here because it would invoke the mocked AI binding
+    assert.equal(cfConfig.configured, false);
+    assert.match(cfConfig.missing.join(" "), /independently verified, enforceable zero-cost billing/);
+    await assert.rejects(model.createModelClient(cfEnv).chat([{ role: "user", content: "safe test" }], []), /not configured/);
     assert.equal(outboundRequests, 0);
     assert.equal(cloudflareCalls, 0);
   } finally {
@@ -201,17 +197,17 @@ test("production guard blocks unverified providers but allows verified Cloudflar
   }
 });
 
-test("Cloudflare production inference is allowed with verified zero-cost billing", async () => {
+test("self-declared free Cloudflare does not enable potentially billable inference", async () => {
   const provider = { run: async () => ({ response: "mock only" }) };
   const config = model.getModelConfig({
     NODE_ENV: "production", AI_PROVIDER: "cloudflare", AI: provider,
     GB_AI_FREE_CLOUDFLARE_VERIFIED: "1",
   });
-  assert.equal(model.isZeroCostProviderVerified("cloudflare"), true);
+  assert.equal(model.isZeroCostProviderVerified("cloudflare"), false);
   assert.equal(model.isZeroCostProviderVerified("openai"), false);
-  assert.equal(config.configured, true);
+  assert.equal(config.configured, false);
   assert.equal(config.model, "@cf/meta/llama-3.3-70b-instruct-fp8-fast");
-  assert.equal(config.missing.length, 0);
+  assert.match(config.missing.join(" "), /independently verified, enforceable zero-cost billing/);
 });
 test("task status surfaces missing service configuration and actual query failures", async () => {
   const unavailable = /Task status is unavailable/;

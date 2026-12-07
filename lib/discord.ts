@@ -162,3 +162,103 @@ export async function registerDiscordCommands(botToken: string, request = fetch)
     if (!response.ok) throw new Error(`Discord command registration failed (${response.status}).`);
   }
 }
+
+export async function inspectDiscordConnection(botToken: string, request = fetch) {
+  const headers = { Authorization: `Bot ${botToken}` };
+  async function get(path: string): Promise<unknown> {
+    const response = await request(`https://discord.com/api/v10${path}`, {
+      headers, redirect: "error", signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error(`Discord connection check failed (${response.status}).`);
+    return response.json();
+  }
+
+  const bot = await get("/users/@me");
+  if (!record(bot) || bot.id !== DISCORD_APPLICATION_ID || bot.bot !== true) {
+    throw new Error("The Discord bot does not match the configured application.");
+  }
+  const [guild, member, roles, channels, commands] = await Promise.all([
+    get(`/guilds/${DISCORD_GUILD_ID}`),
+    get(`/guilds/${DISCORD_GUILD_ID}/members/${DISCORD_APPLICATION_ID}`),
+    get(`/guilds/${DISCORD_GUILD_ID}/roles`),
+    get(`/guilds/${DISCORD_GUILD_ID}/channels`),
+    get(`/applications/${DISCORD_APPLICATION_ID}/guilds/${DISCORD_GUILD_ID}/commands`),
+  ]);
+  if (!record(guild) || guild.id !== DISCORD_GUILD_ID ||
+      !record(member) || !Array.isArray(member.roles) ||
+      !member.roles.every((id: unknown) => typeof id === "string") ||
+      !Array.isArray(roles) || !Array.isArray(channels) || !Array.isArray(commands)) {
+    throw new Error("Discord returned invalid server information.");
+  }
+  const memberRoles = new Set<string>(member.roles);
+  const foundRoles = new Set<string>();
+  let basePermissions = BigInt(0);
+  let hasEveryoneRole = false;
+  for (const role of roles) {
+    if (!record(role) || typeof role.id !== "string" ||
+        typeof role.permissions !== "string" || !/^\d+$/.test(role.permissions)) {
+      throw new Error("Discord returned invalid role permissions.");
+    }
+    if (role.id === DISCORD_GUILD_ID) hasEveryoneRole = true;
+    if (memberRoles.has(role.id)) foundRoles.add(role.id);
+    if (role.id === DISCORD_GUILD_ID || memberRoles.has(role.id)) {
+      basePermissions |= BigInt(role.permissions);
+    }
+  }
+  if (!hasEveryoneRole || foundRoles.size !== memberRoles.size) {
+    throw new Error("Discord server permissions are incomplete.");
+  }
+  const administrator = guild.owner_id === DISCORD_APPLICATION_ID || (basePermissions & BigInt(8)) !== BigInt(0);
+  const permissionFlags = { view: BigInt(1024), send: BigInt(2048), history: BigInt(65536),
+    manageChannels: BigInt(16), manageRoles: BigInt(268435456) };
+  const channelAccess = channels.map((channel: unknown) => {
+    if (!record(channel) || typeof channel.id !== "string" || typeof channel.name !== "string" ||
+        typeof channel.type !== "number" || !Array.isArray(channel.permission_overwrites)) {
+      throw new Error("Discord returned invalid channel permissions.");
+    }
+    let permissions = basePermissions;
+    let roleDeny = BigInt(0), roleAllow = BigInt(0);
+    let everyoneDeny = BigInt(0), everyoneAllow = BigInt(0);
+    let memberDeny = BigInt(0), memberAllow = BigInt(0);
+    for (const overwrite of channel.permission_overwrites) {
+      if (!record(overwrite) || typeof overwrite.id !== "string" ||
+          (overwrite.type !== 0 && overwrite.type !== 1) ||
+          typeof overwrite.allow !== "string" || !/^\d+$/.test(overwrite.allow) ||
+          typeof overwrite.deny !== "string" || !/^\d+$/.test(overwrite.deny)) {
+        throw new Error("Discord returned an invalid permission override.");
+      }
+      const allow = BigInt(overwrite.allow), deny = BigInt(overwrite.deny);
+      if (overwrite.type === 0 && overwrite.id === DISCORD_GUILD_ID) {
+        everyoneAllow = allow; everyoneDeny = deny;
+      } else if (overwrite.type === 0 && memberRoles.has(overwrite.id)) {
+        roleAllow |= allow; roleDeny |= deny;
+      } else if (overwrite.type === 1 && overwrite.id === DISCORD_APPLICATION_ID) {
+        memberAllow = allow; memberDeny = deny;
+      }
+    }
+    if (!administrator) {
+      permissions = (permissions & ~everyoneDeny) | everyoneAllow;
+      permissions = (permissions & ~roleDeny) | roleAllow;
+      permissions = (permissions & ~memberDeny) | memberAllow;
+    }
+    const can = (flag: bigint) => administrator || (permissions & flag) === flag;
+    const view = can(permissionFlags.view);
+    return { id: channel.id, name: channel.name, type: channel.type, view,
+      send: view && can(permissionFlags.send), history: view && can(permissionFlags.history),
+      manageChannels: can(permissionFlags.manageChannels) };
+  });
+  return {
+    authenticated: true, guildId: DISCORD_GUILD_ID, administrator,
+    manageRoles: administrator || (basePermissions & permissionFlags.manageRoles) !== BigInt(0),
+    channels: channelAccess,
+    commands: discordCommands.map(({ name, options }) => {
+      const actual = commands.find((command: unknown) => record(command) && command.name === name);
+      const actualOptions = record(actual) && Array.isArray(actual.options) ? actual.options : [];
+      return {
+        name, registered: Boolean(actual),
+        missingOptions: options.filter((expected) => !actualOptions.some((option: unknown) =>
+          record(option) && option.name === expected.name && option.type === expected.type)).map((option) => option.name),
+      };
+    }),
+  };
+}

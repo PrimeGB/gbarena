@@ -12,6 +12,7 @@ import { runAgentLoop, buildContext, buildRegistry, listSpecialistNames, resolve
 import type { AgentProgress } from "@/lib/aiTools/agentLoop";
 import { logAiActivity, recallKnowledge } from "@/lib/aiMemory";
 import { runtimeModel, workspaceHistory, workspaceStatus, WorkspaceError } from "@/lib/ai/workspace";
+import { inspectDiscordConnection, registerDiscordCommands } from "@/lib/discord";
 
 export const dynamic = "force-dynamic";
 const WORKER_ENDPOINT = "https://gbarena.kyle-mccutcheon58.workers.dev/api/staff/gb-ai";
@@ -38,11 +39,12 @@ async function handle(request: Request) {
     return failure("Sign in to use GB-AI.", 401);
   }
   const wantsStream = request.method === "POST" && request.headers.get("accept")?.includes("application/x-ndjson");
+  const discordAction = new URL(request.url).searchParams.get("discord");
   try {
     if (process.env.VERCEL_ENV && process.env.GB_AI_USE_WORKER === "1") {
-    if (request.method === "POST" && !isZeroCostProviderVerified("cloudflare")) {
-      return failure(ZERO_COST_INFERENCE_BLOCK_MESSAGE, 503);
-    }
+      if (request.method === "POST" && discordAction !== "sync" && !isZeroCostProviderVerified("cloudflare")) {
+        return failure(ZERO_COST_INFERENCE_BLOCK_MESSAGE, 503);
+      }
       const response = await fetch(WORKER_ENDPOINT + new URL(request.url).search, {
         method: request.method,
         headers: {
@@ -93,6 +95,31 @@ async function handle(request: Request) {
       env = { ...process.env, ...(context.env as unknown as Record<string, unknown>) };
     } catch {
       /* not on Cloudflare (Vercel-native): process.env is the runtime env */
+    }
+    if ((discordAction === "status" && request.method === "GET") ||
+        (discordAction === "sync" && request.method === "POST")) {
+      const token = env.DISCORD_BOT_TOKEN;
+      if (typeof token !== "string" || !token.trim()) {
+        return failure("Discord bot authentication is not configured in this runtime.", 503);
+      }
+      const limiter = env.DISCORD_AI_LIMIT as { limit?: (options: { key: string }) => Promise<{ success: boolean }> } | undefined;
+      if (!limiter?.limit) return failure("Discord connection checks are unavailable without rate limiting.", 503);
+      if (!(await limiter.limit({ key: `discord-ops:${user.id}` })).success) {
+        return failure("Too many Discord connection checks. Please wait.", 429);
+      }
+      try {
+        const status = await inspectDiscordConnection(token);
+        if (discordAction === "sync") {
+          await registerDiscordCommands(token);
+          return Response.json(await inspectDiscordConnection(token), { headers: { "Cache-Control": "no-store" } });
+        }
+        return Response.json(status, { headers: { "Cache-Control": "no-store" } });
+      } catch (error) {
+        const message = error instanceof Error && /^Discord (?:connection check|command registration) failed \(\d{3}\)\.$/.test(error.message)
+          ? error.message : "Discord connection or command synchronization failed.";
+        console.error(message);
+        return failure(message, 502);
+      }
     }
     const runtime = await runtimeModel(client, env);
     const envRecord = runtime.env;

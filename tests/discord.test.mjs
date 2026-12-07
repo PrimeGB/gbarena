@@ -12,7 +12,8 @@ const compiled = ts.transpileModule(readFileSync("lib/discord.ts", "utf8"), {
 }).outputText;
 new Function("require", "exports", compiled)(require, exports);
 const { DISCORD_APPLICATION_ID, DISCORD_GUILD_ID, verifyDiscordSignature,
-  parseDiscordInteraction, discordCommandAction, discordMessage, registerDiscordCommands } = exports;
+  parseDiscordInteraction, discordCommandAction, discordMessage, registerDiscordCommands,
+  inspectDiscordConnection } = exports;
 
 const command = (name, options, permissions = "32") => ({
   type: 2,
@@ -92,6 +93,51 @@ test("registration upserts each named guild command without bulk deleting and re
   assert.deepEqual(calls.map(({ init }) => JSON.parse(init.body).name), ["gb", "gb-ai"]);
   await assert.rejects(registerDiscordCommands("private-test-token", async () =>
     new Response("", { status: 401 })), /registration failed \(401\)/);
+});
+
+test("connection inspection authenticates the bot and applies channel permission overrides", async () => {
+  const roleId = "1508229536058183793";
+  const fixtures = {
+    "/users/@me": { id: DISCORD_APPLICATION_ID, bot: true },
+    [`/guilds/${DISCORD_GUILD_ID}`]: { id: DISCORD_GUILD_ID },
+    [`/guilds/${DISCORD_GUILD_ID}/members/${DISCORD_APPLICATION_ID}`]: { roles: [roleId] },
+    [`/guilds/${DISCORD_GUILD_ID}/roles`]: [
+      { id: DISCORD_GUILD_ID, permissions: "1024" },
+      { id: roleId, permissions: "67584" },
+    ],
+    [`/guilds/${DISCORD_GUILD_ID}/channels`]: [{
+      id: "1508229536058183794", name: "test", type: 0,
+      permission_overwrites: [
+        { id: DISCORD_GUILD_ID, type: 0, deny: "1024", allow: "0" },
+        { id: roleId, type: 0, deny: "2048", allow: "1024" },
+        { id: DISCORD_APPLICATION_ID, type: 1, deny: "0", allow: "2048" },
+      ],
+    }],
+    [`/applications/${DISCORD_APPLICATION_ID}/guilds/${DISCORD_GUILD_ID}/commands`]: [
+      { name: "gb", options: [{ name: "ping", type: 1 }] },
+    ],
+  };
+  const calls = [];
+  const fetcher = async (url, init) => {
+    calls.push({ url, init });
+    const path = new URL(url).pathname.replace(/^\/api\/v10/, "");
+    return Response.json(fixtures[path]);
+  };
+  const status = await inspectDiscordConnection("test-token", fetcher);
+  assert.equal(status.authenticated, true);
+  assert.deepEqual(status.channels[0], {
+    id: "1508229536058183794", name: "test", type: 0, view: true,
+    send: true, history: true, manageChannels: false,
+  });
+  assert.equal(status.commands[0].registered, true);
+  assert.ok(status.commands[0].missingOptions.includes("start"));
+  assert.equal(status.commands[1].registered, false);
+  assert.ok(calls.every(({ init }) => init.headers.Authorization === "Bot test-token" && init.redirect === "error"));
+  assert.doesNotMatch(JSON.stringify(status), /test-token/);
+  fixtures["/users/@me"] = { id: "other", bot: true };
+  await assert.rejects(inspectDiscordConnection("test-token", fetcher), /does not match/);
+  await assert.rejects(inspectDiscordConnection("test-token", async () =>
+    new Response("", { status: 401 })), /connection check failed \(401\)/);
 });
 
 const routeCode = ts.transpileModule(readFileSync("app/api/discord/route.ts", "utf8"), {

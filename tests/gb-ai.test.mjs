@@ -244,6 +244,14 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
   const modelCalls = [];
   const route = load("app/api/staff/gb-ai/route.ts", {
     "@/lib/gbAi": helpers,
+    "@/lib/discord": {
+      inspectDiscordConnection: async (token) => {
+        assert.equal(token, "secret-value");
+        calls.push("discord-status");
+        return { authenticated: true };
+      },
+      registerDiscordCommands: async () => { calls.push("discord-sync"); },
+    },
     "@/lib/ai/model": {
       isZeroCostProviderVerified: () => false,
       ZERO_COST_INFERENCE_BLOCK_MESSAGE: "No inference provider has independently verified, enforceable zero-cost billing. No inference request was sent.",
@@ -332,6 +340,30 @@ test("Founder authorization rejects missing sessions, other roles and removed po
     assert.equal(h.calls.length, 0);
   }
   assert.equal(calls.length, 0);
+});
+
+test("Discord checks and command synchronization require Founder access and no inference", async () => {
+  for (const options of [{ role: "admin" }, { portal: false }]) {
+    const h = harness(options);
+    const response = await h.route.POST(new Request("https://example.test/api/staff/gb-ai?discord=sync", {
+      method: "POST", headers: { Authorization: "Bearer test-token" },
+    }));
+    assert.equal(response.status, 403);
+    assert.deepEqual(h.calls, []);
+  }
+  const h = harness({ blocked: "Inference is blocked." });
+  const response = await h.route.POST(new Request("https://example.test/api/staff/gb-ai?discord=sync", {
+    method: "POST", headers: { Authorization: "Bearer test-token" },
+  }));
+  assert.deepEqual(await response.json(), { authenticated: true });
+  assert.deepEqual(h.calls, ["discord-status", "discord-sync", "discord-status"]);
+  assert.deepEqual(h.modelCalls, []);
+  const limited = harness({ limited: true });
+  const blockedResponse = await limited.route.GET(new Request("https://example.test/api/staff/gb-ai?discord=status", {
+    headers: { Authorization: "Bearer test-token" },
+  }));
+  assert.equal(blockedResponse.status, 429);
+  assert.deepEqual(limited.calls, []);
 });
 
 test("Founder chat stops before model execution when the shared provider is blocked", async () => {
