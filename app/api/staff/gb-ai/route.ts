@@ -115,7 +115,17 @@ async function handle(request: Request) {
         }
         return Response.json(status, { headers: { "Cache-Control": "no-store" } });
       } catch (error) {
-        const message = error instanceof Error && /^Discord (?:connection check|command registration) failed \(\d{3}\)\.$/.test(error.message)
+        const safeErrors = [
+          "The Discord bot does not match the configured application.",
+          "Discord returned invalid server information.",
+          "Discord returned invalid role permissions.",
+          "Discord server permissions are incomplete.",
+          "Discord returned invalid channel permissions.",
+          "Discord returned an invalid permission override.",
+          "Discord API is unreachable or timed out.",
+        ];
+        const message = error instanceof Error && (safeErrors.includes(error.message) ||
+          /^Discord (?:connection check|command registration) failed \(\d{3}\)\.$/.test(error.message))
           ? error.message : "Discord connection or command synchronization failed.";
         console.error(message);
         return failure(message, 502);

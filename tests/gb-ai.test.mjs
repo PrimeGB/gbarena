@@ -239,7 +239,7 @@ test("planner rejects corrupt saved items, duplicate identities and excessive st
   ]) assert.throws(() => parseGbAiSchedule(value), /saved schedule is invalid/);
 });
 
-function harness({ role = "owner", portal = true, limited = false, aiError = false, blocked = null, progress = [], history = null, saveError = null } = {}) {
+function harness({ role = "owner", portal = true, limited = false, aiError = false, blocked = null, progress = [], history = null, saveError = null, discordError = null } = {}) {
   const calls = [];
   const modelCalls = [];
   const route = load("app/api/staff/gb-ai/route.ts", {
@@ -248,6 +248,7 @@ function harness({ role = "owner", portal = true, limited = false, aiError = fal
       inspectDiscordConnection: async (token) => {
         assert.equal(token, "secret-value");
         calls.push("discord-status");
+        if (discordError) throw new Error(discordError);
         return { authenticated: true };
       },
       registerDiscordCommands: async () => { calls.push("discord-sync"); },
@@ -364,6 +365,21 @@ test("Discord checks and command synchronization require Founder access and no i
   }));
   assert.equal(blockedResponse.status, 429);
   assert.deepEqual(limited.calls, []);
+});
+
+test("Discord diagnostics expose safe failure reasons but not unexpected error details", async () => {
+  for (const [discordError, expected] of [
+    ["The Discord bot does not match the configured application.", "The Discord bot does not match the configured application."],
+    ["Discord API is unreachable or timed out.", "Discord API is unreachable or timed out."],
+    ["secret-value", "Discord connection or command synchronization failed."],
+  ]) {
+    const h = harness({ discordError });
+    const response = await h.route.GET(new Request("https://example.test/api/staff/gb-ai?discord=status", {
+      headers: { Authorization: "Bearer test-token" },
+    }));
+    assert.equal(response.status, 502);
+    assert.equal((await response.json()).error, expected);
+  }
 });
 
 test("Founder chat stops before model execution when the shared provider is blocked", async () => {

@@ -138,6 +138,9 @@ test("connection inspection authenticates the bot and applies channel permission
   await assert.rejects(inspectDiscordConnection("test-token", fetcher), /does not match/);
   await assert.rejects(inspectDiscordConnection("test-token", async () =>
     new Response("", { status: 401 })), /connection check failed \(401\)/);
+  await assert.rejects(inspectDiscordConnection("test-token", async () => {
+    throw new Error("private-test-token");
+  }), /^Error: Discord API is unreachable or timed out\.$/);
 });
 
 const routeCode = ts.transpileModule(readFileSync("app/api/discord/route.ts", "utf8"), {
