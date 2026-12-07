@@ -371,6 +371,7 @@ test("Discord diagnostics expose safe failure reasons but not unexpected error d
   for (const [discordError, expected] of [
     ["The Discord bot does not match the configured application.", "The Discord bot does not match the configured application."],
     ["Discord API is unreachable or timed out.", "Discord API is unreachable or timed out."],
+    ["Discord bot token format is invalid.", "Discord bot token format is invalid."],
     ["secret-value", "Discord connection or command synchronization failed."],
   ]) {
     const h = harness({ discordError });

@@ -123,6 +123,7 @@ async function handle(request: Request) {
           "Discord returned invalid channel permissions.",
           "Discord returned an invalid permission override.",
           "Discord API is unreachable or timed out.",
+          "Discord bot token format is invalid.",
         ];
         const message = error instanceof Error && (safeErrors.includes(error.message) ||
           /^Discord (?:connection check|command registration) failed \(\d{3}\)\.$/.test(error.message))

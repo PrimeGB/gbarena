@@ -148,7 +148,14 @@ export function discordCommandAction(interaction: Extract<DiscordInteraction, { 
   return { question };
 }
 
+function assertDiscordBotToken(botToken: string) {
+  if (!/^[A-Za-z0-9._-]+$/.test(botToken)) {
+    throw new Error("Discord bot token format is invalid.");
+  }
+}
+
 export async function registerDiscordCommands(botToken: string, request = fetch) {
+  assertDiscordBotToken(botToken);
   for (const command of discordCommands) {
     const response = await request(
       `https://discord.com/api/v10/applications/${DISCORD_APPLICATION_ID}/guilds/${DISCORD_GUILD_ID}/commands`,
@@ -164,6 +171,7 @@ export async function registerDiscordCommands(botToken: string, request = fetch)
 }
 
 export async function inspectDiscordConnection(botToken: string, request = fetch) {
+  assertDiscordBotToken(botToken);
   const headers = { Authorization: `Bot ${botToken}` };
   async function get(path: string): Promise<unknown> {
     let response: Response;
