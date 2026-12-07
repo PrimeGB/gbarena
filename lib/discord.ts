@@ -166,9 +166,14 @@ export async function registerDiscordCommands(botToken: string, request = fetch)
 export async function inspectDiscordConnection(botToken: string, request = fetch) {
   const headers = { Authorization: `Bot ${botToken}` };
   async function get(path: string): Promise<unknown> {
-    const response = await request(`https://discord.com/api/v10${path}`, {
-      headers, redirect: "error", signal: AbortSignal.timeout(10000),
-    });
+    let response: Response;
+    try {
+      response = await request(`https://discord.com/api/v10${path}`, {
+        headers, redirect: "error", signal: AbortSignal.timeout(10000),
+      });
+    } catch {
+      throw new Error("Discord API is unreachable or timed out.");
+    }
     if (!response.ok) throw new Error(`Discord connection check failed (${response.status}).`);
     return response.json();
   }
