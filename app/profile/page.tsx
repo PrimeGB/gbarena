@@ -26,6 +26,8 @@ import "./creator-styles.css";
 import "./founder-glow.css";
 import {
   GamingAccount,
+  gamingGameLabel,
+  gamingPlatformLabel,
 } from "../../lib/gamingAccounts";
 
 type Profile = {
@@ -133,7 +135,7 @@ function ProfilePageContent() {
     !!currentUser?.id && (!requestedUserId || requestedUserId === currentUser.id);
 
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [gamingAccounts, setGamingAccounts] = useState<GamingAccount[]>([]);
+  const [gamingAccountsResult, setGamingAccountsResult] = useState<{ userId: string; accounts: GamingAccount[] } | null>(null);
   const [linkedIds, setLinkedIds] = useState<{ userId: string; entries: { id: string; service: string; account_id: string }[]; error: string } | null>(null);
   const [topTeams, setTopTeams] = useState<TopTeam[]>([]);
   const [friendsResult, setFriendsResult] = useState<{ userId: string; friends: TopFriend[]; private: boolean; error: string } | null>(null);
@@ -161,14 +163,14 @@ function ProfilePageContent() {
   const [ambLiveMsg, setAmbLiveMsg] = useState("");
 
   useEffect(() => {
-    if (!viewedUserId || !isViewingOwnProfile) return;
+    if (!viewedUserId) return;
     let active = true;
     void supabase.from("profile_linked_ids").select("id,service,account_id")
       .eq("user_id", viewedUserId).order("created_at").then(({ data, error }) => {
         if (active) setLinkedIds({ userId: viewedUserId, entries: data || [], error: error ? `Additional IDs could not be loaded: ${error.message}` : "" });
       });
     return () => { active = false; };
-  }, [viewedUserId, isViewingOwnProfile]);
+  }, [viewedUserId]);
 
   useEffect(() => {
     if (!viewedUserId) return;
@@ -339,7 +341,7 @@ function ProfilePageContent() {
 
     supabase
       .from("profiles")
-      .select("id, username, gb_wins, gb_losses, gb_rank_points, favorite_system, favorite_game, credits, role, player_bio, avatar_url, logo_url, profile_glow, profile_status_private, display_awards, created_at, profile_views")
+      .select("id, username, gb_wins, gb_losses, gb_rank_points, favorite_system, favorite_game, credits, role, player_bio, avatar_url, logo_url, profile_glow, profile_status_private, display_awards, created_at, profile_views, gt_xbox, xbox_gt, gt_playstation, psn_gt, gt_nintendo, nintendo_gt, gt_pc, pc_gt")
       .eq("id", viewedUserId)
       .single()
       .then(async ({ data, error: profileError }) => {
@@ -349,15 +351,7 @@ function ProfilePageContent() {
           setProfileLoadError(`Profile could not be loaded: ${profileError.message}`);
           return;
         }
-        let loadedProfile: Profile | null = data || null;
-        if (loadedProfile && isViewingOwnProfile) {
-          const { data: ids, error: idsError } = await supabase.rpc("gb_my_legacy_profile_ids");
-          if (idsError || !ids?.[0]) {
-            setGamingIdError(`Gaming IDs could not be loaded${idsError ? `: ${idsError.message}` : "."}`);
-          } else {
-            loadedProfile = { ...loadedProfile, ...ids[0] };
-          }
-        }
+        const loadedProfile: Profile | null = data || null;
         setProfile(loadedProfile);
 
         if (loadedProfile && !isViewingOwnProfile) {
@@ -384,21 +378,18 @@ function ProfilePageContent() {
           setEarnedAwards([]);
         }
 
-        if (isViewingOwnProfile) {
-          const { data: accountRows, error: accountsError } = await supabase
+        const { data: accountRows, error: accountsError } = await supabase
           .from("gaming_accounts")
           .select("id,user_id,platform,category,game,account_id")
           .eq("user_id", viewedUserId)
           .order("platform")
           .order("game");
 
-          if (accountsError) {
-            setGamingIdError("Gaming accounts could not be loaded: " + accountsError.message);
-          } else {
-            setGamingAccounts((accountRows || []) as GamingAccount[]);
-          }
+        if (accountsError) {
+          setGamingAccountsResult({ userId: viewedUserId, accounts: [] });
+          setGamingIdError("Gaming accounts could not be loaded: " + accountsError.message);
         } else {
-          setGamingAccounts([]);
+          setGamingAccountsResult({ userId: viewedUserId, accounts: (accountRows || []) as GamingAccount[] });
         }
 
         const rankPoints = loadedProfile?.gb_rank_points || 0;
@@ -612,12 +603,12 @@ function ProfilePageContent() {
   const avatarUrl = profile?.avatar_url || "";
   const logoUrl = profile?.logo_url || "";
   const displayAvatar = profile ? profileAvatar(profile) : null;
-  const xboxGT = isViewingOwnProfile ? profile?.gt_xbox || profile?.xbox_gt || "" : "";
-  const psnGT = isViewingOwnProfile ? profile?.gt_playstation || profile?.psn_gt || "" : "";
-  const nintendoGT = isViewingOwnProfile ? profile?.gt_nintendo || profile?.nintendo_gt || "" : "";
-  const pcGT = isViewingOwnProfile ? profile?.gt_pc || profile?.pc_gt || "" : "";
-  const eaGT = isViewingOwnProfile
-    ? gamingAccounts.find((account) => account.platform === "ea")?.account_id || "" : "";
+  const xboxGT = profile?.gt_xbox || profile?.xbox_gt || "";
+  const psnGT = profile?.gt_playstation || profile?.psn_gt || "";
+  const nintendoGT = profile?.gt_nintendo || profile?.nintendo_gt || "";
+  const pcGT = profile?.gt_pc || profile?.pc_gt || "";
+  const gamingAccounts = gamingAccountsResult?.userId === viewedUserId ? gamingAccountsResult.accounts : [];
+  const eaGT = gamingAccounts.find((account) => account.platform === "ea")?.account_id || "";
   const displayAwards = Array.isArray(profile?.display_awards) ? profile.display_awards : null;
   const chosenAwards: (AwardHistoryEntry | undefined)[] =
     displayAwards !== null
@@ -758,7 +749,16 @@ function ProfilePageContent() {
     { key: "nintendo", name: "Nintendo", cls: "system-nintendo", id: nintendoGT },
     { key: "pc", name: "PC", cls: "system-pc", id: pcGT },
     { key: "ea", name: "EA", cls: "system-ea", id: eaGT },
-    ...(isViewingOwnProfile && linkedIds?.userId === viewedUserId ? linkedIds.entries : []).map((entry) => ({
+    ...gamingAccounts.filter((account) => {
+      const generalId: Record<string, string> = { xbox: xboxGT, playstation: psnGT, nintendo: nintendoGT, pc: pcGT, ea: eaGT };
+      return !generalId[account.platform] || generalId[account.platform].toLowerCase() !== account.account_id.toLowerCase();
+    }).map((account) => ({
+      key: `gaming-${account.id}`,
+      name: `${gamingPlatformLabel(account.platform)} - ${gamingGameLabel(account.category, account.game)}`,
+      cls: "system-other",
+      id: account.account_id,
+    })),
+    ...(linkedIds?.userId === viewedUserId ? linkedIds.entries : []).map((entry) => ({
       key: entry.id, name: entry.service, cls: "system-other", id: entry.account_id,
     })),
   ];
@@ -2225,10 +2225,10 @@ function ProfilePageContent() {
                     </div>
                   ))}
                   {linkedPlatforms.every((p) => !p.id) && !gamingIdError && (
-                    <div className="pf-tag-empty">{isViewingOwnProfile ? "No gaming accounts linked" : "Gaming IDs are private"}</div>
+                    <div className="pf-tag-empty">No gaming accounts linked</div>
                   )}
-                  {isViewingOwnProfile && gamingIdError && <div className="pf-tag-empty" role="alert">{gamingIdError}</div>}
-                  {isViewingOwnProfile && linkedIds?.userId === viewedUserId && linkedIds.error && <div className="pf-tag-empty" role="alert">{linkedIds.error}</div>}
+                  {gamingIdError && <div className="pf-tag-empty" role="alert">{gamingIdError}</div>}
+                  {linkedIds?.userId === viewedUserId && linkedIds.error && <div className="pf-tag-empty" role="alert">{linkedIds.error}</div>}
                 </div>
 
                 {currentUser?.id && isViewingOwnProfile && (
