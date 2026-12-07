@@ -196,6 +196,10 @@ the OpenNext adapter and lets Wrangler publish the generated Worker. The local
 `npm run preview` and `npm run deploy` scripts build the Worker before serving
 or deploying it.
 
+The Worker explicitly enables `fetch_redirect_error` because its compatibility
+date predates support for `redirect: "error"`. This keeps outbound requests
+from following redirects while allowing them to reach their intended origins.
+
 Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and
 `NEXT_PUBLIC_VAPID_PUBLIC_KEY` as Cloudflare build variables so Next.js can
 embed public configuration at build time. Add the values needed at runtime
