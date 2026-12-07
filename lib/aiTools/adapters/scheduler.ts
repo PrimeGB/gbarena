@@ -52,7 +52,7 @@ export function schedulerTools(): ToolDefinition[] {
   return [
     {
       name: "scheduler_create",
-      description: "Create a persistent scheduled GB-AI task. Schedule accepts interval minutes, daily, weekly, monthly or a cron string (cron uses a daily fallback).",
+      description: "Create a persistent scheduled GB-AI task. Schedule accepts interval minutes, daily, weekly, monthly or a five-field cron expression.",
       risk: "write",
       approval: "none",
       permission: "founder",

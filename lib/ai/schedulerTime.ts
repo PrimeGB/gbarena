@@ -11,7 +11,9 @@ export function validateTimezone(value: string): string {
 function parseField(field: string, min: number, max: number): Set<number> {
   const values = new Set<number>();
   for (const part of field.split(",")) {
-    const [rawRange, rawStep] = part.split("/");
+    const match = /^(\*|\d+(?:-\d+)?)(?:\/(\d+))?$/.exec(part);
+    if (!match) throw new Error("Invalid cron field.");
+    const [, rawRange, rawStep] = match;
     const step = rawStep ? Number(rawStep) : 1;
     if (!Number.isInteger(step) || step < 1) throw new Error("Invalid cron step.");
     let start = min;
@@ -43,7 +45,8 @@ function parseCron(expression: string): { minutes: Set<number>; hours: Set<numbe
   };
 }
 
-function zonedParts(date: Date, timeZone: string): { year: number; month: number; day: number; hour: number; minute: number; weekday: number } {
+function nextCronRun(expression: string, from: Date, timeZone: string): string {
+  const cron = parseCron(expression);
   const formatter = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
@@ -53,36 +56,25 @@ function zonedParts(date: Date, timeZone: string): { year: number; month: number
     minute: "2-digit",
     hourCycle: "h23",
   });
-  const parts = formatter.formatToParts(date);
-  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
-  const year = get("year");
-  const month = get("month");
-  const day = get("day");
-  const hour = get("hour");
-  const minute = get("minute");
-  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-  return { year, month, day, hour, minute, weekday };
-}
-
-function nextCronRun(expression: string, from: Date, timeZone: string): string {
-  const cron = parseCron(expression);
   const start = Math.floor(from.getTime() / 60_000) * 60_000 + 60_000;
   const limit = start + 366 * 86400_000;
   for (let time = start; time <= limit; time += 60_000) {
-    const parts = zonedParts(new Date(time), timeZone);
-    if (!cron.minutes.has(parts.minute)) continue;
-    if (!cron.hours.has(parts.hour)) continue;
-    if (!cron.months.has(parts.month)) continue;
-    const dayMatch = cron.dayAny || cron.days.has(parts.day);
-    const weekdayMatch = cron.weekdayAny || cron.weekdays.has(parts.weekday);
-    const dayMatches =
-      cron.dayAny && cron.weekdayAny
-        ? true
-        : cron.dayAny
-          ? weekdayMatch
-          : cron.weekdayAny
-            ? dayMatch
-            : dayMatch || weekdayMatch;
+    const parts = formatter.formatToParts(new Date(time));
+    const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+    const year = get("year");
+    const month = get("month");
+    const day = get("day");
+    const hour = get("hour");
+    const minute = get("minute");
+    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+    if (!cron.minutes.has(minute)) continue;
+    if (!cron.hours.has(hour)) continue;
+    if (!cron.months.has(month)) continue;
+    const dayMatch = cron.days.has(day);
+    const weekdayMatch = cron.weekdays.has(weekday);
+    const dayMatches = cron.dayAny || cron.weekdayAny
+      ? dayMatch && weekdayMatch
+      : dayMatch || weekdayMatch;
     if (!dayMatches) continue;
     return new Date(time).toISOString();
   }

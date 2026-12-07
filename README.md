@@ -234,6 +234,10 @@ and revision-checked model controls. The browser-local Schedule planner remains
 separate from executable scheduled tasks. Task status is read through the
 service client only after Founder authorization; authenticated table access
 remains revoked. Missing service configuration fails explicitly.
+Executable task schedules accept five-field cron expressions, including stepped
+day and weekday fields. The next matching time must fall within one year.
+The general task scheduler runs when explicitly invoked; the cloud reference
+worker below runs independently on its own cron schedule.
 
 The manual `gb-ai-cloud.yml` acceptance workflow uses runner-local Qwen 2.5
 Coder 3B on a free public-repository CPU runner. It generates an actual project
