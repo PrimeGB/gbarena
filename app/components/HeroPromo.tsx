@@ -11,7 +11,25 @@ const DISCORD_SVG = (
 );
 
 const TROPHY_SVG = (
-  <svg viewBox="0 0 120 120" fill="#fff3d8"><path d="M38 20h44v10c0 22-9 36-22 40-13-4-22-18-22-40Z" /><path d="M38 26H22c0 16 7 26 18 29-2.6-4.8-4.5-10.6-5.4-17.4A86 86 0 0 1 38 26Zm44 0h16c0 16-7 26-18 29 2.6-4.8 4.5-10.6 5.4-17.4A86 86 0 0 0 82 26Z" opacity=".8" /><rect x="54" y="70" width="12" height="14" /><path d="M42 92h36v12H42z" /><path d="M36 104h48v8H36z" opacity=".85" /></svg>
+  <svg viewBox="0 0 220 240" fill="none">
+    <defs>
+      <linearGradient id="trophy-silver" x1="25" y1="0" x2="190" y2="0" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#596675" /><stop offset=".2" stopColor="#F0F4F7" /><stop offset=".48" stopColor="#84919D" /><stop offset=".72" stopColor="#F8FAFC" /><stop offset="1" stopColor="#697784" />
+      </linearGradient>
+      <linearGradient id="trophy-gold" x1="0" y1="0" x2="1" y2="1">
+        <stop stopColor="#F5E0A1" /><stop offset=".5" stopColor="#B58A3D" /><stop offset="1" stopColor="#6D4C1E" />
+      </linearGradient>
+    </defs>
+    <path d="M60 26h100v18c0 48-18 82-50 96-32-14-50-48-50-96V26Z" fill="url(#trophy-silver)" stroke="#F0D38B" strokeWidth="3" />
+    <path d="M62 43H25v12c0 30 18 49 43 54m90-66h37v12c0 30-18 49-43 54" stroke="url(#trophy-silver)" strokeWidth="14" strokeLinejoin="round" />
+    <path d="M66 54h88v5c0 35-14 59-44 74-30-15-44-39-44-74v-5Z" fill="#101821" stroke="#7D8994" strokeWidth="3" />
+    <path d="m110 67 8 16 18 3-13 12 3 18-16-9-16 9 3-18-13-12 18-3 8-16Z" fill="url(#trophy-gold)" />
+    <path d="M97 140h26v29H97z" fill="url(#trophy-silver)" stroke="#F0D38B" strokeWidth="2" />
+    <path d="M71 170h78v21H71z" fill="#171D23" stroke="url(#trophy-gold)" strokeWidth="3" />
+    <path d="M57 192h106v18H57z" fill="url(#trophy-silver)" stroke="#F0D38B" strokeWidth="2" />
+    <path d="M47 211h126v11H47z" fill="#202830" stroke="#7D8994" strokeWidth="2" />
+    <path d="M77 37h66" stroke="#FFF" strokeOpacity=".7" strokeWidth="2" />
+  </svg>
 );
 
 const CROWN_SVG = (
@@ -35,22 +53,25 @@ const PROMOS: Record<HeroPromoKind, PromoConfig> = {
   discord: {
     tag: "GameBattles community",
     heading: <>Find your<br /><em>people.</em></>,
-    body: "Meet players, find your squad, and stay in the loop with the GameBattles community.",
+    body: "Join the GameBattles Discord for updates, new friends, teammates and everything happening in the community.",
     ctaLabel: "Join our Discord",
     href: DISCORD_URL,
     external: true,
-    bottom: "Find players. Get in the game.",
-    signalOne: "Find players",
-    signalTwo: "Join the conversation",
+    bottom: "Your community is waiting.",
+    signalOne: "Meet players",
+    signalTwo: "Find teammates",
     emblem: DISCORD_SVG,
   },
   invite: {
     tag: "Bring your friends",
-    heading: <>Build our <em>community.</em></>,
-    body: "Share your personal invite link, bring your friends to GameBattles, and work toward recruitment awards.",
+    heading: <>Bring your people.<br /><em>Earn recognition.</em></>,
+    body: "Share your invite link and bring your friends to GameBattles. As the community grows, work toward exclusive profile awards.",
     ctaLabel: "Get your invite link",
     href: "/profile/awards#invite-rewards",
     bottom: "Play together. Grow together.",
+    signalOne: "Bring your crew",
+    signalTwo: "Earn profile awards",
+    emblem: CROWN_SVG,
   },
   challenges: {
     tag: "Fresh every week",
@@ -63,7 +84,7 @@ const PROMOS: Record<HeroPromoKind, PromoConfig> = {
   tournaments: {
     tag: "Prove yourself",
     heading: <>Become a<br /><em>champion.</em></>,
-    body: "Join a tournament, battle through the bracket, and take the title. Glory is waiting.",
+    body: "Fight through the bracket, earn the title and leave your name on GameBattles. The championship is yours to win.",
     ctaLabel: "Join a tournament",
     href: "/tournaments",
     bottom: "Win the bracket. Take the crown.",
@@ -104,7 +125,6 @@ export default function HeroPromo({ kind, onFocusChange }: {
 }) {
   const [progressKey, setProgressKey] = useState(0);
   const promo = PROMOS[kind];
-  const centered = kind === "invite";
 
   const cta = promo.external ? (
     <a className={styles.cta} href={promo.href} target="_blank" rel="noopener noreferrer">
@@ -139,12 +159,7 @@ export default function HeroPromo({ kind, onFocusChange }: {
       )}
       {kind === "ambassadors" && <div className={styles.beams} aria-hidden="true" />}
 
-      <div className={centered ? styles.copyCenter : styles.copy}>
-        {centered && (
-          <div className={styles.avatars} aria-hidden="true">
-            <span>GG</span><span className={styles.avMid}>+1</span><span>XP</span>
-          </div>
-        )}
+      <div className={styles.copy}>
         <div className={styles.tag}>{promo.tag}</div>
         <h2>{promo.heading}</h2>
         <p>{promo.body}</p>

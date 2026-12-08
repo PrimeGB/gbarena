@@ -91,20 +91,6 @@
 .scene:focus-within .progress::after{animation-play-state:paused}
 @keyframes reveal{from{opacity:0;transform:translate(-12px,-50%)}to{opacity:1;transform:translate(0,-50%)}}
 
-/* centered layout (invite) */
-.copyCenter{position:absolute;left:50%;top:50%;width:70%;transform:translate(-50%,-50%);text-align:center;z-index:3;animation:revealC .8s ease-out both}
-.copyCenter .tag{display:inline-flex;align-items:center;gap:8px;color:#f7ca72;font-size:clamp(9px,1.2cqw,12px);font-weight:bold;letter-spacing:.19em;text-transform:uppercase}
-.copyCenter h2{margin:14px 0 10px;color:#fff;font-size:clamp(26px,5.4cqw,54px);line-height:1;font-weight:900;letter-spacing:-.04em;text-transform:uppercase;text-shadow:0 3px 16px #0008}
-.copyCenter h2 em{font-style:normal;color:#ffcb6b}
-.copyCenter p{max-width:460px;margin:0 auto;color:#c3d2e7;font-size:clamp(11px,1.5cqw,15px);line-height:1.6}
-.copyCenter .cta{display:inline-flex;align-items:center;gap:14px;margin-top:20px;padding:13px 20px;border-radius:3px;background:#e2a947;color:#0b1520;text-decoration:none;font-size:clamp(10px,1.2cqw,12px);font-weight:bold;letter-spacing:.05em;text-transform:uppercase;box-shadow:0 8px 22px #6c460b88;transition:transform .2s,filter .2s}
-.copyCenter .cta:hover,.copyCenter .cta:focus-visible{transform:translateY(-2px);filter:brightness(1.16);outline:2px solid #fff;outline-offset:3px}
-@keyframes revealC{from{opacity:0;transform:translate(-50%,-44%)}to{opacity:1;transform:translate(-50%,-50%)}}
-.avatars{display:flex;justify-content:center;gap:0;margin-bottom:16px}
-.avatars span{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;border:2px solid #ffce6b;background:linear-gradient(145deg,#1b2d44,#0b1726);color:#ffe8b4;font-size:14px;font-weight:900;box-shadow:0 8px 20px #000a}
-.avatars span+span{margin-left:-12px}
-.avatars .avMid{background:linear-gradient(145deg,#ffe4a0,#b98229);color:#231600;z-index:1;transform:translateY(-8px) scale(1.12)}
-
 /* challenge checklist (challenges) */
 .missions{position:absolute;width:37%;right:5.5%;top:50%;transform:translateY(-50%) rotate(2deg);display:flex;flex-direction:column;gap:9px;pointer-events:none;animation:floatM 18s ease-in-out infinite}
 .missionHead{color:#7df0b6;font-size:clamp(8px,1cqw,11px);font-weight:900;letter-spacing:.18em}
@@ -135,8 +121,67 @@
   .bottom{font-size:8px}
   .missions{display:none}
   .roadmap{display:none}
-  .copyCenter{width:88%}
-  .avatars span{width:40px;height:40px;font-size:11px}
   .bracket{opacity:.25}
 }
 @media(prefers-reduced-motion:reduce){.copy,.visual,.orb,.halo::after,.progress::after{animation:none}.progress::after{transform:scaleX(1)}}
+
+/* Competitive community spotlights: cinematic scenes, restrained metal and clear calls to action. */
+.discord{background:linear-gradient(90deg,#05080ef2 0%,#09111de3 48%,#07101b6b 100%),url("/retro-systems/retro-lan-room.png") center/cover}
+.discord::before{background:linear-gradient(115deg,transparent 56%,#d1b57820 56.2%,transparent 56.5%),linear-gradient(90deg,#c7d2de0b 1px,transparent 1px);background-size:auto,44px 100%;opacity:.25}
+.discord .tag,.discord .copy h2 em{color:#cdb47c}
+.discord .cta{background:#a9844d;border:1px solid #e0c48a;color:#111419;box-shadow:0 10px 24px #000b}
+.discord .emblem{border-radius:50%;border:1px solid #d5c28d;background:radial-gradient(circle at 35% 25%,#586371,#202832 55%,#11161d);box-shadow:inset 0 0 0 6px #10151b,inset 0 0 0 7px #b19a65,0 22px 50px #000c;transform:none}
+.discord .emblem svg{width:53%;fill:#e2e7ec}
+.discord .halo{border-color:#d1bb7e55;border-radius:48%;box-shadow:0 0 0 12px #c5a45a0c,0 0 0 32px #c5a45a08,inset 0 0 34px #c5a45a16}
+.discord .halo::before,.discord .halo::after{border-color:#d3bb8050}
+.discord .signal{background:#0b111bdc;border-color:#c5ab706e;color:#e5dfce}
+.discord .signal i{background:#b89a5c;box-shadow:none}
+.discord .progress::after{background:#b99a5b}
+
+.invite{background:linear-gradient(115deg,#070a10f4,#10151ded 58%,#090b0fdf)}
+.invite::before{background:linear-gradient(135deg,transparent 58%,#b6945520 58.2%,transparent 58.5%),repeating-linear-gradient(0deg,transparent 0 38px,#d8dfe008 39px)}
+.invite .tag,.invite .copy h2 em{color:#c7a86c}
+.invite .cta{background:linear-gradient(180deg,#d9c48b,#997b42);border:1px solid #ebd8a1;color:#14130f}
+.invite .visual{right:4%;width:39%;height:83%}
+.invite .emblem{width:58%;border-radius:6px 6px 22px 22px;border:1px solid #e1cc91;background:linear-gradient(145deg,#8b7950,#282a29 34%,#111418 69%,#665332);box-shadow:inset 0 0 0 5px #11151a,inset 0 0 0 6px #b69a5e,0 22px 40px #000b;transform:rotate(-4deg);clip-path:polygon(10% 0,90% 0,100% 12%,91% 76%,50% 100%,9% 76%,0 12%)}
+.invite .emblem svg{width:48%;fill:#e4d2a3}
+.invite .halo{border-color:#d3bb8055;border-radius:0;transform:rotate(45deg);box-shadow:0 0 0 12px #c5a45a0c,0 0 0 34px #c5a45a08}
+.invite .halo::before,.invite .halo::after{border-color:#d3bb8050;border-radius:0}
+.invite .signal{background:#0b1017e8;border-color:#c5ab706e;color:#e5dfce}
+.invite .signal i{background:#b89a5c;box-shadow:none}
+.invite .progress::after{background:#b99a5b}
+
+.tournaments{background:radial-gradient(ellipse at 75% 48%,#7a25253b,transparent 40%),linear-gradient(115deg,#06080d 4%,#120c10 57%,#080a0e)}
+.tournaments::before{background:linear-gradient(145deg,transparent 64%,#c9a45b23 64.2%,transparent 64.5%),repeating-linear-gradient(0deg,transparent 0 42px,#d8dfe008 43px)}
+.tournaments .tag,.tournaments .copy h2 em{color:#c9ab70}
+.tournaments .copy{width:44%}
+.tournaments .copy h2{font-size:clamp(29px,6.1cqw,63px);letter-spacing:-.05em}
+.tournaments .cta{background:linear-gradient(180deg,#c9d0d5,#747f89);border:1px solid #edf0f2;color:#11171d;box-shadow:0 12px 30px #000b}
+.tournaments .visual{right:7%;width:42%;height:95%;top:3%}
+.tournaments .halo{width:89%;border-color:#d0b27249;border-radius:46%;box-shadow:0 0 0 12px #d0b2720a,0 0 0 34px #d0b27208,inset 0 0 42px #d0b27210}
+.tournaments .halo::before,.tournaments .halo::after{border-color:#d0b27238}
+.tournaments .emblem{width:66%;border:1px solid #e0c680;border-radius:10% 10% 28% 28%;background:linear-gradient(145deg,#717c86,#202830 45%,#11161b 78%,#55472d);box-shadow:inset 0 0 0 6px #11161b,inset 0 0 0 7px #b69a65,0 24px 48px #000e;transform:rotate(-2deg);clip-path:polygon(8% 0,92% 0,100% 12%,91% 78%,50% 100%,9% 78%,0 12%)}
+.tournaments .emblem svg{width:84%;height:84%;filter:drop-shadow(0 6px 8px #000b)}
+.tournaments .signal{background:#11151ae8;border-color:#c9ad6a88;color:#e6dfce}
+.tournaments .signal i{background:#c9ad6a;box-shadow:none}
+.tournaments .progress::after{background:linear-gradient(90deg,#777f88,#cfb16d)}
+
+.ambassadors{background:radial-gradient(ellipse at 75% 45%,#66512a3b,transparent 38%),linear-gradient(115deg,#07090d 4%,#171715 54%,#090b0e)}
+.ambassadors .tag,.ambassadors .copy h2 em{color:#c7a86c}
+.ambassadors .cta{background:linear-gradient(180deg,#d6c38c,#96783d);border:1px solid #e9d8a6;color:#17140d}
+.ambassadors .emblem{width:59%;border-radius:7px 7px 24px 24px;border:1px solid #e1cc91;background:linear-gradient(145deg,#8b7950,#282a29 34%,#111418 69%,#665332);box-shadow:inset 0 0 0 5px #11151a,inset 0 0 0 6px #b69a5e,0 22px 40px #000b;transform:rotate(-4deg);clip-path:polygon(10% 0,90% 0,100% 12%,91% 76%,50% 100%,9% 76%,0 12%)}
+.ambassadors .emblem svg{fill:#e7d8ab}
+.ambassadors .halo{border-color:#d3bb8055;border-radius:0;transform:rotate(45deg);box-shadow:0 0 0 12px #c5a45a0c,0 0 0 34px #c5a45a08}
+.ambassadors .halo::before,.ambassadors .halo::after{border-color:#d3bb8050;border-radius:0}
+.ambassadors .signal{background:#0b1017e8;border-color:#c5ab706e;color:#e5dfce}
+.ambassadors .signal i{background:#b89a5c;box-shadow:none}
+.ambassadors .progress::after{background:#b99a5b}
+
+@container (max-width:550px){
+  .tournaments .copy{width:61%}
+  .tournaments .visual{right:-2%;width:39%;height:82%;top:9%;opacity:.82}
+  .tournaments .emblem{width:76%}
+  .invite .visual,.ambassadors .visual{right:-4%;width:35%;opacity:.72}
+  .discord .visual{right:-4%;width:37%;opacity:.78}
+  .discord .copy,.invite .copy,.ambassadors .copy{width:62%}
+}
