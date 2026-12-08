@@ -64,18 +64,18 @@ export const NEW_PROMOS: Record<NewPromoKind, {
     href: "/suggestions", action: "Share an idea", bannerTitle: "ALWAYS IMPROVING", bannerText: "Help shape what's next.",
   },
   blueprint: {
-    category: "construction", tag: "Built with the community", title: "Good things are", highlight: "already here.",
-    body: "Your feedback directly shapes GameBattles. Tell us what you want to see next.",
-    href: "/suggestions", action: "Send feedback", bannerTitle: "BUILT WITH THE COMMUNITY", bannerText: "Help shape what's next.",
+    category: "construction", tag: "Competitive gaming is here", title: "The competition", highlight: "starts now.",
+    body: "Play ladders, enter tournaments, track rankings and find your next match. Join the community competitions already happening across GameBattles.",
+    href: "/suggestions", action: "Send feedback", bannerTitle: "THE COMPETITION STARTS NOW", bannerText: "Ladders, tournaments and community play.",
   },
   "slow-start": {
     category: "construction", tag: "A message from GameBattles", title: "Sorry for the", highlight: "slow start.",
-    body: "We're just getting started. Thanks for being here while we build GameBattles together.",
+    body: "We appreciate you being here. We're building something worthy of your time, and your patience means a lot.",
     href: "/forums/1", action: "See site updates", bannerTitle: "SORRY FOR THE SLOW START", bannerText: "We're just getting started.",
   },
   "good-things": {
-    category: "construction", tag: "We're building for you", title: "Good things", highlight: "take time.",
-    body: "We promise a very active site in the coming future. Thanks for growing with us.",
+    category: "construction", tag: "Built for the long game", title: "Good things", highlight: "take time.",
+    body: "Lasting rivalries, real competition and a stronger community are worth building right. Thanks for growing with us.",
     href: "/forums/1", action: "See site updates", bannerTitle: "GOOD THINGS TAKE TIME", bannerText: "An active future is ahead.",
   },
   "game-showcase": {
@@ -84,18 +84,18 @@ export const NEW_PROMOS: Record<NewPromoKind, {
     href: "/ladders", action: "Explore the ladders", bannerTitle: "MORE GAMES. MORE LADDERS.", bannerText: "Find your next competition.",
   },
   "affiliate-awards": {
-    category: "affiliate", tag: "Ambassadors & affiliates", title: "Help us grow.", highlight: "Earn recognition.",
-    body: "Represent GameBattles and work toward exclusive profile awards and program badges.",
-    href: "/ambassadors", action: "Explore the program", bannerTitle: "HELP US GROW", bannerText: "Explore awards and badges.",
+    category: "affiliate", tag: "Community recognition", title: "Help us grow.", highlight: "Get recognized.",
+    body: "Help build GameBattles by bringing players together. We celebrate community contributors with profile recognition and awards as the platform grows.",
+    href: "/ambassadors", action: "Explore recognition", bannerTitle: "HELP US GROW", bannerText: "Build together. Get recognized.",
   },
   "affiliate-community": {
-    category: "affiliate", tag: "Grow the community", title: "Bring your people.", highlight: "Make your mark.",
-    body: "Creators and community builders can join our affiliate program and work toward ambassador perks.",
+    category: "affiliate", tag: "Your crew. Your legacy.", title: "Bring your people.", highlight: "Make your mark.",
+    body: "Invite your crew to compete together, build a community on GameBattles and work toward ambassador recognition.",
     href: "/ambassadors", action: "Learn how", bannerTitle: "MAKE YOUR MARK", bannerText: "Become a GameBattles affiliate.",
   },
   "affiliate-creator": {
     category: "affiliate", tag: "Creators welcome", title: "Your community.", highlight: "Your spotlight.",
-    body: "Help introduce players to GameBattles and discover the profile awards and badges available as you grow.",
+    body: "Bring your community to GameBattles. Help players find their next match and earn recognition as your crew grows.",
     href: "/ambassadors", action: "See the program", bannerTitle: "CREATORS WELCOME", bannerText: "Build with GameBattles.",
   },
 };
