@@ -126,7 +126,7 @@
 @media(prefers-reduced-motion:reduce){.copy,.visual,.orb,.halo::after,.progress::after{animation:none}.progress::after{transform:scaleX(1)}}
 
 /* Competitive community spotlights: cinematic scenes, restrained metal and clear calls to action. */
-.discord{background:linear-gradient(90deg,#05080ef2 0%,#09111de3 48%,#07101b6b 100%),url("/retro-systems/retro-lan-room.png") center/cover}
+.discord{background:linear-gradient(90deg,#05080ef2 0%,#09111de3 48%,#07101b6b 100%),url("https://images.unsplash.com/photo-1558008258-7ff8888b42b0?q=80&w=1600&auto=format&fit=crop") center/cover}
 .discord::before{background:linear-gradient(115deg,transparent 56%,#d1b57820 56.2%,transparent 56.5%),linear-gradient(90deg,#c7d2de0b 1px,transparent 1px);background-size:auto,44px 100%;opacity:.25}
 .discord .tag,.discord .copy h2 em{color:#cdb47c}
 .discord .cta{background:#a9844d;border:1px solid #e0c48a;color:#111419;box-shadow:0 10px 24px #000b}
@@ -184,4 +184,36 @@
   .invite .visual,.ambassadors .visual{right:-4%;width:35%;opacity:.72}
   .discord .visual{right:-4%;width:37%;opacity:.78}
   .discord .copy,.invite .copy,.ambassadors .copy{width:62%}
+}
+
+.tournaments{background:linear-gradient(90deg,#06090df2 0%,#080a0ed9 31%,#080a0e3d 58%,#080a0e0d 100%),url("/awards/hall/champion-hall.webp") center/cover}
+.tournaments::before{background:linear-gradient(0deg,#030507ad,transparent 35%);opacity:1}
+.tournaments .grid,.tournaments .orb{display:none}
+.tournaments .copy{left:5.5%;top:47%;width:41%}
+.tournaments .copy h2{font-size:clamp(28px,5.2cqw,54px)}
+.tournaments .tag,.tournaments .copy h2 em{color:#eed09a}
+.tournaments .cta{background:linear-gradient(#e7d4a9,#ae8c50);border-color:#f4dfb1;color:#17140f}
+
+.ambassadors{background:radial-gradient(ellipse at 25% 60%,#9a612e77,transparent 45%),linear-gradient(90deg,#140b0bc9,#140e12d9 48%,#070e17ed),url("https://images.unsplash.com/photo-1675310854573-c5c8e4089426?q=80&w=1600&auto=format&fit=crop") center/cover}
+.ambassadors::before{background:linear-gradient(110deg,transparent 47%,#ddba7944 47.2%,transparent 47.5%);opacity:1}
+.ambassadors .grid,.ambassadors .orb,.ambassadors .halo,.ambassadors .signal{display:none}
+.ambassadors .copy{left:6%;right:6%;top:10%;width:88%;transform:none;display:grid;grid-template-columns:45% 55%;animation:none}
+.ambassadors .copy .tag,.ambassadors .copy h2{grid-column:1 / -1;text-align:center;justify-content:center}
+.ambassadors .copy h2{font-size:clamp(26px,5.1cqw,53px);margin:8px 0 14px}
+.ambassadors .copy p,.ambassadors .copy .cta{grid-column:2}
+.ambassadors .copy .cta{justify-self:start;margin-top:16px}
+.ambassadors .copy h2 em{background:linear-gradient(#fff0c8,#c9a25c);background-clip:text;-webkit-background-clip:text;color:transparent}
+.ambassadors .tag{color:#dec18b}
+.ambassadors .visual{left:7%;right:auto;top:37%;width:36%;height:48%;animation:none}
+.ambassadors .emblem{width:100%;height:100%;border:0;border-radius:0;background:none;box-shadow:none;transform:none;clip-path:none}
+.ambassadors .emblem svg{width:100%;height:100%!important;fill:none;filter:drop-shadow(0 14px 20px #000b)}
+.ambassadors .cta{background:linear-gradient(#e8d5a5,#aa884e);border-color:#f3e3bb;color:#18120b}
+
+@container (max-width:550px){
+  .tournaments .copy{left:5%;width:54%}
+  .tournaments .copy h2{font-size:clamp(23px,6cqw,36px)}
+  .ambassadors .copy{left:5%;right:5%;top:8%;width:90%}
+  .ambassadors .copy h2{font-size:clamp(21px,5.4cqw,35px);margin:6px 0}
+  .ambassadors .copy .cta{margin-top:8px}
+  .ambassadors .visual{left:3%;right:auto;width:38%;height:48%;top:38%;opacity:.8}
 }
