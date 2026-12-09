@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { NEW_PROMOS, type NewPromoKind } from "../../lib/heroSlides";
 import { featuredGameArtwork } from "../../lib/ladderCatalog";
+import CreatorAwardArt from "../awards/CreatorAwardArt";
 import styles from "./NewHeroPromo.module.css";
 
 export default function NewHeroPromo({ kind, onFocusChange }: {
@@ -43,43 +44,21 @@ export default function NewHeroPromo({ kind, onFocusChange }: {
             <small>FRIENDS · COMPETITION · COMMUNITY</small>
           </div>
         )}
-        {kind === "slow-start" && (
-          <div className={styles.roadAhead}>
-            <span>THE LONG GAME</span>
-            <i /><i /><i />
-            <strong>BUILT<br />TO LAST</strong>
-          </div>
-        )}
         {kind === "good-things" && (
-          <div className={styles.liveArena}>
-            <span>GAMEBATTLES / LIVE</span>
-            <div><i>01</i><b>LADDERS</b><em>COMPETE</em></div>
-            <div><i>02</i><b>RANKINGS</b><em>CLIMB</em></div>
-            <div><i>03</i><b>TOURNAMENTS</b><em>WIN</em></div>
-            <small>YOUR NEXT MATCH STARTS HERE</small>
-          </div>
+          <div className={styles.longGameArt}><span>THE LONG GAME</span><strong>WORTH<br />BUILDING.</strong><small>TOGETHER, EVERY STEP OF THE WAY</small></div>
         )}
         {kind === "blueprint" && (
           <div className={styles.competitionSlate}>
-            <span>GAMEBATTLES / COMPETITIVE NETWORK</span>
-            <strong>QUEUE<br /><em>UP.</em></strong>
-            <div><i>LADDERS</i><i>MATCHES</i><i>RANKINGS</i></div>
-            <small>FIND YOUR NEXT CHALLENGE</small>
+            <span>GAMEBATTLES / COMPETE</span>
+            <strong>PLAY<br /><em>TO WIN.</em></strong>
+            <small>LADDERS &nbsp; / &nbsp; MATCHES &nbsp; / &nbsp; TOURNAMENTS</small>
           </div>
         )}
         {kind === "construction" && (
-          <div className={styles.buildArt}>
-            <strong>GAMEBATTLES</strong>
-            <span>BUILT WITH THE COMPETITIVE COMMUNITY</span>
-          </div>
+          <div className={styles.buildArt}><span>THE NEXT CHAPTER</span><strong>BUILT<br />TOGETHER.</strong><small>GAMEBATTLES / COMMUNITY</small></div>
         )}
         {kind === "affiliate-creator" && (
-          <div className={styles.spotlightFrame}>
-            <span>COMMUNITY FEATURE&nbsp;&nbsp; / &nbsp;&nbsp;01</span>
-            <strong>YOUR<br /><em>SPOTLIGHT.</em></strong>
-            <small>CREATED TOGETHER. RECOGNIZED TOGETHER.</small>
-            <i>GB / COMMUNITY</i>
-          </div>
+          <div className={styles.spotlightFrame}><span>THE COMMUNITY IS THE MAIN EVENT</span><strong>YOUR<br />STORY.</strong></div>
         )}
         {kind === "affiliate-community" && (
           <div className={styles.crewMark}>
@@ -90,10 +69,7 @@ export default function NewHeroPromo({ kind, onFocusChange }: {
           </div>
         )}
         {kind === "affiliate-awards" && (
-          <div className={styles.recognitionMark}>
-            <div className={styles.medal}><span>GB</span><strong>COMMUNITY</strong><small>RECOGNITION</small></div>
-            <i>BUILD TOGETHER / GET RECOGNIZED</i>
-          </div>
+          <div className={styles.recognitionMark}><CreatorAwardArt name="GB Affiliate" /><span>COMMUNITY / RECOGNITION</span></div>
         )}
         {promo.category === "games" && (
           <div className={styles.gameArtworkGrid}>

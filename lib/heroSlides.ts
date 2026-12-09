@@ -2,7 +2,6 @@
 export const CURATED_SLIDES: string[] = [
   "https://images.unsplash.com/photo-1593305841991-05c297ba4575?q=80&w=1600&auto=format&fit=crop",
   "/retro-systems/retro-lan-room.png",
-  "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/2933620/header.jpg",
 ];
 
 export type NewPromoKind =
@@ -75,7 +74,7 @@ export const NEW_PROMOS: Record<NewPromoKind, {
   },
   "good-things": {
     category: "construction", tag: "Built for the long game", title: "Good things", highlight: "take time.",
-    body: "Lasting rivalries, real competition and a stronger community are worth building right. Thanks for growing with us.",
+    body: "A great community isn't built overnight. Thank you for your patience as we keep building GameBattles together.",
     href: "/forums/1", action: "See site updates", bannerTitle: "GOOD THINGS TAKE TIME", bannerText: "An active future is ahead.",
   },
   "game-showcase": {
@@ -84,7 +83,7 @@ export const NEW_PROMOS: Record<NewPromoKind, {
     href: "/ladders", action: "Explore the ladders", bannerTitle: "MORE GAMES. MORE LADDERS.", bannerText: "Find your next competition.",
   },
   "affiliate-awards": {
-    category: "affiliate", tag: "Community recognition", title: "Help us grow.", highlight: "Get recognized.",
+    category: "affiliate", tag: "Community recognition", title: "Help us grow", highlight: "and get recognized.",
     body: "Help build GameBattles by bringing players together. We celebrate community contributors with profile recognition and awards as the platform grows.",
     href: "/ambassadors", action: "Explore recognition", bannerTitle: "HELP US GROW", bannerText: "Build together. Get recognized.",
   },
@@ -113,21 +112,19 @@ export function isNewPromoKind(kind: HeroPromoKind | NewPromoKind): kind is NewP
 }
 
 export function buildHeroRotation(images: string[]): HeroSlide[] {
-  const promos: (HeroPromoKind | NewPromoKind)[] = [
+  const promos: (HeroPromoKind | NewPromoKind | null)[] = [
     "rivalry", "slow-start", "event-bracket", "affiliate-awards", "teammate", "game-showcase", "construction",
-    "tournaments", "event-night", "friends", "affiliate-community", "discord",
-    "rematch", "good-things", "blueprint", "event-community", "challenges", "affiliate-creator",
-    "ambassadors", "invite", "building",
+    null, "tournaments", "event-night", "friends", "discord",
+    "rematch", "good-things", null, "blueprint", "event-community", "challenges", "affiliate-creator",
+    "ambassadors", "building",
   ];
   const slides: HeroSlide[] = [];
-  for (let index = 0; index < promos.length; index += 1) {
-    slides.push({ kind: promos[index] });
-    const start = Math.floor(index * images.length / promos.length);
-    const end = Math.floor((index + 1) * images.length / promos.length);
-    for (let imageIndex = start; imageIndex < end; imageIndex += 1) {
-      slides.push({ kind: "image", src: images[imageIndex] });
-    }
+  let imageIndex = 0;
+  for (const promo of promos) {
+    if (promo) slides.push({ kind: promo });
+    else if (imageIndex < images.length) slides.push({ kind: "image", src: images[imageIndex++] });
   }
+  for (; imageIndex < images.length; imageIndex += 1) slides.push({ kind: "image", src: images[imageIndex] });
   return slides;
 }
 
