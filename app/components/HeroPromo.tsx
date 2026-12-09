@@ -73,8 +73,8 @@ const PROMOS: Record<HeroPromoKind, PromoConfig> = {
   ambassadors: {
     tag: "Creator program",
     heading: <>Become an<br /><em>ambassador.</em></>,
-    body: "Grow your community as an Affiliate or Ambassador. Qualified recruits earn credits, and you earn credits and exclusive awards.",
-    ctaLabel: "Learn more",
+    body: "Lead your community, earn credits for qualified recruits and unlock recognition that sets you apart.",
+    ctaLabel: "Explore program",
     href: "/ambassadors",
     bottom: "Represent GameBattles.",
     signalOne: "Gold profile status",
@@ -132,6 +132,11 @@ export default function HeroPromo({ kind, onFocusChange }: {
         <div className={styles.tag}>{promo.tag}</div>
         <h2>{promo.heading}</h2>
         <p>{promo.body}</p>
+        {kind === "ambassadors" && (
+          <div className={styles.ambassadorPerks}>
+            <span>Gold profile</span><span>Exclusive award</span><span>Recruit credits</span>
+          </div>
+        )}
         {cta}
       </div>
 
@@ -163,7 +168,7 @@ export default function HeroPromo({ kind, onFocusChange }: {
         </div>
       ) : null}
 
-      <div className={styles.bottom}><strong>GameBattles</strong><span>{promo.bottom}</span></div>
+      <div className={styles.bottom}><span>{promo.bottom}</span></div>
       <div key={progressKey} className={styles.progress} aria-hidden="true" />
     </div>
   );

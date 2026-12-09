@@ -19,6 +19,7 @@ export default function NewHeroPromo({ kind, onFocusChange }: {
         if (!event.currentTarget.contains(event.relatedTarget)) onFocusChange(false);
       }}
     >
+      {kind === "good-things" && <div className={styles.timeArt} aria-hidden="true" />}
       <div className={styles.copy}>
         <span className={styles.tag}>{promo.tag}</span>
         <h2>{promo.title}<br /><em>{promo.highlight}</em></h2>
@@ -34,14 +35,25 @@ export default function NewHeroPromo({ kind, onFocusChange }: {
             <small>{kind === "rematch" ? "HEAD-TO-HEAD SERIES" : kind === "friends" ? "FRIENDLY RIVALRY" : kind === "teammate" ? "THE DEBATE ENDS HERE" : "ONE MATCH. TWO RIVALS."}</small>
           </div>
         )}
-        {promo.category === "event" && (
+        {kind === "event-bracket" && (
           <div className={styles.bracket}>
-            <span>{kind === "event-night" ? "GAME NIGHT" : kind === "event-community" ? "YOUR COMMUNITY" : "YOUR EVENT"}</span>
+            <span>YOUR EVENT</span>
             <svg viewBox="0 0 300 180" fill="none" stroke="currentColor" strokeWidth="3">
               <path d="M10 15h55v35h50M10 85h55V50M10 95h55v35h50M10 165h55v-35M115 50h40v40h55M115 130h40V90h55" />
               <circle cx="224" cy="90" r="13" />
             </svg>
             <small>FRIENDS · COMPETITION · COMMUNITY</small>
+          </div>
+        )}
+        {kind === "event-night" && (
+          <div className={styles.gameNightDetails}>
+            <span>THE GAME</span><span>THE PLAYERS</span><span>THE FORMAT</span>
+          </div>
+        )}
+        {kind === "event-community" && (
+          <div className={styles.communityEventMark}>
+            <span>YOUR COMMUNITY</span>
+            <strong>PLAY<br />TOGETHER.</strong>
           </div>
         )}
         {kind === "good-things" && (
@@ -82,7 +94,7 @@ export default function NewHeroPromo({ kind, onFocusChange }: {
           </div>
         )}
       </div>
-      <div className={styles.footer}><strong>GAMEBATTLES</strong><span>{promo.tag}</span></div>
+      <div className={styles.footer}><span>{promo.tag}</span></div>
     </div>
   );
 }
