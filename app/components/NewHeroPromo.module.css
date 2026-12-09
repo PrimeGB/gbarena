@@ -194,7 +194,10 @@
 .slow-start .tag::before{display:none}
 .slow-start .art{display:none}
 
-.event-night{background:linear-gradient(90deg,#100b0af5 0%,#1d100fe0 38%,#100c0b42 100%),url("https://images.pexels.com/photos/7915250/pexels-photo-7915250.jpeg?auto=compress&cs=tinysrgb&w=1600") center/cover}
+.event-bracket{background:linear-gradient(90deg,#080b12f2 0%,#11101bd6 46%,#10101b99 100%),url("https://images.pexels.com/photos/19012046/pexels-photo-19012046.jpeg?auto=compress&cs=tinysrgb&w=1600") center 48%/cover}
+.event-bracket::before{background:linear-gradient(0deg,#080910a6,transparent 58%)}
+
+.event-night{background:linear-gradient(90deg,#100b0af5 0%,#1d100fe0 38%,#100c0b70 100%),url("https://images.pexels.com/photos/9069364/pexels-photo-9069364.jpeg?auto=compress&cs=tinysrgb&w=1600") center 52%/cover}
 .event-night::before{background:linear-gradient(0deg,#100908b8,transparent 55%)}
 .event-night .copy{width:53%}
 .event-night .tag,.event-night .copy h2 em{color:#e8bc83}
