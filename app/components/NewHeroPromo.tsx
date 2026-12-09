@@ -19,6 +19,7 @@ export default function NewHeroPromo({ kind, onFocusChange }: {
         if (!event.currentTarget.contains(event.relatedTarget)) onFocusChange(false);
       }}
     >
+      {kind === "good-things" && <div className={styles.timeArt} aria-hidden="true" />}
       <div className={styles.copy}>
         <span className={styles.tag}>{promo.tag}</span>
         <h2>{promo.title}<br /><em>{promo.highlight}</em></h2>
@@ -82,7 +83,7 @@ export default function NewHeroPromo({ kind, onFocusChange }: {
           </div>
         )}
       </div>
-      <div className={styles.footer}><strong>GAMEBATTLES</strong><span>{promo.tag}</span></div>
+      <div className={styles.footer}><span>{promo.tag}</span></div>
     </div>
   );
 }
