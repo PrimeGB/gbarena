@@ -54,10 +54,6 @@
 .bracket{width:80%;color:#ffd4aa;filter:drop-shadow(0 8px 14px #0009)}
 .bracket span,.bracket small{display:block;font-size:clamp(9px,1.1cqw,11px);font-weight:900;letter-spacing:.18em}
 .bracket svg{display:block;width:100%;margin:16px 0;color:#ffc282}
-.event-community .bracket svg{color:#80e7e6}
-.event-night .bracket{transform:rotate(-6deg)}
-.event-night .bracket{padding:20px;border:1px solid #ffc47588;background:#23150fb8}
-.event-community .bracket{padding:20px;border-left:3px solid #80e7e6;background:#082634b8}
 .buildArt{width:90%;padding:20px 14px;text-align:center;border:2px solid #f3bb4e;background:#11191de8;transform:rotate(4deg);box-shadow:0 20px 35px #0008}
 .constructionCrew{width:100%;height:100%;background:url("/construction-crew.svg") center/contain no-repeat;filter:drop-shadow(0 16px 18px #0009)}
 .futureCrew{background-image:url("/construction-future.svg")}
@@ -189,7 +185,7 @@
 @media(prefers-reduced-motion:reduce){.spotlightFrame,.liveArena,.competitionSlate{animation:none}}
 
 /* Individual campaign compositions. */
-.slow-start{background:linear-gradient(90deg,#03070b80,#06101b99),url("https://images.unsplash.com/photo-1679429973860-d430a100db8c?q=80&w=1600&auto=format&fit=crop") center 48%/cover}
+.slow-start{background:linear-gradient(90deg,#03070b99,#06101b99),url("https://images.unsplash.com/photo-1719400471588-575b23e27bd7?q=80&w=1600&auto=format&fit=crop") center 48%/cover}
 .slow-start::before{background:linear-gradient(0deg,#03070bf2,transparent 65%)}
 .slow-start .copy{left:10%;top:47%;width:80%;text-align:center}
 .slow-start .copy h2{font-size:clamp(28px,6.2cqw,62px)}
@@ -197,6 +193,24 @@
 .slow-start .tag,.slow-start .copy h2 em{color:#d8b27b}
 .slow-start .tag::before{display:none}
 .slow-start .art{display:none}
+
+.event-night{background:linear-gradient(90deg,#100b0af5 0%,#1d100fe0 38%,#100c0b42 100%),url("https://images.pexels.com/photos/7915250/pexels-photo-7915250.jpeg?auto=compress&cs=tinysrgb&w=1600") center/cover}
+.event-night::before{background:linear-gradient(0deg,#100908b8,transparent 55%)}
+.event-night .copy{width:53%}
+.event-night .tag,.event-night .copy h2 em{color:#e8bc83}
+.event-night .cta{background:#d7aa72;border-color:#efcf9e;color:#21140f}
+.event-night .art{top:auto;bottom:12%;right:5%;width:40%;height:auto;display:block}
+.gameNightDetails{display:flex;justify-content:flex-end;gap:14px;color:#f5dbc2;font-size:clamp(8px,1cqw,10px);font-weight:900;letter-spacing:.1em;text-shadow:0 2px 6px #000}
+.gameNightDetails span+span::before{content:"/";margin-right:14px;color:#d9a669}
+
+.event-community{background:linear-gradient(90deg,#08121a44 0%,#08121ab3 47%,#080e16f5 72%),url("https://images.pexels.com/photos/9071748/pexels-photo-9071748.jpeg?auto=compress&cs=tinysrgb&w=1600") center/cover}
+.event-community::before{background:linear-gradient(0deg,#050c15d9,transparent 55%)}
+.event-community .copy{left:auto;right:5%;width:49%}
+.event-community .tag,.event-community .copy h2 em{color:#bbd9e3}
+.event-community .cta{background:#c3d6de;border-color:#edf6f8;color:#11212a}
+.event-community .art{left:5%;right:auto;top:auto;bottom:12%;width:42%;height:auto;display:block}
+.communityEventMark span{display:block;color:#b9d1da;font-size:clamp(8px,1cqw,10px);font-weight:900;letter-spacing:.18em}
+.communityEventMark strong{display:block;margin-top:8px;color:#fff;font-size:clamp(25px,4.8cqw,46px);font-style:italic;line-height:.9;letter-spacing:-.04em;text-shadow:0 4px 16px #000}
 
 .affiliate-awards{background:radial-gradient(ellipse at 24% 48%,#57748788,transparent 46%),linear-gradient(120deg,#091623,#101c28 55%,#080d14)}
 .affiliate-awards::before{background:linear-gradient(110deg,transparent 44%,#a9c5d830 44.1%,transparent 44.5%)}
@@ -257,6 +271,12 @@
 @container (max-width:550px){
   .slow-start .copy{left:7%;right:auto;width:86%}
   .slow-start .copy h2{font-size:clamp(25px,6.5cqw,39px)}
+  .event-night .copy{width:68%}
+  .event-night .art{display:none}
+  .event-community .copy{left:auto;right:5%;width:62%}
+  .event-community .copy h2{font-size:clamp(21px,5.4cqw,34px)}
+  .event-community .art{left:4%;right:auto;bottom:13%;width:32%;opacity:.8}
+  .communityEventMark strong{font-size:clamp(18px,4.5cqw,28px)}
   .affiliate-awards .copy,.construction:not(.slow-start):not(.good-things):not(.blueprint) .copy,.affiliate-creator .copy{left:auto;right:5%;width:59%}
   .construction:not(.slow-start):not(.good-things):not(.blueprint) .copy{top:45%}
   .affiliate-awards .art,.construction:not(.slow-start):not(.good-things):not(.blueprint) .art,.affiliate-creator .art{left:-3%;right:auto;width:37%;opacity:.6}
