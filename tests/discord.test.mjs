@@ -154,6 +154,16 @@ const routeCode = ts.transpileModule(readFileSync("app/api/discord/route.ts", "u
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText;
 
+const brainCode = ts.transpileModule(readFileSync("lib/discordBrain.ts", "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText;
+
+function loadBrain(requireFn) {
+  const brain = {};
+  new Function("require", "exports", brainCode)(requireFn, brain);
+  return brain;
+}
+
 function sharedAiModules(name, inference) {
   if (name === "@supabase/supabase-js") return { createClient: () => { throw new Error("No database configured in this fixture"); } };
   if (name === "@/lib/aiMemory") return {};
@@ -187,7 +197,7 @@ test("AI interactions acknowledge privately before inference and deliver bounded
     DISCORD_AI_LIMIT: { limit: async () => ({ success: true }) },
     AI: { run: async (model, inputs) => { inference = { model, inputs }; return { response: "Answer" }; } },
   };
-  new Function("require", "exports", "fetch", routeCode)((name) => {
+  new Function("require", "exports", "fetch", routeCode)(function req(name) { if (name === "@/lib/discordBrain") return loadBrain(req);
     if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () =>
       ({ env, ctx: { waitUntil: (promise) => pending.push(promise) } }) };
     if (name === "@/lib/discord") return { ...exports, verifyDiscordSignature: () => true };
@@ -217,7 +227,7 @@ test("rate-limited AI interactions do not call the model and report the limit in
   let calls = 0;
   let message;
   const route = {};
-  new Function("require", "exports", "fetch", routeCode)((name) => {
+  new Function("require", "exports", "fetch", routeCode)(function req(name) { if (name === "@/lib/discordBrain") return loadBrain(req);
     if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () => ({
       env: {
         DISCORD_BOT_TOKEN: "private-test-token",
@@ -254,7 +264,7 @@ test("Discord chat fails closed before model or Workers AI inference without ver
     DISCORD_AI_LIMIT: { limit: async () => ({ success: true }) },
     AI: { run: async () => { cloudflareCalls += 1; return { response: "must not run" }; } },
   };
-  new Function("require", "exports", "fetch", routeCode)((name) => {
+  new Function("require", "exports", "fetch", routeCode)(function req(name) { if (name === "@/lib/discordBrain") return loadBrain(req);
     if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () =>
       ({ env, ctx: { waitUntil: (promise) => pending.push(promise) } }) };
     if (name === "@/lib/discord") return { ...exports, verifyDiscordSignature: () => true };
@@ -300,7 +310,7 @@ test("unlinked Discord users never receive shared knowledge or private project c
     return { data: null, error: null };
   } };
   const route = {};
-  new Function("require", "exports", "fetch", routeCode)((name) => {
+  new Function("require", "exports", "fetch", routeCode)(function req(name) { if (name === "@/lib/discordBrain") return loadBrain(req);
     if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () => ({
       env: {
         DISCORD_BOT_TOKEN: "private-test-token",
@@ -344,7 +354,7 @@ test("linked Founder Discord turns use the web workspace and append both message
     },
   };
   const route = {};
-  new Function("require", "exports", "fetch", routeCode)((name) => {
+  new Function("require", "exports", "fetch", routeCode)(function req(name) { if (name === "@/lib/discordBrain") return loadBrain(req);
     if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () => ({
       env: {
         DISCORD_BOT_TOKEN: "test-only",
