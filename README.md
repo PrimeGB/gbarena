@@ -305,8 +305,10 @@ reports connection/READY state without exposing secrets. The existing
 application's Message Content Intent has been enabled. The currently deployed
 Gateway still reports its old fallback state until the updated Worker is
 deployed and an authorized staff member uses GB-AI's reconnect action; verify
-`contentIntent=true` in `/health` before expecting ordinary unmentioned guild
-messages to work. A successful Gateway health check does not prove channel
+`contentIntent=true` in `/health` to verify the retry. Guild replies remain
+mention-based and DMs accept normal messages; unmentioned guild chat is not
+handled. GB-AI in Discord is for linked GameBattles staff operations, not public
+community Q&A. A successful Gateway health check does not prove channel
 permissions, linked identity, persistence or inference.
 
 The interactions endpoint remains
@@ -322,21 +324,23 @@ Permission flags do not prove that role hierarchy permits role changes.
 `/gb ping` checks the interactions endpoint, `/gb help` lists capabilities, and
 `/gb link` opens the existing profile-security page. Public `/gb` guidance
 commands cover getting started, ladders, teams, matches, tournaments and support
-without a model call. `/gb-ai question` provides private AI answers to members
-with Manage Server or Administrator permission. The shared registry applies
-linked-account permissions; configured storage supplies conversation history
-and sourced knowledge only after a linked GameBattles identity has verified
-staff access. Credentials never enter model messages. Do not submit private
-source code. The AI binding and per-user rate limiter are defined in Wrangler.
+without a model call. `/gb-ai question` is available to server moderators, but
+the shared brain only runs for linked GameBattles staff. Authorized staff can
+give plain-language operations requests by mentioning GB-AI in a guild channel
+or sending it a DM. The shared registry applies linked-account permissions;
+configured storage supplies conversation history and sourced knowledge only
+after a linked GameBattles identity has verified staff access. Credentials
+never enter model messages. Do not submit private source code. The AI binding
+and per-user rate limiter are defined in Wrangler.
 Limits are approximately five questions per minute per Cloudflare location,
 not a strict account-wide spending cap. Workers AI billing/free quotas apply.
 
 See the shared-workspace section above for the current tool/approval boundary.
 Routine channel organization and announcement tools run immediately for
 authorized staff when their registry metadata says approval is `none`.
-After enabling Message Content Intent in the Developer Portal, authorized staff
-can ask GB-AI to reconnect the Gateway and verify its intent state. Welcome
-events, moderation, role management and scheduled Discord posts remain separate
+After deploying the Gateway update, authorized staff can ask GB-AI to reconnect
+it and verify its intent state. Unmentioned guild chat, welcome events,
+moderation, role management and scheduled Discord posts remain separate
 capabilities and must not be assumed from the Gateway's online state.
 
 ### Founder GB-AI workspace

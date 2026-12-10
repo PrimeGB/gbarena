@@ -32,9 +32,10 @@ check("assistant voice stays natural and progress remains truthful", () => {
   if (!AI_SYSTEM_PROMPT.includes("Sound natural, warm and confident rather than canned or robotic")) throw new Error("natural voice rule missing");
   if (!AI_SYSTEM_PROMPT.includes("do not add decorative symbols to every sentence")) throw new Error("symbol usage rule missing");
 });
-check("Discord guidance uses routine tools but stays truthful about unavailable Gateway events", () => {
+check("Discord guidance stays staff-only and truthful about Gateway scope", () => {
   if (!AI_SYSTEM_PROMPT.includes("publish requested announcements directly when approval is none")) throw new Error("routine Discord operation rule missing");
-  if (!AI_SYSTEM_PROMPT.includes("do not claim it reads unmentioned guild messages or member-join events")) throw new Error("Gateway capability boundary missing");
+  if (!AI_SYSTEM_PROMPT.includes("Only linked GameBattles staff receive AI or tools in Discord")) throw new Error("staff-only Discord rule missing");
+  if (!AI_SYSTEM_PROMPT.includes("unmentioned guild chat and member-join events are not handled")) throw new Error("Gateway capability boundary missing");
 });
 check("project context is delimited as data", () => {
   const prompt = buildAiSystemPrompt("ref", "ctx");
