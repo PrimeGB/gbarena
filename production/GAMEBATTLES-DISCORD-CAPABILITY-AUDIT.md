@@ -2,6 +2,7 @@
 
 **Last checked:** 2026-12-10
 **Scope:** Existing Discord bot, Gateway Worker, shared GB-AI brain and the current community-management tools.
+**Release status:** Follow-up PR #13 is open; its code changes are not in production yet.
 
 ## Production baseline verified
 
@@ -9,7 +10,7 @@
 - Live Gateway health reports `configured=true`, `connected=true`, `botReady=true`, a recent heartbeat acknowledgement, `failures=0`, and `reconnects=1`.
 - The existing internal brain endpoint reports `configured=true`. This confirms the shared secret and rate limiter are present; it does not expose or validate secret values.
 - Live Gateway health reports `contentIntent=false`. The bot is online but only answers direct mentions and DMs; it does not process ordinary unmentioned guild messages.
-- Discord Developer Portal access is not available in the current browser session; it redirects to Discord sign-in.
+- Message Content Intent has now been enabled and saved in the existing application's Developer Portal. The currently deployed Gateway remains in its old fallback state until the updated Worker is deployed and its authenticated reconnect action is run.
 
 ## Implemented in this change
 
@@ -31,7 +32,7 @@
 
 ## Still blocked or not implemented
 
-1. **Ordinary channel messages:** Sign in to the existing app at [Discord Developer Portal — Bot settings](https://discord.com/developers/applications/1576654331413930226/bot), enable **Message Content Intent**, and save. Then ask GB-AI to reconnect the Gateway and verify `/health` reports `contentIntent=true`.
+1. **Ordinary channel messages:** The existing app's **Message Content Intent** setting is enabled. After PR #13 is merged and both Workers are deployed, an authorized staff member must ask GB-AI to reconnect the Gateway and verify `/health` reports `contentIntent=true`.
 2. **Welcome experience:** Member-join events and server onboarding/Welcome-screen configuration are not implemented or verified. Discord server access is required to choose and configure the public Welcome destination; no verification or onboarding settings were changed.
 3. **Roles and permissions, moderation, support workflows, Discord events, recurring weekly posts/slides:** These tools and workflows are not implemented. Security-sensitive role/permission and moderation actions must retain Founder approval.
 4. **Acceptance test:** The requested category/channel organization and announcement workflow has not yet been executed against the live server. It requires the updated code to be released, Message Content Intent access for ordinary messages, and an authorized staff identity linked to GameBattles.

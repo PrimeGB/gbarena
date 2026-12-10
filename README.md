@@ -301,13 +301,13 @@ The existing bot is used by both the signed interactions endpoint in the
 `gbarena` Worker and the separate `gbarena-discord-gateway` Worker. The Gateway
 uses a Durable Object for its persistent connection and forwards messages to
 the same GB-AI brain and permission registry. Its public `/health` endpoint
-reports connection/READY state without exposing secrets. The Gateway is
-currently online, but Discord has not granted Message Content Intent: it can
-answer direct mentions and DMs, not ordinary unmentioned guild messages. Enable
-Message Content Intent for the existing application at
-`https://discord.com/developers/applications/1576654331413930226/bot` before
-expecting ordinary channel messages to work. A successful Gateway health check
-does not prove channel permissions, linked identity, persistence or inference.
+reports connection/READY state without exposing secrets. The existing
+application's Message Content Intent has been enabled. The currently deployed
+Gateway still reports its old fallback state until the updated Worker is
+deployed and an authorized staff member uses GB-AI's reconnect action; verify
+`contentIntent=true` in `/health` before expecting ordinary unmentioned guild
+messages to work. A successful Gateway health check does not prove channel
+permissions, linked identity, persistence or inference.
 
 The interactions endpoint remains
 `https://gbarena.kyle-mccutcheon58.workers.dev/api/discord`. Only signed Discord
