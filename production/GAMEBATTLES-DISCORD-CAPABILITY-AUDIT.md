@@ -23,7 +23,7 @@
 ## Validation
 
 - Focused Discord/Gateway tests: **26 passed, 0 failed**.
-- Full unit suite: **337 passed, 0 failed**.
+- Full unit suite: **338 passed, 0 failed**.
 - AI prompt checks: passed.
 - Gateway and application TypeScript checks: passed.
 - ESLint: no errors; three pre-existing Gateway warnings.
