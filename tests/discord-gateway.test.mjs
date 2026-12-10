@@ -167,3 +167,94 @@ test("gateway endpoint surfaces the brain rate-limit reply", async () => {
   assert.equal(res.status, 200);
   assert.match((await res.json()).reply, /wait a minute/);
 });
+
+test("Gateway connects with an outbound WebSocket and reconnects after close", async () => {
+  const sockets = [];
+  class MockWebSocket {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+
+    constructor(url) {
+      this.url = url;
+      this.readyState = MockWebSocket.CONNECTING;
+      this.binaryType = "blob";
+      this.listeners = new Map();
+      this.sent = [];
+      sockets.push(this);
+    }
+
+    addEventListener(type, listener) {
+      const listeners = this.listeners.get(type) ?? [];
+      listeners.push(listener);
+      this.listeners.set(type, listeners);
+    }
+
+    emit(type, event) {
+      for (const listener of this.listeners.get(type) ?? []) listener(event);
+    }
+
+    send(payload) {
+      if (this.readyState !== MockWebSocket.OPEN) throw new Error("socket not open");
+      this.sent.push(payload);
+    }
+
+    close(code, reason) {
+      this.readyState = MockWebSocket.CLOSED;
+      this.emit("close", { code, reason, wasClean: false });
+    }
+  }
+
+  const values = new Map();
+  let nextAlarm = 0;
+  const state = {
+    storage: {
+      get: async (key) => values.get(key),
+      put: async (key, value) => { values.set(key, value); },
+      delete: async (key) => values.delete(key),
+      setAlarm: async (time) => { nextAlarm = time; },
+    },
+  };
+  const env = {
+    GATEWAY: {},
+    DISCORD_BOT_TOKEN: "test.token-value",
+    GATEWAY_INTERNAL_SECRET: "test-gateway-secret",
+  };
+  const worker = {};
+  const workerCode = compile("discord-gateway/src/index.ts");
+  new Function("require", "exports", "WebSocket", "fetch", "console", workerCode)(
+    (name) => {
+      if (name === "./logic") return logic;
+      throw new Error(`Unexpected module: ${name}`);
+    },
+    worker,
+    MockWebSocket,
+    async (url) => {
+      assert.equal(url, "https://discord.com/api/v10/gateway/bot");
+      return Response.json({ url: "wss://gateway.discord.gg" });
+    },
+    { log: () => {} },
+  );
+
+  const gateway = new worker.DiscordGateway(state, env);
+  await gateway.alarm();
+  assert.equal(sockets.length, 1);
+  assert.equal(sockets[0].url, "wss://gateway.discord.gg?v=10&encoding=json");
+  assert.equal(sockets[0].listeners.has("message"), true);
+
+  sockets[0].readyState = MockWebSocket.OPEN;
+  sockets[0].emit("open", {});
+  sockets[0].emit("message", {
+    data: JSON.stringify({ op: 10, d: { heartbeat_interval: 40_000 } }),
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(JSON.parse(sockets[0].sent[0]).op, 2);
+
+  sockets[0].close(1006, "network lost");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(values.get("failures"), 1);
+  assert.ok(nextAlarm > Date.now());
+  await gateway.alarm();
+  assert.equal(sockets.length, 2);
+});

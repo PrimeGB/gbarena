@@ -6,14 +6,13 @@ import {
 /*
   GB-AI Discord Gateway worker.
 
-  A single Durable Object holds the persistent Discord Gateway WebSocket
-  (hibernation-capable, so it costs almost nothing while idle). It identifies
-  with presence (bot shows online), heartbeats, resumes sessions after
-  disconnects/deploys, and forwards authorized mentions/DMs to the main
-  gbarena Worker's internal /api/discord/gateway endpoint, which runs the
-  shared GB-AI brain. Slash commands keep working through the existing
-  Interactions endpoint on the main worker — this worker adds passive
-  message intake only. Message content is never logged.
+  A single Durable Object maintains the outbound Discord Gateway WebSocket,
+  heartbeats, resumes sessions after disconnects/deploys, and forwards
+  authorized mentions/DMs to the main gbarena Worker's internal
+  /api/discord/gateway endpoint, which runs the shared GB-AI brain. Slash
+  commands keep working through the existing Interactions endpoint on the main
+  worker — this worker adds passive message intake only. Message content is
+  never logged.
 */
 
 type Storage = {
@@ -25,8 +24,6 @@ type Storage = {
 
 type DOState = {
   storage: Storage;
-  acceptWebSocket(ws: WebSocket): void;
-  getWebSockets(): WebSocket[];
 };
 
 type Stub = { fetch(request: Request): Promise<Response> };
@@ -59,7 +56,7 @@ function secretMatches(provided: string | null, expected: string | undefined): b
 export class DiscordGateway {
   private state: DOState;
   private env: Env;
-  private awaitingHello = false;
+  private socket: WebSocket | null = null;
 
   constructor(state: DOState, env: Env) {
     this.state = state;
@@ -94,7 +91,7 @@ export class DiscordGateway {
       return Response.json({
         configured: Boolean(this.token()),
         secretConfigured: Boolean(this.env.GATEWAY_INTERNAL_SECRET),
-        connected: this.state.getWebSockets().length > 0,
+        connected: this.socket?.readyState === WebSocket.OPEN,
         botReady: Boolean(await storage.get<string>("bot_user_id")),
         lastReadyAt: (await storage.get<number>("last_ready_at")) ?? null,
         lastHeartbeatAckAt: (await storage.get<number>("last_ack_at")) ?? null,
@@ -108,8 +105,8 @@ export class DiscordGateway {
       if (!secretMatches(request.headers.get("x-gb-gateway-secret"), this.env.GATEWAY_INTERNAL_SECRET)) {
         return Response.json({ error: "unauthorized" }, { status: 401 });
       }
-      for (const ws of this.state.getWebSockets()) {
-        try { ws.close(4000, "manual reconnect"); } catch { /* socket already closing */ }
+      if (this.socket) {
+        try { this.socket.close(4000, "manual reconnect"); } catch { /* socket already closing */ }
       }
       await this.scheduleIn(500);
       return Response.json({ kicked: true });
@@ -118,42 +115,44 @@ export class DiscordGateway {
   }
 
   private async ensureConnected(): Promise<void> {
-    if (this.state.getWebSockets().length === 0) await this.scheduleIn(250);
+    if (!this.socket || this.socket.readyState === WebSocket.CLOSED) {
+      this.socket = null;
+      await this.scheduleIn(250);
+    }
   }
 
   async alarm(): Promise<void> {
     const storage = this.state.storage;
-    const sockets = this.state.getWebSockets();
+    const socket = this.socket;
     const now = Date.now();
     const interval = (await storage.get<number>("heartbeat_ms")) ?? 41_250;
-    if (sockets.length === 0) {
+    if (!socket || socket.readyState === WebSocket.CLOSED) {
+      this.socket = null;
       await this.connect().catch((error: unknown) => {
         log("gateway_connect_failed", { error: error instanceof Error ? error.message : "unknown" });
       });
       await this.scheduleIn(Math.min(interval * 0.8, 5_000));
       return;
     }
-    const lastAck = (await storage.get<number>("last_ack_at")) ?? 0;
-    const connectedAt = (await storage.get<number>("connected_at")) ?? now;
-    if (lastAck && now - lastAck > interval * 1.9) {
-      log("gateway_heartbeat_stale", { silentMs: now - lastAck });
-      for (const ws of sockets) {
-        try { ws.close(4002, "heartbeat stale"); } catch { /* closing */ }
+    if (socket.readyState !== WebSocket.OPEN) {
+      const connectedAt = (await storage.get<number>("connected_at")) ?? now;
+      if (now - connectedAt > 15_000) {
+        log("gateway_hello_timeout");
+        try { socket.close(4003, "no hello"); } catch { /* socket already closing */ }
       }
       await this.scheduleIn(1_000);
       return;
     }
-    if (!lastAck && now - connectedAt > 15_000) {
-      log("gateway_hello_timeout");
-      for (const ws of sockets) {
-        try { ws.close(4003, "no hello"); } catch { /* closing */ }
-      }
+    const lastAck = (await storage.get<number>("last_ack_at")) ?? 0;
+    if (lastAck && now - lastAck > interval * 1.9) {
+      log("gateway_heartbeat_stale", { silentMs: now - lastAck });
+      try { socket.close(4002, "heartbeat stale"); } catch { /* socket already closing */ }
       await this.scheduleIn(1_000);
       return;
     }
     const seq = (await storage.get<number>("seq")) ?? null;
     try {
-      sockets[0].send(JSON.stringify({ op: 1, d: seq }));
+      socket.send(JSON.stringify({ op: 1, d: seq }));
     } catch {
       await this.scheduleIn(1_000);
       return;
@@ -168,7 +167,7 @@ export class DiscordGateway {
       await this.scheduleIn(60_000);
       return;
     }
-    if (this.state.getWebSockets().length > 0) return;
+    if (this.socket && this.socket.readyState !== WebSocket.CLOSED) return;
     const storage = this.state.storage;
     const sessionId = await storage.get<string>("session_id");
     let baseUrl = sessionId ? await storage.get<string>("resume_url") : undefined;
@@ -196,11 +195,28 @@ export class DiscordGateway {
       baseUrl = body.url;
     }
     const ws = new WebSocket(`${baseUrl}${baseUrl.includes("?") ? "&" : "?"}v=10&encoding=json`);
-    this.state.acceptWebSocket(ws);
-    this.awaitingHello = true;
+    ws.binaryType = "arraybuffer";
+    this.socket = ws;
     await storage.put("connected_at", Date.now());
     await storage.delete("last_ack_at");
-    log("gateway_socket_open", { resuming: Boolean(sessionId) });
+    ws.addEventListener("open", () => {
+      void storage.put("connected_at", Date.now()).then(() => {
+        log("gateway_socket_open", { resuming: Boolean(sessionId) });
+      });
+    });
+    ws.addEventListener("message", (event) => {
+      const message = event.data;
+      if (typeof message !== "string" && !(message instanceof ArrayBuffer)) return;
+      void this.webSocketMessage(ws, message).catch((error: unknown) => {
+        log("gateway_message_dispatch_failed", { error: error instanceof Error ? error.message : "unknown" });
+      });
+    });
+    ws.addEventListener("close", (event) => {
+      void this.webSocketClose(ws, event.code, event.reason, event.wasClean).catch((error: unknown) => {
+        log("gateway_close_dispatch_failed", { error: error instanceof Error ? error.message : "unknown" });
+      });
+    });
+    ws.addEventListener("error", () => this.webSocketError(ws, new Error("Discord Gateway WebSocket error.")));
   }
 
   private send(ws: WebSocket, payload: unknown): void {
@@ -221,7 +237,6 @@ export class DiscordGateway {
       const interval = typeof data.heartbeat_interval === "number" ? data.heartbeat_interval : 41_250;
       await storage.put("heartbeat_ms", interval);
       await storage.put("last_ack_at", Date.now());
-      this.awaitingHello = false;
       const token = this.token();
       if (!token) return;
       const sessionId = await storage.get<string>("session_id");
@@ -295,6 +310,8 @@ export class DiscordGateway {
   }
 
   async webSocketClose(ws: WebSocket, code: number, _reason: string, _wasClean: boolean): Promise<void> {
+    if (this.socket !== ws) return;
+    this.socket = null;
     const storage = this.state.storage;
     const failures = ((await storage.get<number>("failures")) ?? 0) + 1;
     const reconnects = ((await storage.get<number>("reconnects")) ?? 0) + 1;
