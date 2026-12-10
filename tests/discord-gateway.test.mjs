@@ -257,4 +257,28 @@ test("Gateway connects with an outbound WebSocket and reconnects after close", a
   assert.ok(nextAlarm > Date.now());
   await gateway.alarm();
   assert.equal(sockets.length, 2);
+
+  await state.storage.put("content_intent", false);
+  await state.storage.put("session_id", "old-session");
+  await state.storage.put("resume_url", "wss://old-gateway.discord.gg");
+  await state.storage.put("seq", 42);
+  const kicked = await gateway.fetch(new Request("https://gateway.internal/kick", {
+    method: "POST",
+    headers: { "x-gb-gateway-secret": "test-gateway-secret" },
+  }));
+  assert.equal(kicked.status, 200);
+  assert.equal(await state.storage.get("content_intent"), true);
+  assert.equal(await state.storage.get("session_id"), undefined);
+  assert.equal(await state.storage.get("resume_url"), undefined);
+  assert.equal(await state.storage.get("seq"), undefined);
+  await new Promise((resolve) => setImmediate(resolve));
+  await gateway.alarm();
+  assert.equal(sockets.length, 3);
+  sockets[2].readyState = MockWebSocket.OPEN;
+  sockets[2].emit("open", {});
+  sockets[2].emit("message", {
+    data: JSON.stringify({ op: 10, d: { heartbeat_interval: 40_000 } }),
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(JSON.parse(sockets[2].sent[0]).d.intents, computeIntents(true));
 });

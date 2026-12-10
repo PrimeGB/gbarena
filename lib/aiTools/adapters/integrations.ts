@@ -9,6 +9,16 @@ function discordConnection(ctx: ToolContext) {
   return { guild, headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" } };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isGuildChannel(value: unknown, guild: string, types: number[]): value is Record<string, unknown> {
+  return isRecord(value) && value.guild_id === guild &&
+    typeof value.id === "string" && /^\d{17,20}$/.test(value.id) &&
+    typeof value.type === "number" && types.includes(value.type);
+}
+
 /*
   External-system adapters (Discord, Vercel, Cloudflare). Tokens are read from the
   server-side Worker env and never sent to the model. Each destination is a
@@ -29,6 +39,22 @@ export function integrationTools(): ToolDefinition[] {
         return fetchJson(ctx, `https://discord.com/api/v10/guilds/${guild}`, {
           headers,
         }, { allowHosts: ["discord.com"] });
+      },
+    },
+    {
+      name: "discord_gateway_reconnect",
+      description: "Safely reconnect the existing Discord Gateway and retry Message Content Intent after it has been enabled in the Discord Developer Portal.",
+      risk: "write",
+      approval: "none",
+      permission: "staff_access",
+      args: {},
+      handler: async (ctx) => {
+        const secret = envStr(ctx.env, "GATEWAY_INTERNAL_SECRET");
+        if (!secret) throw new Error("Discord Gateway reconnect is not configured.");
+        return fetchJson(ctx, "https://gbarena-discord-gateway.kyle-mccutcheon58.workers.dev/kick", {
+          method: "POST",
+          headers: { "x-gb-gateway-secret": secret },
+        }, { allowHosts: ["gbarena-discord-gateway.kyle-mccutcheon58.workers.dev"] });
       },
     },
     {
@@ -57,8 +83,8 @@ export function integrationTools(): ToolDefinition[] {
     })),
     {
       name: "discord_send_message",
-      description: "Send a message in an existing GameBattles text channel after Founder confirmation. Never sends mentions.",
-      risk: "write", approval: "founder_confirm", permission: "founder",
+      description: "Send a message in an existing GameBattles text or announcement channel as authorized staff. Never sends mentions.",
+      risk: "write", approval: "none", permission: "staff_access",
       args: { required: ["channel_id", "content"], types: { channel_id: "string", content: "string" } },
       handler: async (ctx, args) => {
         const { guild, headers } = discordConnection(ctx);
@@ -68,8 +94,7 @@ export function integrationTools(): ToolDefinition[] {
         }
         const url = `https://discord.com/api/v10/channels/${args.channel_id}`;
         const channel = await fetchJson(ctx, url, { headers }, { allowHosts: ["discord.com"] });
-        if (!channel || typeof channel !== "object" || !("guild_id" in channel) || channel.guild_id !== guild ||
-            !("type" in channel) || ![0, 5].includes(Number(channel.type))) {
+        if (!isGuildChannel(channel, guild, [0, 5])) {
           throw new Error("Messages are restricted to text channels in the configured GameBattles server.");
         }
         return fetchJson(ctx, `${url}/messages`, {
@@ -80,8 +105,8 @@ export function integrationTools(): ToolDefinition[] {
     },
     {
       name: "discord_create_channel",
-      description: "Create a text channel in the GameBattles server with inherited server permissions after Founder confirmation.",
-      risk: "write", approval: "founder_confirm", permission: "founder",
+      description: "Create a text channel in the GameBattles server with inherited server permissions as authorized staff.",
+      risk: "write", approval: "none", permission: "staff_access",
       args: { required: ["name"], types: { name: "string" } },
       handler: async (ctx, args) => {
         const { guild, headers } = discordConnection(ctx);
@@ -91,6 +116,114 @@ export function integrationTools(): ToolDefinition[] {
         return fetchJson(ctx, `https://discord.com/api/v10/guilds/${guild}/channels`, {
           method: "POST", headers, body: JSON.stringify({ name: args.name, type: 0 }),
         }, { allowHosts: ["discord.com"] });
+      },
+    },
+    {
+      name: "discord_create_category",
+      description: "Create a Discord category in the GameBattles server using its inherited server permissions.",
+      risk: "write", approval: "none", permission: "staff_access",
+      args: { required: ["name"], types: { name: "string" } },
+      handler: async (ctx, args) => {
+        const { guild, headers } = discordConnection(ctx);
+        const name = typeof args.name === "string" ? args.name.trim() : "";
+        if (!name || name.length > 100 || /[@\r\n]/.test(name)) {
+          throw new Error("Use a category name of 1 to 100 characters without mentions or line breaks.");
+        }
+        return fetchJson(ctx, `https://discord.com/api/v10/guilds/${guild}/channels`, {
+          method: "POST", headers, body: JSON.stringify({ name, type: 4 }),
+        }, { allowHosts: ["discord.com"] });
+      },
+    },
+    {
+      name: "discord_move_channel",
+      description: "Move a text or announcement channel into a category in the configured GameBattles server. Existing permission overrides are preserved.",
+      risk: "write", approval: "none", permission: "staff_access",
+      args: { required: ["channel_id", "category_id"], types: { channel_id: "string", category_id: "string" } },
+      handler: async (ctx, args) => {
+        const { guild, headers } = discordConnection(ctx);
+        const channelId = String(args.channel_id);
+        const categoryId = String(args.category_id);
+        if (!/^\d{17,20}$/.test(channelId) || !/^\d{17,20}$/.test(categoryId)) {
+          throw new Error("A valid channel ID and category ID are required.");
+        }
+        const channelUrl = `https://discord.com/api/v10/channels/${channelId}`;
+        const categoryUrl = `https://discord.com/api/v10/channels/${categoryId}`;
+        const [channel, category] = await Promise.all([
+          fetchJson(ctx, channelUrl, { headers }, { allowHosts: ["discord.com"] }),
+          fetchJson(ctx, categoryUrl, { headers }, { allowHosts: ["discord.com"] }),
+        ]);
+        if (!isGuildChannel(channel, guild, [0, 5])) {
+          throw new Error("Only text or announcement channels in the configured GameBattles server can be moved.");
+        }
+        if (!isGuildChannel(category, guild, [4])) {
+          throw new Error("The destination must be a category in the configured GameBattles server.");
+        }
+        return fetchJson(ctx, channelUrl, {
+          method: "PATCH", headers, body: JSON.stringify({ parent_id: categoryId }),
+        }, { allowHosts: ["discord.com"] });
+      },
+    },
+    {
+      name: "discord_publish_announcement",
+      description: "Publish a titled embed in a GameBattles text or announcement channel as authorized staff. Never sends mentions.",
+      risk: "write", approval: "none", permission: "staff_access",
+      args: {
+        required: ["channel_id", "title", "content"],
+        types: { channel_id: "string", title: "string", content: "string" },
+      },
+      handler: async (ctx, args) => {
+        const { guild, headers } = discordConnection(ctx);
+        const channelId = String(args.channel_id);
+        const title = String(args.title).trim();
+        const content = String(args.content).trim();
+        if (!/^\d{17,20}$/.test(channelId) || !title || title.length > 256 || !content || content.length > 4096) {
+          throw new Error("A valid channel ID, a title up to 256 characters and content up to 4,096 characters are required.");
+        }
+        const url = `https://discord.com/api/v10/channels/${channelId}`;
+        const channel = await fetchJson(ctx, url, { headers }, { allowHosts: ["discord.com"] });
+        if (!isGuildChannel(channel, guild, [0, 5])) {
+          throw new Error("Announcements are restricted to text or announcement channels in the configured GameBattles server.");
+        }
+        return fetchJson(ctx, `${url}/messages`, {
+          method: "POST", headers,
+          body: JSON.stringify({
+            embeds: [{ title, description: content }],
+            allowed_mentions: { parse: [] },
+          }),
+        }, { allowHosts: ["discord.com"] });
+      },
+    },
+    {
+      name: "discord_read_channel_messages",
+      description: "Read recent messages in a text, announcement or thread channel the bot can access in the configured GameBattles server.",
+      risk: "read", approval: "none", permission: "staff_access",
+      args: {
+        required: ["channel_id"],
+        optional: ["limit"],
+        types: { channel_id: "string", limit: "number" },
+      },
+      handler: async (ctx, args) => {
+        const { guild, headers } = discordConnection(ctx);
+        const channelId = String(args.channel_id);
+        if (!/^\d{17,20}$/.test(channelId)) throw new Error("A valid channel ID is required.");
+        const url = `https://discord.com/api/v10/channels/${channelId}`;
+        const channel = await fetchJson(ctx, url, { headers }, { allowHosts: ["discord.com"] });
+        if (!isGuildChannel(channel, guild, [0, 5, 10, 11, 12])) {
+          throw new Error("Message history is restricted to accessible channels in the configured GameBattles server.");
+        }
+        const limit = Math.min(50, Math.max(1, Math.floor(Number(args.limit) || 25)));
+        const raw = await fetchJson(ctx, `${url}/messages?limit=${limit}`, { headers }, { allowHosts: ["discord.com"] });
+        if (!Array.isArray(raw)) throw new Error("Discord returned an invalid message history.");
+        return raw.slice(0, limit).flatMap((value) => {
+          if (!isRecord(value)) return [];
+          const author = isRecord(value.author) ? value.author : {};
+          return [{
+            id: typeof value.id === "string" ? value.id : null,
+            author: typeof author.username === "string" ? author.username : "Unknown member",
+            content: typeof value.content === "string" ? value.content : "",
+            timestamp: typeof value.timestamp === "string" ? value.timestamp : null,
+          }];
+        });
       },
     },
     {

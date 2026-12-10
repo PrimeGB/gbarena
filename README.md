@@ -279,53 +279,65 @@ OAuth identity, not self-entered profile IDs. Discord OAuth must be configured
 and each staff member must link their account before staff permissions or shared
 Founder history are available in Discord.
 
-Discord tools can read guild metadata, members, channels and roles. Sending
-messages or creating text channels requires a linked authorized Founder and
-the central single-use confirmation gate. Message channels are checked against
-the configured guild and mention parsing is disabled. Bans, kicks, deletion and
-role/permission elevation are not implemented. Bot permissions alone do not
-prove that linked identity, persistence, inference or management tools work live.
-The Worker needs its own authorized Supabase configuration for shared persistence;
-a successful private `/gb ping` proves only signed interaction connectivity.
+Discord tools can read guild metadata, members, channels, roles and recent
+history in bot-accessible channels. Authorized staff can create categories and
+channels, organize text/announcement channels, and publish embeds without an
+extra Founder confirmation. Every target is checked against the configured
+GameBattles guild and message mentions are suppressed. These operations still
+depend on the bot's Discord permissions. Role/permission changes, moderation,
+member welcomes, support workflows, Discord events and recurring announcements
+are not implemented. The Worker needs its own authorized Supabase configuration
+for shared persistence; a successful private `/gb ping` proves only signed
+interaction connectivity.
 
 The existing isolated Windows agent remains separate from the cloud reference
 worker. Cloud coding, a dedicated VS Code agent and free hosted inference/search
 must not be described as active until their independent prerequisites and real
 acceptance tests are verified.
 
-### GB-AI Discord connection (initial rollout background)
+### GB-AI Discord connections
 
-GB-AI uses the existing `gbarena` Worker, not the separate `gamebattles-ai`
-Worker. Add `DISCORD_BOT_TOKEN` as an encrypted Worker secret, then set the
-Discord application's Interactions Endpoint URL to
-`https://gbarena.kyle-mccutcheon58.workers.dev/api/discord`.
-Only signed Discord requests are accepted; commands are restricted to
-GameBattles Community. Endpoint verification synchronizes `/gb` and `/gb-ai`
-by name without deleting other commands. Command-registration failures appear
-in Worker logs; endpoint verification alone does not prove registration succeeded.
-An authenticated Founder with portal access can inspect bot authentication,
-server access, channel permission flags and registered command options using
-`GET /api/staff/gb-ai?discord=status`. `POST /api/staff/gb-ai?discord=sync`
+The existing bot is used by both the signed interactions endpoint in the
+`gbarena` Worker and the separate `gbarena-discord-gateway` Worker. The Gateway
+uses a Durable Object for its persistent connection and forwards messages to
+the same GB-AI brain and permission registry. Its public `/health` endpoint
+reports connection/READY state without exposing secrets. The Gateway is
+currently online, but Discord has not granted Message Content Intent: it can
+answer direct mentions and DMs, not ordinary unmentioned guild messages. Enable
+Message Content Intent for the existing application at
+`https://discord.com/developers/applications/1576654331413930226/bot` before
+expecting ordinary channel messages to work. A successful Gateway health check
+does not prove channel permissions, linked identity, persistence or inference.
+
+The interactions endpoint remains
+`https://gbarena.kyle-mccutcheon58.workers.dev/api/discord`. Only signed Discord
+requests are accepted; commands are restricted to GameBattles Community.
+Endpoint verification synchronizes `/gb` and `/gb-ai` by name without deleting
+other commands. An authenticated Founder with portal access can inspect bot
+authentication, server access, channel permission flags and registered command
+options using `GET /api/staff/gb-ai?discord=status`. `POST /api/staff/gb-ai?discord=sync`
 checks access, synchronizes the two commands and checks again without inference.
 Permission flags do not prove that role hierarchy permits role changes.
 
-`/gb ping` checks the connection, `/gb help` lists capabilities, and `/gb link`
-opens the existing profile-security page. Public `/gb` guidance commands cover
-getting started, ladders, teams, matches, tournaments and support without a
-model call. Account linking does not configure or
-prove Supabase Discord OAuth linking. `/gb-ai question` provides private AI
-answers to members with Manage Server or Administrator permission during the
-initial rollout. The shared registry applies linked-account permissions;
-configured storage supplies conversation history and sourced knowledge only
-after a linked GameBattles identity has verified staff access.
-Credentials never enter model messages. Do not submit private source code.
-The AI binding and per-user rate limiter are defined in Wrangler.
+`/gb ping` checks the interactions endpoint, `/gb help` lists capabilities, and
+`/gb link` opens the existing profile-security page. Public `/gb` guidance
+commands cover getting started, ladders, teams, matches, tournaments and support
+without a model call. `/gb-ai question` provides private AI answers to members
+with Manage Server or Administrator permission. The shared registry applies
+linked-account permissions; configured storage supplies conversation history
+and sourced knowledge only after a linked GameBattles identity has verified
+staff access. Credentials never enter model messages. Do not submit private
+source code. The AI binding and per-user rate limiter are defined in Wrangler.
 Limits are approximately five questions per minute per Cloudflare location,
 not a strict account-wide spending cap. Workers AI billing/free quotas apply.
 
 See the shared-workspace section above for the current tool/approval boundary.
-HTTP interactions do not maintain a Gateway presence, so the bot may
-appear offline even while slash commands work.
+Routine channel organization and announcement tools run immediately for
+authorized staff when their registry metadata says approval is `none`.
+After enabling Message Content Intent in the Developer Portal, authorized staff
+can ask GB-AI to reconnect the Gateway and verify its intent state. Welcome
+events, moderation, role management and scheduled Discord posts remain separate
+capabilities and must not be assumed from the Gateway's online state.
 
 ### Founder GB-AI workspace
 
@@ -340,9 +352,10 @@ grid. Bright multicolor trails travel through the grid, circuit paths and
 frame continuously, with faster Canvas streams while awaiting a reply.
 These are decorative animations, not proof of autonomous site operations.
 Canvas motion pauses in hidden tabs and all animation honors reduced-motion
-preferences. Discord opens the
-community server or prepares a discussion prompt; it does not read/send Discord
-messages. Site info offers overview, competition and work-queue snapshots.
+preferences. Discord opens the community server or prepares a discussion
+prompt. Authorized GB-AI tools can now read recent accessible channel history
+and organize/publish routine community content. Site info offers overview,
+competition and work-queue snapshots.
 Schedule is a per-Founder browser-local planner for dated AI tasks and
 reminders, with completion and confirmed removal controls. It uses no automatic
 notifications or execution. Clearing browser storage removes this planner;
