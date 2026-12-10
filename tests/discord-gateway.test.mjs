@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import ts from "typescript";
+
+const require = createRequire(import.meta.url);
+function compile(path) {
+  return ts.transpileModule(readFileSync(path, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+}
+function loadModule(path, requireFn = require) {
+  const exports = {};
+  new Function("require", "exports", compile(path))(requireFn, exports);
+  return exports;
+}
+
+const logic = loadModule("discord-gateway/src/logic.ts");
+const { computeIntents, cleanMention, decideMessage, backoffMs, INTENT_GUILDS, INTENT_GUILD_MESSAGES, INTENT_MESSAGE_CONTENT } = logic;
+
+const BOT = "1576654331413930226";
+const GUILD = "1508229536058183791";
+const USER = "1508229536058183792";
+const CHANNEL = "1508229536058183793";
+
+test("intents combine guilds and messages, with message content only when enabled", () => {
+  assert.equal(computeIntents(true), INTENT_GUILDS | INTENT_GUILD_MESSAGES | INTENT_MESSAGE_CONTENT);
+  assert.equal(computeIntents(false), INTENT_GUILDS | INTENT_GUILD_MESSAGES);
+  assert.equal(computeIntents(false) & INTENT_MESSAGE_CONTENT, 0);
+});
+
+test("cleanMention strips both mention forms and collapses whitespace", () => {
+  assert.equal(cleanMention(`<@${BOT}> hello <@!${BOT}>  world `, BOT), "hello world");
+  assert.equal(cleanMention("<@1508229536058183799> keep others", BOT), "<@1508229536058183799> keep others");
+  assert.equal(cleanMention("no mention", null), "no mention");
+});
+
+test("guild messages need a bot mention; mentions answer with cleaned content", () => {
+  const base = { author: { id: USER }, guild_id: GUILD, channel_id: CHANNEL };
+  assert.deepEqual(decideMessage({ ...base, content: "hello" }, { botUserId: BOT, guildId: GUILD }),
+    { type: "ignore", reason: "not_mentioned" });
+  assert.deepEqual(decideMessage({ ...base, content: `<@${BOT}> what is a ladder?` }, { botUserId: BOT, guildId: GUILD }),
+    { type: "answer", userId: USER, channelId: CHANNEL, guildId: GUILD, content: "what is a ladder?" });
+  assert.deepEqual(decideMessage({ ...base, content: `<@!${BOT}>` }, { botUserId: BOT, guildId: GUILD }),
+    { type: "bare_mention", userId: USER, channelId: CHANNEL, guildId: GUILD });
+  // Mention delivered via mentions array even when content is empty (intent limitation).
+  assert.deepEqual(decideMessage({ ...base, content: "", mentions: [{ id: BOT }] }, { botUserId: BOT, guildId: GUILD }),
+    { type: "bare_mention", userId: USER, channelId: CHANNEL, guildId: GUILD });
+});
+
+test("bots, self, foreign guilds and empty DMs are ignored", () => {
+  const base = { guild_id: GUILD, channel_id: CHANNEL, content: `<@${BOT}> hi` };
+  assert.equal(decideMessage({ ...base, author: { id: USER, bot: true } }, { botUserId: BOT, guildId: GUILD }).type, "ignore");
+  assert.equal(decideMessage({ ...base, author: { id: BOT } }, { botUserId: BOT, guildId: GUILD }).type, "ignore");
+  assert.deepEqual(decideMessage({ ...base, guild_id: "1508229536058183799", author: { id: USER } }, { botUserId: BOT, guildId: GUILD }),
+    { type: "ignore", reason: "wrong_guild" });
+  assert.deepEqual(decideMessage({ author: { id: USER }, channel_id: CHANNEL, content: "  " }, { botUserId: BOT, guildId: GUILD }),
+    { type: "ignore", reason: "empty_dm" });
+});
+
+test("DMs with text are answered without a mention", () => {
+  assert.deepEqual(
+    decideMessage({ author: { id: USER }, channel_id: CHANNEL, content: "any ladders tonight?" }, { botUserId: BOT, guildId: GUILD }),
+    { type: "answer", userId: USER, channelId: CHANNEL, guildId: null, content: "any ladders tonight?" },
+  );
+});
+
+test("backoff doubles from 1s and caps at 60s plus jitter", () => {
+  const noJitter = () => 0;
+  assert.equal(backoffMs(0, noJitter), 1000);
+  assert.equal(backoffMs(1, noJitter), 2000);
+  assert.equal(backoffMs(3, noJitter), 8000);
+  assert.equal(backoffMs(20, noJitter), 60000);
+  const jittered = backoffMs(2, () => 1);
+  assert.ok(jittered >= 4000 && jittered <= 5000);
+});
+
+// --- Internal gateway endpoint (app/api/discord/gateway/route.ts) ---
+
+const discordLib = loadModule("lib/discord.ts");
+const SECRET = "test-gateway-secret-value-0123456789ab";
+
+function endpointHarness({ secret = SECRET, limited = false } = {}) {
+  const brainCode = compile("lib/discordBrain.ts");
+  function loadBrain(requireFn) {
+    const brain = {};
+    new Function("require", "exports", brainCode)(requireFn, brain);
+    return brain;
+  }
+  const limitKeys = [];
+  const env = {
+    GATEWAY_INTERNAL_SECRET: secret,
+    DISCORD_AI_LIMIT: {
+      limit: async ({ key }) => { limitKeys.push(key); return { success: !limited }; },
+    },
+  };
+  function req(name) {
+    if (name === "@opennextjs/cloudflare") return { getCloudflareContext: () => ({ env, ctx: {} }) };
+    if (name === "@/lib/discord") return discordLib;
+    if (name === "@/lib/discordBrain") return loadBrain(req);
+    if (name === "@supabase/supabase-js") return { createClient: () => { throw new Error("unused"); } };
+    if (name === "@/lib/aiMemory") return {};
+    if (name === "@/lib/aiPrompt") return {
+      buildAiSystemPrompt: () => "sys", formatAiReference: () => "",
+      formatToolCatalog: () => "", AI_AGENT_TOOL_INSTRUCTIONS: "",
+    };
+    if (name === "@/lib/ai/projectContext") return { getProjectContext: async () => "ctx" };
+    if (name === "@/lib/ai/model") return { createModelClient: () => ({ config: { configured: true, missing: [] } }) };
+    if (name === "@/lib/aiTools") return {
+      resolveIdentity: async () => ({ isStaff: false, isFounder: false, permissions: [] }),
+      buildContext: () => ({ registry: { list: () => [] }, ctx: {} }),
+      createRunController: () => new AbortController(),
+      releaseRun: () => {},
+      runAgentLoop: async () => ({ reply: "Brain answer", trace: [] }),
+    };
+    if (name === "@/lib/aiTools/security") return { redactSecrets: (v) => v };
+    if (name === "@/lib/ai/workspace") return {};
+    throw new Error(`Unexpected module: ${name}`);
+  }
+  const route = {};
+  new Function("require", "exports", compile("app/api/discord/gateway/route.ts"))(req, route);
+  return { route, limitKeys };
+}
+
+function gatewayRequest(body, secretHeader = SECRET) {
+  return new Request("https://example.test/api/discord/gateway", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(secretHeader ? { "x-gb-gateway-secret": secretHeader } : {}) },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+const validEvent = { discord_user_id: USER, channel_id: CHANNEL, guild_id: GUILD, content: "what is a ladder?" };
+
+test("gateway endpoint fails closed without a configured secret", async () => {
+  const { route } = endpointHarness({ secret: "short" });
+  const res = await route.POST(gatewayRequest(validEvent));
+  assert.equal(res.status, 503);
+});
+
+test("gateway endpoint rejects wrong or missing secrets", async () => {
+  const { route } = endpointHarness();
+  assert.equal((await route.POST(gatewayRequest(validEvent, "wrong-secret-wrong-secret-012345"))).status, 401);
+  assert.equal((await route.POST(gatewayRequest(validEvent, null))).status, 401);
+});
+
+test("gateway endpoint validates payload and guild", async () => {
+  const { route } = endpointHarness();
+  assert.equal((await route.POST(gatewayRequest({ ...validEvent, content: "  " }))).status, 400);
+  assert.equal((await route.POST(gatewayRequest({ ...validEvent, discord_user_id: "abc" }))).status, 400);
+  assert.equal((await route.POST(gatewayRequest({ ...validEvent, guild_id: "1508229536058183799" }))).status, 403);
+  assert.equal((await route.POST(gatewayRequest("{broken json"))).status, 400);
+});
+
+test("gateway endpoint runs the shared brain and rate-limits per Discord user", async () => {
+  const { route, limitKeys } = endpointHarness();
+  const res = await route.POST(gatewayRequest(validEvent));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { reply: "Brain answer" });
+  assert.deepEqual(limitKeys, [`gb-ai:${USER}`]);
+});
+
+test("gateway endpoint surfaces the brain rate-limit reply", async () => {
+  const { route } = endpointHarness({ limited: true });
+  const res = await route.POST(gatewayRequest(validEvent));
+  assert.equal(res.status, 200);
+  assert.match((await res.json()).reply, /wait a minute/);
+});
