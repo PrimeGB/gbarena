@@ -223,7 +223,7 @@ test("task status surfaces missing service configuration and actual query failur
     ai_scheduled_tasks: { data: scheduled, error: null },
   })), { tasks, scheduled });
 });
-test("Discord sends only to the configured guild and suppresses all mention parsing", async () => {
+test("Discord staff can send only to the configured guild without mention parsing", async () => {
   const calls = [];
   let guild = "1508229536058183791";
   const { integrationTools } = load("lib/aiTools/adapters/integrations.ts", {
@@ -232,13 +232,15 @@ test("Discord sends only to the configured guild and suppresses all mention pars
       envStr: (env, name) => env[name] ?? null,
       fetchJson: async (_ctx, url, init) => {
         calls.push({ url, init });
-        return { guild_id: guild, type: 0 };
+        return { id: url.split("/").pop(), guild_id: guild, type: 0 };
       },
     },
   });
 
   const tools = integrationTools();
   const send = tools.find((tool) => tool.name === "discord_send_message");
+  assert.equal(send.permission, "staff_access");
+  assert.equal(send.approval, "none");
   const ctx = { env: { DISCORD_BOT_TOKEN: "private-test-token" } };
   const args = { channel_id: "1508229536058183792", content: "@everyone An approved update" };
   guild = "another-server";
@@ -251,6 +253,142 @@ test("Discord sends only to the configured guild and suppresses all mention pars
   await assert.rejects(send.handler(ctx, { ...args, channel_id: "../other-server" }), /valid channel/);
   await tools.find((tool) => tool.name === "discord_guild_info").handler(ctx);
   assert.ok(calls.at(-1).url.endsWith(`/guilds/${guild}`));
+});
+
+test("Discord Gateway reconnect uses the fixed endpoint and server-side secret", async () => {
+  const calls = [];
+  const { integrationTools } = load("lib/aiTools/adapters/integrations.ts", {
+    "../../discord": { DISCORD_GUILD_ID: "1508229536058183791" },
+    "./http": {
+      envStr: (env, name) => env[name] ?? null,
+      fetchJson: async (_ctx, url, init) => {
+        calls.push({ url, init });
+        return { kicked: true };
+      },
+    },
+  });
+  const reconnect = integrationTools().find((tool) => tool.name === "discord_gateway_reconnect");
+  assert.equal(reconnect.permission, "staff_access");
+  assert.equal(reconnect.approval, "none");
+  const result = await reconnect.handler({
+    env: { GATEWAY_INTERNAL_SECRET: "server-only-secret" },
+  }, {});
+  assert.deepEqual(result, { kicked: true });
+  assert.equal(calls[0].url, "https://gbarena-discord-gateway.kyle-mccutcheon58.workers.dev/kick");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[0].init.headers["x-gb-gateway-secret"], "server-only-secret");
+  await assert.rejects(reconnect.handler({ env: {} }, {}), /not configured/);
+});
+
+test("Discord staff can create categories, organize same-guild channels and publish embeds", async () => {
+  const guild = "1508229536058183791";
+  const channelId = "1508229536058183792";
+  const categoryId = "1508229536058183793";
+  const calls = [];
+  const { integrationTools } = load("lib/aiTools/adapters/integrations.ts", {
+    "../../discord": { DISCORD_GUILD_ID: guild },
+    "./http": {
+      envStr: (env, name) => env[name] ?? null,
+      fetchJson: async (_ctx, url, init = {}) => {
+        calls.push({ url, init });
+        if (url.endsWith(`/channels/${channelId}`)) return { id: channelId, guild_id: guild, type: 5 };
+        if (url.endsWith(`/channels/${categoryId}`)) return { id: categoryId, guild_id: guild, type: 4 };
+        if (url.endsWith("/messages")) return { id: "1508229536058183794" };
+        return { id: categoryId, guild_id: guild, type: 4 };
+      },
+    },
+  });
+  const tools = integrationTools();
+  const ctx = { env: { DISCORD_BOT_TOKEN: "private-test-token" } };
+  const byName = (name) => tools.find((tool) => tool.name === name);
+
+  for (const name of ["discord_create_category", "discord_move_channel", "discord_publish_announcement"]) {
+    assert.equal(byName(name).permission, "staff_access");
+    assert.equal(byName(name).approval, "none");
+  }
+
+  await byName("discord_create_category").handler(ctx, { name: "Battlefield 6" });
+  assert.equal(calls.at(-1).init.method, "POST");
+  assert.deepEqual(JSON.parse(calls.at(-1).init.body), { name: "Battlefield 6", type: 4 });
+
+  await byName("discord_move_channel").handler(ctx, { channel_id: channelId, category_id: categoryId });
+  assert.equal(calls.at(-1).init.method, "PATCH");
+  assert.deepEqual(JSON.parse(calls.at(-1).init.body), { parent_id: categoryId });
+
+  await byName("discord_publish_announcement").handler(ctx, {
+    channel_id: channelId, title: "Welcome", content: "@everyone Welcome to GameBattles.",
+  });
+  const announcement = calls.at(-1);
+  assert.equal(announcement.init.method, "POST");
+  assert.deepEqual(JSON.parse(announcement.init.body), {
+    embeds: [{ title: "Welcome", description: "@everyone Welcome to GameBattles." }],
+    allowed_mentions: { parse: [] },
+  });
+});
+
+test("Discord channel moves and history reads reject channels outside the configured guild", async () => {
+  const guild = "1508229536058183791";
+  const channelId = "1508229536058183792";
+  const categoryId = "1508229536058183793";
+  const calls = [];
+  let outsideCategory = false;
+  let outsideGuild = true;
+  const { integrationTools } = load("lib/aiTools/adapters/integrations.ts", {
+    "../../discord": { DISCORD_GUILD_ID: guild },
+    "./http": {
+      envStr: (env, name) => env[name] ?? null,
+      fetchJson: async (_ctx, url, init = {}) => {
+        calls.push({ url, init });
+        if (url.includes(`/channels/${channelId}/messages?limit=`)) {
+          return [{ id: "1508229536058183794", author: { id: "1508229536058183795", username: "Player" },
+            content: "Question", timestamp: "2026-12-10T12:00:00Z" }];
+        }
+        if (url.endsWith(`/channels/${channelId}`)) {
+          return { id: channelId, guild_id: outsideGuild ? "1508229536058183799" : guild, type: 0 };
+        }
+        return {
+          id: categoryId,
+          guild_id: outsideCategory ? "1508229536058183799" : guild,
+          type: 4,
+        };
+      },
+    },
+  });
+  const tools = integrationTools();
+  const ctx = { env: { DISCORD_BOT_TOKEN: "private-test-token" } };
+  await assert.rejects(
+    tools.find((tool) => tool.name === "discord_move_channel").handler(ctx, {
+      channel_id: channelId, category_id: categoryId,
+    }),
+    /configured GameBattles server/,
+  );
+  await assert.rejects(
+    tools.find((tool) => tool.name === "discord_read_channel_messages").handler(ctx, { channel_id: channelId }),
+    /configured GameBattles server/,
+  );
+  assert.equal(calls.some(({ init }) => init.method === "PATCH"), false);
+  assert.equal(calls.some(({ url }) => url.endsWith("/messages?limit=25")), false);
+
+  outsideGuild = false;
+  outsideCategory = true;
+  await assert.rejects(
+    tools.find((tool) => tool.name === "discord_move_channel").handler(ctx, {
+      channel_id: channelId, category_id: categoryId,
+    }),
+    /destination must be a category/,
+  );
+  assert.equal(calls.some(({ init }) => init.method === "PATCH"), false);
+
+  outsideCategory = false;
+  const history = await tools.find((tool) => tool.name === "discord_read_channel_messages")
+    .handler(ctx, { channel_id: channelId, limit: 10 });
+  assert.deepEqual(history, [{
+    id: "1508229536058183794",
+    author: "Player",
+    content: "Question",
+    timestamp: "2026-12-10T12:00:00Z",
+  }]);
+  assert.ok(calls.some(({ url }) => url.endsWith("/messages?limit=10")));
 });
 
 test("scheduler never reports success after failed metadata or rejected completion", async () => {

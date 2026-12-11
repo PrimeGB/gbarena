@@ -126,6 +126,12 @@ export async function runDiscordBrainTurn(input: DiscordBrainInput): Promise<Dis
   if (!admin) console.warn("GB-AI Discord: shared storage is not configured; conversation persistence is unavailable.");
   const linkedId = admin ? await resolveDiscordUserId(admin, userId) : null;
   const identity = await resolveIdentity({ admin, userClient: null, userId: linkedId, source: "discord" });
+  if (!identity.isStaff) {
+    return {
+      content: "GB-AI in Discord is reserved for linked GameBattles staff operations.",
+      rateLimited: false,
+    };
+  }
   let referenceText = "";
   let history: Pick<AiContextMessage, "role" | "content">[] = [];
   let conversationId: string | null = null;
