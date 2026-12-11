@@ -65,8 +65,8 @@ test("slide text is escaped and remains a bounded static SVG", () => {
   assert.ok(slide.length < 12000);
 });
 
-test("draft generation stops before search or inference when the shared model is not approved", async () => {
-  let searchCalls = 0;
+test("draft generation stops before fetching or inference when the shared model is not approved", async () => {
+  let fetchCalls = 0;
   let modelCalls = 0;
   const adapter = loadAdapter({
     "../../ai/model": { createModelClient: () => { modelCalls += 1; } },
@@ -77,7 +77,7 @@ test("draft generation stops before search or inference when the shared model is
         active: { provider: "openai", model: "test-model", configured: true },
       }),
     },
-    "./web": { runWebSearch: async () => { searchCalls += 1; }, fetchWebPage: async () => ({}) },
+    "./web": { fetchWebPage: async () => { fetchCalls += 1; return {}; } },
   });
   const ctx = {
     admin: {
@@ -94,6 +94,81 @@ test("draft generation stops before search or inference when the shared model is
     adapter.createBattlefieldNewsDraft(ctx, "run-id"),
     /verified Cloudflare Workers AI Free model is not active/,
   );
-  assert.equal(searchCalls, 0);
+  assert.equal(fetchCalls, 0);
   assert.equal(modelCalls, 0);
+});
+
+test("draft generation falls back to verified Battlefield 6 articles on EA's official news index", async () => {
+  const indexUrl = "https://www.ea.com/games/battlefield/news";
+  const articleUrl = "https://www.ea.com/games/battlefield/battlefield-6/news/frozen-aces-update-overview";
+  const fetchedUrls = [];
+  let savedDraft;
+  const adapter = loadAdapter({
+    "../../ai/model": {
+      createModelClient: () => ({
+        config: {
+          provider: "cloudflare",
+          model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+          configured: true,
+        },
+        chat: async (messages) => {
+          assert.ok(messages[1].content.includes(articleUrl));
+          return {
+            text: JSON.stringify({
+              status: "updated",
+              title: "Battlefield 6: Frozen Aces",
+              summary: "EA published an official Battlefield 6 update.",
+              bullets: ["Frozen Aces introduces new seasonal content."],
+            }),
+          };
+        },
+      }),
+    },
+    "../../ai/workspace": {
+      runtimeModel: async () => ({
+        blocked: null,
+        env: {},
+        active: {
+          provider: "cloudflare",
+          model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+          configured: true,
+        },
+      }),
+    },
+    "./web": {
+      fetchWebPage: async (_ctx, url) => {
+        fetchedUrls.push(url);
+        if (url === indexUrl) {
+          return {
+            links: [
+              { url: articleUrl, text: "Frozen Aces Update" },
+              { url: "https://www.ea.com/games/apex/news/unrelated", text: "Apex update" },
+              { url: "https://ea.com.evil.example/games/battlefield/battlefield-6/news/fake", text: "Fake update" },
+            ],
+          };
+        }
+        return { url, text: "Official EA Battlefield 6 update details." };
+      },
+    },
+  });
+  const ctx = {
+    admin: {
+      from: () => ({
+        select() { return this; },
+        eq() { return this; },
+        maybeSingle: async () => ({ data: null, error: null }),
+        insert(row) { savedDraft = row; return this; },
+        single: async () => ({ data: { ...savedDraft, id: "draft-id" }, error: null }),
+      }),
+    },
+    env: {},
+    signal: new AbortController().signal,
+  };
+
+  const result = await adapter.createBattlefieldNewsDraft(ctx, "run-id");
+
+  assert.deepEqual(fetchedUrls, [indexUrl, articleUrl]);
+  assert.equal(result.draftId, "draft-id");
+  assert.equal(result.status, "draft");
+  assert.deepEqual(savedDraft.source_urls.map((source) => source.url), [articleUrl]);
 });
