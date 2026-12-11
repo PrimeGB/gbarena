@@ -10,12 +10,14 @@ const DISCORD_API = "https://discord.com/api/v10";
 const DISCORD_HOSTS = ["discord.com"];
 const DISCORD_SNOWFLAKE = /^\d{17,20}$/;
 
-const CHANNEL_PERMISSION_BITS: Record<string, bigint> = {
+const DISCORD_PERMISSION_BITS: Record<string, bigint> = {
   view_channel: BigInt(1) << BigInt(10),
   send_messages: BigInt(1) << BigInt(11),
   embed_links: BigInt(1) << BigInt(14),
   attach_files: BigInt(1) << BigInt(15),
   read_message_history: BigInt(1) << BigInt(16),
+  manage_channels: BigInt(1) << BigInt(4),
+  manage_roles: BigInt(1) << BigInt(28),
   pin_messages: BigInt(1) << BigInt(51),
 };
 
@@ -137,9 +139,9 @@ async function verifyTarget(
 function permissionMask(names: string[], label: string): bigint {
   let mask = BigInt(0);
   for (const name of names) {
-    const bit = CHANNEL_PERMISSION_BITS[name];
+    const bit = DISCORD_PERMISSION_BITS[name];
     if (
-      !Object.prototype.hasOwnProperty.call(CHANNEL_PERMISSION_BITS, name) ||
+      !Object.prototype.hasOwnProperty.call(DISCORD_PERMISSION_BITS, name) ||
       typeof bit !== "bigint"
     ) {
       throw new Error(`${label} contains an unsupported permission: ${name}.`);
@@ -269,7 +271,7 @@ export function discordManagementTools(): ToolDefinition[] {
     {
       name: "discord_set_channel_overwrite",
       description:
-        "Apply or reset selected low-risk channel permissions for a role or member. Permission changes require Founder confirmation. The operation preserves unrelated permission bits.",
+        "Apply or reset selected channel permissions for a role or member. Permission changes require Founder confirmation; Administrator and Manage Server are unsupported. The operation preserves unrelated permission bits.",
       risk: "destructive",
       approval: "founder_confirm",
       permission: "founder",
@@ -459,7 +461,7 @@ export function discordManagementTools(): ToolDefinition[] {
     {
       name: "discord_set_role_permissions",
       description:
-        "Grant or remove selected low-risk permissions from a role. Permission changes require Founder confirmation; elevated permissions are not supported.",
+        "Grant or remove selected channel and role permissions from a role. Permission changes require Founder confirmation; Administrator and Manage Server are unsupported.",
       risk: "destructive",
       approval: "founder_confirm",
       permission: "founder",

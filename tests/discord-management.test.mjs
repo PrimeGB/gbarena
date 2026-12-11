@@ -120,6 +120,39 @@ test("channel overwrite preserves unrelated bits and writes send and pin permiss
   });
 });
 
+test("channel management overrides remain Founder-confirmed", async () => {
+  const requests = [];
+  const tools = loadManagementTools(async (_ctx, url, init) => {
+    requests.push({ url, init });
+    if (url.endsWith(`/guilds/${GUILD_ID}/roles`)) {
+      return [{ id: ROLE_ID }];
+    }
+    if (url.endsWith(`/channels/${CHANNEL_ID}`)) {
+      return { id: CHANNEL_ID, guild_id: GUILD_ID, type: 0, permission_overwrites: [] };
+    }
+    if (url.endsWith(`/channels/${CHANNEL_ID}/permissions/${ROLE_ID}`)) {
+      return {};
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  const tool = findTool(tools, "discord_set_channel_overwrite");
+
+  await tool.handler({}, {
+    channel_id: CHANNEL_ID,
+    target_id: ROLE_ID,
+    target_type: "role",
+    allow: ["manage_channels"],
+  });
+
+  const write = requests.find(({ init }) => init.method === "PUT");
+  assert.ok(write);
+  assert.deepEqual(JSON.parse(write.init.body), {
+    type: 0,
+    allow: "16",
+    deny: "0",
+  });
+});
+
 test("channel overwrite refuses elevated permissions without writing", async () => {
   const requests = [];
   const tools = loadManagementTools(async (_ctx, url, init) => {
@@ -175,7 +208,7 @@ test("role creation always starts with no Discord permissions", async () => {
   });
 });
 
-test("role permission changes preserve unrelated bits and reject elevated permissions", async () => {
+test("role permission changes preserve unrelated bits and require approval for management permissions", async () => {
   const requests = [];
   const tools = loadManagementTools(async (_ctx, url, init) => {
     requests.push({ url, init });
@@ -201,6 +234,12 @@ test("role permission changes preserve unrelated bits and reject elevated permis
     permissions: "2251799813688320",
   });
 
+  const elevated = await tool.handler({}, {
+    role_id: ROLE_ID,
+    allow: ["manage_channels", "manage_roles"],
+  });
+  assert.equal(elevated.permissions, "268436496");
+
   await assert.rejects(
     tool.handler({}, {
       role_id: ROLE_ID,
@@ -210,7 +249,7 @@ test("role permission changes preserve unrelated bits and reject elevated permis
   );
   assert.equal(
     requests.filter(({ init }) => init.method === "PATCH").length,
-    1,
+    2,
   );
 });
 
