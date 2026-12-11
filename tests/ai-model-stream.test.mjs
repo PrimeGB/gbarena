@@ -71,10 +71,12 @@ test("failed, incomplete, truncated and cancelled responses never become complet
 test("Cloudflare streams actual deltas across UTF-8 boundaries and rejects incomplete replies", async () => {
   const deltas = [];
   const events = `data: {"response":""}\n\ndata: {"response":"Caf\u00e9 "}\r\n\r\ndata: {"response":"ready."}\n\ndata: {"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n`;
+  const tools = [{ name: "inspect_team", description: "Inspect a team", parameters: { type: "object" } }];
   const model = exports.createModelClient({
     AI_PROVIDER: "cloudflare",
     AI: { run: async (_model, input) => {
       assert.equal(input.stream, true);
+      assert.equal(input.tools, undefined);
       return new ReadableStream({
         start(controller) {
           for (const byte of new TextEncoder().encode(events)) controller.enqueue(Uint8Array.of(byte));
@@ -84,7 +86,7 @@ test("Cloudflare streams actual deltas across UTF-8 boundaries and rejects incom
 
     } },
   });
-  const reply = await model.chat([], [], { onTextDelta: text => deltas.push(text) });
+  const reply = await model.chat([], tools, { onTextDelta: text => deltas.push(text) });
   assert.equal(reply.text, "Caf\u00e9 ready.");
   assert.deepEqual(deltas, ["Caf\u00e9 ", "ready."]);
   for (const content of [
@@ -119,10 +121,39 @@ test("Cloudflare receives real tool argument schemas and an executable JSON prot
   const model = exports.createModelClient({ AI: { run: async (_name, input) => {
     assert.equal(input.messages[0].role, "system");
     assert.match(input.messages[0].content, /return ONLY \{"tool"/);
-    assert.ok(input.messages[0].content.includes(JSON.stringify(tools.map(({ name, parameters }) => ({ name, parameters })))));
+    assert.deepEqual(input.tools, tools);
     assert.match(input.messages[0].content, /Never simulate a tool result/);
     return { response: '{"tool":"web_fetch","args":{"url":"https://developer.mozilla.org/"}}' };
   } } });
   const reply = await model.chat([{ role: "user", content: "Read MDN" }], tools);
   assert.equal(JSON.parse(reply.text).tool, "web_fetch");
+});
+
+test("Cloudflare native function calls are converted into agent tool calls", async () => {
+  const tools = [{ name: "web_fetch", description: "Read a public page", parameters: {
+    type: "object", properties: { url: { type: "string" } }, required: ["url"],
+  } }];
+  const model = exports.createModelClient({ AI: { run: async (_name, input) => {
+    assert.deepEqual(input.tools, tools);
+    return { tool_calls: [{ name: "web_fetch", arguments: { url: "https://developer.mozilla.org/" } }] };
+  } } });
+
+  const reply = await model.chat([{ role: "user", content: "Read MDN" }], tools);
+
+  assert.equal(reply.text, "");
+  assert.deepEqual(reply.toolCalls, [{
+    id: "cloudflare-0",
+    name: "web_fetch",
+    args: { url: "https://developer.mozilla.org/" },
+  }]);
+});
+
+test("Cloudflare rejects malformed native function calls instead of dropping them", async () => {
+  const model = exports.createModelClient({ AI: { run: async () => ({
+    tool_calls: [{ name: "web_fetch", arguments: "not-json" }],
+  }) } });
+  await assert.rejects(
+    model.chat([], [{ name: "web_fetch", description: "Read", parameters: { type: "object" } }]),
+    /invalid function arguments/,
+  );
 });
