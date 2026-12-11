@@ -34,6 +34,24 @@ test("AI memory lazily loads the default Supabase client", async () => {
   assert.equal(supabaseLoads, 1);
 });
 
+test("health route defers Supabase configuration until a request", async () => {
+  let supabaseLoads = 0;
+  const route = load("app/api/health/route.ts", {
+    "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
+    "@/lib/supabase": {
+      get supabase() {
+        supabaseLoads += 1;
+        throw new Error("Missing Supabase environment variables.");
+      },
+    },
+  });
+  assert.equal(supabaseLoads, 0);
+  const response = await route.GET();
+  assert.equal(response.status, 503);
+  assert.equal(supabaseLoads, 1);
+  assert.equal((await response.json()).status, "degraded");
+});
+
 test("replaced runs abort the old run and stale cleanup cannot release the replacement", () => {
   const cancellation = load("lib/aiTools/cancel.ts", {});
   const first = cancellation.createRunController("same-user-run");
