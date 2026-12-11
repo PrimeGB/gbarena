@@ -20,9 +20,9 @@
 
 export type AiProvider = "openai" | "openrouter" | "anthropic" | "cloudflare";
 
-// The Workers Paid plan charges for usage above its free allocation; the
-// runtime cannot currently verify an account-level hard spending limit.
-const ZERO_COST_VERIFIED_PROVIDERS: ReadonlySet<AiProvider> = new Set<AiProvider>();
+// Production is on Workers Free, whose 10,000-Neuron daily limit rejects
+// over-quota inference instead of billing it. Re-verify before changing plans.
+const ZERO_COST_VERIFIED_PROVIDERS: ReadonlySet<AiProvider> = new Set<AiProvider>(["cloudflare"]);
 export const ZERO_COST_INFERENCE_BLOCK_MESSAGE =
   "No inference provider has independently verified, enforceable zero-cost billing. No inference request was sent.";
 
