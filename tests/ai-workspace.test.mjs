@@ -328,6 +328,79 @@ test("Discord staff can create categories, organize same-guild channels and publ
   });
 });
 
+test("Discord staff can publish tagged forum posts through the forum API", async () => {
+  const guild = "1508229536058183791";
+  const channelId = "1508229536058183792";
+  const tagId = "1508229536058183793";
+  const calls = [];
+  let channelType = 15;
+  const { integrationTools } = load("lib/aiTools/adapters/integrations.ts", {
+    "../../discord": { DISCORD_GUILD_ID: guild },
+    "./http": {
+      envStr: (env, name) => env[name] ?? null,
+      fetchJson: async (_ctx, url, init = {}) => {
+        calls.push({ url, init });
+        if (url.endsWith(`/channels/${channelId}`)) {
+          return {
+            id: channelId,
+            guild_id: guild,
+            type: channelType,
+            flags: 1 << 4,
+            available_tags: [{ id: tagId }],
+          };
+        }
+        if (url.endsWith(`/channels/${channelId}/threads`)) {
+          return { id: "1508229536058183794", name: "Battlefield 6 Update" };
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      },
+    },
+  });
+  const tool = integrationTools().find((item) => item.name === "discord_create_forum_post");
+  assert.equal(tool.permission, "staff_access");
+  assert.equal(tool.approval, "none");
+  const ctx = { env: { DISCORD_BOT_TOKEN: "private-test-token" } };
+  const input = {
+    channel_id: channelId,
+    title: "Battlefield 6 Update",
+    content: "@everyone Patch notes",
+    tag_ids: [tagId],
+  };
+
+  await assert.rejects(
+    tool.handler(ctx, { ...input, tag_ids: [] }),
+    /forum requires a tag/,
+  );
+  await assert.rejects(
+    tool.handler(ctx, { ...input, tag_ids: ["1508229536058183799"] }),
+    /must belong to this forum channel/,
+  );
+  await assert.rejects(
+    tool.handler(ctx, { ...input, tag_ids: [tagId, tagId] }),
+    /up to five unique/,
+  );
+  channelType = 0;
+  await assert.rejects(
+    tool.handler(ctx, input),
+    /restricted to forum channels/,
+  );
+  channelType = 15;
+  const post = await tool.handler(ctx, input);
+
+  assert.equal(post.id, "1508229536058183794");
+  const createRequest = calls.find(({ url, init }) =>
+    url.endsWith(`/channels/${channelId}/threads`) && init.method === "POST");
+  assert.ok(createRequest);
+  assert.deepEqual(JSON.parse(createRequest.init.body), {
+    name: "Battlefield 6 Update",
+    message: {
+      embeds: [{ title: "Battlefield 6 Update", description: "@everyone Patch notes" }],
+      allowed_mentions: { parse: [] },
+    },
+    applied_tags: [tagId],
+  });
+});
+
 test("Discord channel moves and history reads reject channels outside the configured guild", async () => {
   const guild = "1508229536058183791";
   const channelId = "1508229536058183792";
