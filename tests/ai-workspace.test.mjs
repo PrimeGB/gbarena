@@ -473,6 +473,7 @@ test("scheduler never reports success after failed metadata or rejected completi
     const { schedulerTools } = load("lib/aiTools/adapters/scheduler.ts", {
       "./http": { fetchPublicText: async () => { fetches++; return { url: "https://example.test", status: 200, body: "Document" }; } },
       "./web": {}, "../../ai/projectIndex": {},
+      "./battlefieldNews": { createBattlefieldNewsDraft: async () => ({ status: "draft" }) },
       "../../ai/schedulerTime": { nextRunAt: () => "2026-12-03T00:00:00Z" },
     });
     const ctx = {
@@ -500,4 +501,23 @@ test("scheduler never reports success after failed metadata or rejected completi
       assert.deepEqual(completions, ["done"]);
     }
   }
+});
+
+test("the dedicated Battlefield weekly task cannot be duplicated through scheduler creation", async () => {
+  const { schedulerTools } = load("lib/aiTools/adapters/scheduler.ts", {
+    "./http": {},
+    "./web": {},
+    "../../ai/projectIndex": {},
+    "../../ai/schedulerTime": { nextRunAt: () => "2026-12-03T00:00:00Z", validateTimezone: (value) => value },
+    "./battlefieldNews": { createBattlefieldNewsDraft: async () => ({ status: "draft" }) },
+  });
+  const create = schedulerTools().find((tool) => tool.name === "scheduler_create");
+  await assert.rejects(
+    create.handler({ admin: { from: () => { throw new Error("No database writes expected."); } } }, {
+      name: "Duplicate Battlefield update",
+      schedule: "weekly",
+      action: "battlefield_weekly_news_draft",
+    }),
+    /Unsupported action/,
+  );
 });

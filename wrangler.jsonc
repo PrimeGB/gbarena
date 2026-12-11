@@ -2,7 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "gbarena",
   "workers_dev": true,
-  "main": ".open-next/worker.js",
+  "main": "worker.ts",
   "upload_source_maps": false,
   "compatibility_date": "2026-11-29",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "fetch_redirect_error"],
@@ -36,6 +36,9 @@
   },
   "ai": {
     "binding": "AI"
+  },
+  "triggers": {
+    "crons": ["*/5 * * * *"]
   },
   "ratelimits": [
     {

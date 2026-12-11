@@ -521,25 +521,51 @@ test("streamed model failures surface as errors instead of successful replies", 
 
 test("Cloudflare tool JSON stays out of chat while actual tool progress and final text stream", async () => {
   const { runAgentLoop } = load("lib/aiTools/agentLoop.ts");
-  const events = [];
-  let calls = 0;
+  for (const toolReply of [
+    '```json\n{"tool":"inspect_team","args":{}}\n```',
+    '{"type":"function","name":"inspect_team","parameters":{}}',
+  ]) {
+    const events = [];
+    let calls = 0;
+    const model = {
+      config: { provider: "cloudflare" },
+      chat: async (_messages, _specs, options) => {
+        const text = calls++ === 0 ? toolReply : "Checked.";
+        for (const part of text) options.onTextDelta?.(part);
+        options.onTextDelta?.("");
+        return { text, toolCalls: [] };
+      },
+    };
+    const registry = { specs: () => [], invoke: async name => ({ name, ok: true, summary: "checked" }) };
+    const result = await runAgentLoop({
+      model, messages: [], registry, ctx: { signal: new AbortController().signal },
+      onProgress: event => events.push(event),
+    });
+    assert.equal(result.reply, "Checked.");
+    assert.equal(events.filter(event => event.type === "text_delta").map(event => event.text).join(""), "Checked.");
+    assert.equal(events.filter(event => event.type === "tool_started").length, 1);
+  }
+});
+
+test("Cloudflare does not execute JSON tool calls embedded in prose", async () => {
+  const { runAgentLoop } = load("lib/aiTools/agentLoop.ts");
+  let invoked = false;
   const model = {
     config: { provider: "cloudflare" },
-    chat: async (_messages, _specs, options) => {
-      const text = calls++ === 0 ? '```json\n{"tool":"inspect_team","args":{}}\n```' : "Checked.";
-      for (const part of text) options.onTextDelta?.(part);
-      options.onTextDelta?.("");
-      return { text, toolCalls: [] };
-    },
+    chat: async () => ({
+      text: 'Here is an example: {"type":"function","name":"discord_create_category","parameters":{"name":"unsafe"}}',
+      toolCalls: [],
+    }),
   };
-  const registry = { specs: () => [], invoke: async name => ({ name, ok: true, summary: "checked" }) };
+  const registry = {
+    specs: () => [],
+    invoke: async () => { invoked = true; return { name: "unexpected", ok: true }; },
+  };
   const result = await runAgentLoop({
     model, messages: [], registry, ctx: { signal: new AbortController().signal },
-    onProgress: event => events.push(event),
   });
-  assert.equal(result.reply, "Checked.");
-  assert.equal(events.filter(event => event.type === "text_delta").map(event => event.text).join(""), "Checked.");
-  assert.equal(events.filter(event => event.type === "tool_started").length, 1);
+  assert.equal(invoked, false);
+  assert.match(result.reply, /^Here is an example:/);
 });
 
 test("agent progress reflects actual tool execution and exhausted runs do not report success", async () => {

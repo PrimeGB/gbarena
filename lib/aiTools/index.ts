@@ -3,6 +3,7 @@ import { inspectorTools } from "./adapters/inspector";
 import { memoryTools } from "./adapters/memory";
 import { webTools } from "./adapters/web";
 import { integrationTools } from "./adapters/integrations";
+import { discordNewsTools } from "./adapters/discord-news";
 import { discordManagementTools } from "./adapters/discord-management";
 import { localTools } from "./adapters/local";
 import { specialistTools } from "./adapters/specialists";
@@ -26,6 +27,7 @@ export function buildRegistry(): ToolRegistry {
     ...memoryTools(),
     ...webTools(),
     ...integrationTools(),
+    ...discordNewsTools(),
     ...discordManagementTools(),
     ...localTools(),
     ...specialistTools(),
