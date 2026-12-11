@@ -2,18 +2,18 @@ import type { ToolContext, ToolDefinition } from "../types";
 import { envStr, fetchJson } from "./http";
 import { DISCORD_GUILD_ID } from "../../discord";
 
-function discordConnection(ctx: ToolContext) {
+export function discordConnection(ctx: ToolContext) {
   const token = envStr(ctx.env, "DISCORD_BOT_TOKEN");
   const guild = envStr(ctx.env, "DISCORD_GUILD_ID") ?? DISCORD_GUILD_ID;
   if (!token || !/^\d{17,20}$/.test(guild)) throw new Error("Discord integration not configured.");
   return { guild, headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" } };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isGuildChannel(value: unknown, guild: string, types: number[]): value is Record<string, unknown> {
+export function isGuildChannel(value: unknown, guild: string, types: number[]): value is Record<string, unknown> {
   return isRecord(value) && value.guild_id === guild &&
     typeof value.id === "string" && /^\d{17,20}$/.test(value.id) &&
     typeof value.type === "number" && types.includes(value.type);
@@ -189,6 +189,66 @@ export function integrationTools(): ToolDefinition[] {
           body: JSON.stringify({
             embeds: [{ title, description: content }],
             allowed_mentions: { parse: [] },
+          }),
+        }, { allowHosts: ["discord.com"] });
+      },
+    },
+    {
+      name: "discord_create_forum_post",
+      description: "Create a GameBattles forum post with a rich embed. Use tag IDs from the forum channel when required. Never sends mentions.",
+      risk: "write", approval: "none", permission: "staff_access",
+      args: {
+        required: ["channel_id", "title", "content"],
+        optional: ["tag_ids"],
+        types: {
+          channel_id: "string",
+          title: "string",
+          content: "string",
+          tag_ids: "string[]",
+        },
+      },
+      handler: async (ctx, args) => {
+        const { guild, headers } = discordConnection(ctx);
+        const channelId = String(args.channel_id);
+        const title = typeof args.title === "string" ? args.title.trim() : "";
+        const content = typeof args.content === "string" ? args.content.trim() : "";
+        if (!/^\d{17,20}$/.test(channelId) || !title || title.length > 100 ||
+            !content || content.length > 4096) {
+          throw new Error("A valid forum channel ID, a title up to 100 characters and content up to 4,096 characters are required.");
+        }
+        const url = `https://discord.com/api/v10/channels/${channelId}`;
+        const channel = await fetchJson(ctx, url, { headers }, { allowHosts: ["discord.com"] });
+        if (!isGuildChannel(channel, guild, [15])) {
+          throw new Error("Forum posts are restricted to forum channels in the configured GameBattles server.");
+        }
+        const tagIds = args.tag_ids === undefined ? [] : args.tag_ids;
+        if (!Array.isArray(tagIds) || !tagIds.every((id) => typeof id === "string" && /^\d{17,20}$/.test(id))) {
+          throw new Error("tag_ids must contain valid Discord tag IDs.");
+        }
+        if (tagIds.length > 5 || new Set(tagIds).size !== tagIds.length) {
+          throw new Error("Specify up to five unique forum tag IDs.");
+        }
+        const availableTags = Array.isArray(channel.available_tags)
+          ? channel.available_tags.flatMap((tag: unknown) =>
+              isRecord(tag) && typeof tag.id === "string" ? [tag.id] : [])
+          : [];
+        if (tagIds.some((id) => !availableTags.includes(id))) {
+          throw new Error("Every tag ID must belong to this forum channel.");
+        }
+        const requiresTag = typeof channel.flags === "number" && (channel.flags & (1 << 4)) !== 0;
+        if (requiresTag && tagIds.length === 0) {
+          throw new Error("This forum requires a tag. Supply one of the channel's available tag IDs.");
+        }
+        return fetchJson(ctx, `${url}/threads`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            name: title,
+            message: {
+              embeds: [{ title, description: content }],
+              allowed_mentions: { parse: [] },
+            },
+            ...(tagIds.length > 0 ? { applied_tags: tagIds } : {}),
           }),
         }, { allowHosts: ["discord.com"] });
       },
