@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
@@ -307,7 +308,17 @@ export default function ForumThreadPage() {
           <h1 className={styles.title}>{post.subject}</h1>
           <div className={styles.authorLine}>
             <span className={styles.authorMark} aria-hidden="true">
-              {(post.author || "P").slice(0, 1).toUpperCase()}
+              {post.author === "GB-Staff" ? (
+                <Image
+                  className={styles.staffAvatarImage}
+                  src="/mascot-gamebattles-hd.webp"
+                  width={34}
+                  height={34}
+                  alt=""
+                />
+              ) : (
+                (post.author || "P").slice(0, 1).toUpperCase()
+              )}
             </span>
             <span>
               Posted by <strong>{post.author || "Player"}</strong>
@@ -396,7 +407,17 @@ export default function ForumThreadPage() {
                     <div className={styles.replyHeader}>
                       <div className={styles.replyAuthor}>
                         <span className={styles.replyAvatar} aria-hidden="true">
-                          {(reply.author || "P").slice(0, 1).toUpperCase()}
+                          {reply.author === "GB-Staff" ? (
+                            <Image
+                              className={styles.staffAvatarImage}
+                              src="/mascot-gamebattles-hd.webp"
+                              width={31}
+                              height={31}
+                              alt=""
+                            />
+                          ) : (
+                            (reply.author || "P").slice(0, 1).toUpperCase()
+                          )}
                         </span>
                         <div>
                           <strong>{reply.author || "Player"}</strong>

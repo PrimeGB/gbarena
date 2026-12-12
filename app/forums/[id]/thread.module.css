@@ -147,6 +147,13 @@
   font-weight: 800;
 }
 
+.staffAvatarImage {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
 .heroFooter {
   align-items: flex-end;
   gap: 14px 22px;
