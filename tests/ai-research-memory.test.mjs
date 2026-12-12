@@ -100,7 +100,7 @@ test("research tolerates one failed angle and substitutes retrievable sources", 
   try {
     const result = await tool(webTools, "web_deep_research")(ctx({ SEARCH_API_KEY: "test" }), { query: "public topic", max_sources: 1 });
     assert.equal(result.failed_searches, 1);
-    assert.deepEqual(result.search_failures, [{ query_index: 1, error: "All configured web search providers failed: duckduckgo:http_503." }]);
+    assert.deepEqual(result.search_failures, [{ query_index: 1, error: "All configured web search providers failed: duckduckgo:http_503, mojeek:http_503, bing:http_503." }]);
     assert.equal(result.sources[0].url, "https://example.com/final");
     assert.equal(result.sources[0].verified, true);
     assert.match(result.note, /not that its claims are true/);

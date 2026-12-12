@@ -4,6 +4,37 @@ import { bf6TeamLadders } from "./lib/bf6TeamLadders";
 
 const nextConfig = (phase: string): NextConfig => ({
   distDir: phase === PHASE_DEVELOPMENT_SERVER || process.env.VERCEL === "1" ? ".next" : ".next-build",
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(), payment=()",
+          },
+          {
+            key: "Content-Security-Policy-Report-Only",
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+              "style-src 'self' 'unsafe-inline'",
+              "img-src 'self' data: blob: https:",
+              "font-src 'self' data:",
+              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://discord.com https://*.workers.dev",
+              "worker-src 'self' blob:",
+              "frame-ancestors 'none'",
+              "base-uri 'self'",
+              "form-action 'self'",
+            ].join("; "),
+          },
+        ],
+      },
+    ];
+  },
   async redirects() {
     const bf6Redirects = Object.keys(bf6TeamLadders).flatMap((slug) => [
       {
@@ -24,6 +55,8 @@ const nextConfig = (phase: string): NextConfig => ({
     ]);
     return [
       { source: "/forum", destination: "/forums", permanent: true },
+      { source: "/register", destination: "/join", permanent: false },
+      { source: "/signup", destination: "/join", permanent: false },
       {
         source: "/ladders/:platform(pc|xbox|playstation)/battlefield/redsec",
         destination: "/ladders/:platform/battlefield/battlefield-6/redsec/rankings",

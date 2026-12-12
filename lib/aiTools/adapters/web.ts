@@ -21,7 +21,7 @@ interface ProviderFailure {
 
 function researchFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
-  if (/^All configured web search providers failed: duckduckgo:(?:request_failed|http_\d{3})\.$/.test(message)) return message;
+  if (message.startsWith("All configured web search providers failed:")) return message;
   if (message === "Search queries must not contain credentials or source code.") return message;
   return "Search failed.";
 }
@@ -78,6 +78,57 @@ async function runDuckDuckGoSearch(query: string, limit: number, signal?: AbortS
   return { query, provider: "duckduckgo", failed_providers: [], results };
 }
 
+export function parseMojeekResults(html: string, limit: number): SearchResult[] {
+  return parseHeadingResults(html, limit, "https://www.mojeek.com");
+}
+
+export function parseBingResults(html: string, limit: number): SearchResult[] {
+  return parseHeadingResults(html, limit, "https://www.bing.com");
+}
+
+function parseHeadingResults(html: string, limit: number, base: string): SearchResult[] {
+  const results: SearchResult[] = [];
+  const seen = new Set<string>();
+  for (const match of html.matchAll(/<h2\b[^>]*>\s*<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
+    if (results.length >= limit) break;
+    const rawUrl = htmlAttribute(match[1], "href");
+    if (!rawUrl) continue;
+    try {
+      const publicUrl = assertPublicHostname(new URL(rawUrl, base).toString());
+      publicUrl.hash = "";
+      const normalized = publicUrl.toString();
+      if (seen.has(normalized)) continue;
+      seen.add(normalized);
+      const rest = html.slice((match.index ?? 0) + match[0].length);
+      const snippet = plainText(rest.match(/<p\b[^>]*>([\s\S]*?)<\/p\s*>/i)?.[1] ?? "").slice(0, 500);
+      results.push({ title: plainText(match[2]).slice(0, 300), url: normalized, snippet });
+    } catch { /* Ignore malformed or non-public search results. */ }
+  }
+  return results;
+}
+
+async function runHtmlSearchProvider(
+  name: string,
+  url: string,
+  parse: (html: string, limit: number) => SearchResult[],
+  limit: number,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> {
+  const response = await fetch(url, {
+    headers: {
+      "User-Agent": name === "bing" ? "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" : "GB-AI/1.0",
+      Accept: "text/html,application/xhtml+xml",
+    },
+    redirect: "error",
+    cache: "no-store",
+    signal: signal ?? AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error(`http_${response.status}`);
+  const results = parse(await response.text(), limit);
+  if (!results.length) throw new Error("no_results");
+  return results;
+}
+
 export async function runWebSearch(ctx: ToolContext, query: string, maxResults = 5): Promise<{ query: string; provider: string; failed_providers: ProviderFailure[]; results: SearchResult[] }> {
   query = query.trim();
   if (!query) throw new Error("A search query is required.");
@@ -86,13 +137,40 @@ export async function runWebSearch(ctx: ToolContext, query: string, maxResults =
   }
   query = query.slice(0, 500);
   const limit = Math.trunc(Math.min(10, Math.max(1, Number(maxResults) || 5)));
-  try {
-    return await runDuckDuckGoSearch(query, limit, ctx.signal);
-  } catch (error) {
+  const providers: Array<{ name: string; run: () => Promise<SearchResult[]> }> = [
+    { name: "duckduckgo", run: async () => (await runDuckDuckGoSearch(query, limit, ctx.signal)).results },
+    {
+      name: "mojeek",
+      run: () => runHtmlSearchProvider(
+        "mojeek",
+        `https://www.mojeek.com/search?q=${encodeURIComponent(query)}`,
+        parseMojeekResults, limit, ctx.signal,
+      ),
+    },
+    {
+      name: "bing",
+      run: () => runHtmlSearchProvider(
+        "bing",
+        `https://www.bing.com/search?q=${encodeURIComponent(query)}`,
+        parseBingResults, limit, ctx.signal,
+      ),
+    },
+  ];
+  const failures: ProviderFailure[] = [];
+  for (const provider of providers) {
     if (ctx.signal?.aborted) throw new Error("Search aborted.");
-    const code = error instanceof Error && /^http_\d{3}$/.test(error.message) ? error.message : "request_failed";
-    throw new Error(`All configured web search providers failed: duckduckgo:${code}.`);
+    try {
+      const results = await provider.run();
+      if (results.length) return { query, provider: provider.name, failed_providers: failures, results };
+      failures.push({ provider: provider.name, code: "no_results" });
+    } catch (error) {
+      if (ctx.signal?.aborted) throw new Error("Search aborted.");
+      const message = error instanceof Error ? error.message : "";
+      const code = /^http_\d{3}$/.test(message) ? message : message === "no_results" ? "no_results" : "request_failed";
+      failures.push({ provider: provider.name, code });
+    }
   }
+  throw new Error(`All configured web search providers failed: ${failures.map((f) => `${f.provider}:${f.code}`).join(", ")}.`);
 }
 
 function plainText(html: string): string {
