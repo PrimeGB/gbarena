@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +7,7 @@ export async function GET() {
   const checks: Record<string, { ok: boolean; ms: number; detail?: string }> = {};
 
   try {
+    const { supabase } = await import("@/lib/supabase");
     const { count, error } = await supabase
       .from("teams")
       .select("*", { count: "exact", head: true });

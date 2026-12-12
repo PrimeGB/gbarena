@@ -81,7 +81,7 @@ test("backoff doubles from 1s and caps at 60s plus jitter", () => {
 const discordLib = loadModule("lib/discord.ts");
 const SECRET = "test-gateway-secret-value-0123456789ab";
 
-function endpointHarness({ secret = SECRET, limited = false } = {}) {
+function endpointHarness({ secret = SECRET, limited = false, isStaff = false } = {}) {
   const brainCode = compile("lib/discordBrain.ts");
   function loadBrain(requireFn) {
     const brain = {};
@@ -89,6 +89,7 @@ function endpointHarness({ secret = SECRET, limited = false } = {}) {
     return brain;
   }
   const limitKeys = [];
+  let brainCalls = 0;
   const env = {
     GATEWAY_INTERNAL_SECRET: secret,
     DISCORD_AI_LIMIT: {
@@ -108,11 +109,11 @@ function endpointHarness({ secret = SECRET, limited = false } = {}) {
     if (name === "@/lib/ai/projectContext") return { getProjectContext: async () => "ctx" };
     if (name === "@/lib/ai/model") return { createModelClient: () => ({ config: { configured: true, missing: [] } }) };
     if (name === "@/lib/aiTools") return {
-      resolveIdentity: async () => ({ isStaff: false, isFounder: false, permissions: [] }),
+      resolveIdentity: async () => ({ isStaff, isFounder: isStaff, permissions: isStaff ? ["staff_access"] : [] }),
       buildContext: () => ({ registry: { list: () => [] }, ctx: {} }),
       createRunController: () => new AbortController(),
       releaseRun: () => {},
-      runAgentLoop: async () => ({ reply: "Brain answer", trace: [] }),
+      runAgentLoop: async () => { brainCalls += 1; return { reply: "Brain answer", trace: [] }; },
     };
     if (name === "@/lib/aiTools/security") return { redactSecrets: (v) => v };
     if (name === "@/lib/ai/workspace") return {};
@@ -120,7 +121,7 @@ function endpointHarness({ secret = SECRET, limited = false } = {}) {
   }
   const route = {};
   new Function("require", "exports", compile("app/api/discord/gateway/route.ts"))(req, route);
-  return { route, limitKeys };
+  return { route, limitKeys, get brainCalls() { return brainCalls; } };
 }
 
 function gatewayRequest(body, secretHeader = SECRET) {
@@ -154,11 +155,23 @@ test("gateway endpoint validates payload and guild", async () => {
 });
 
 test("gateway endpoint runs the shared brain and rate-limits per Discord user", async () => {
-  const { route, limitKeys } = endpointHarness();
+  const harness = endpointHarness({ isStaff: true });
+  const { route, limitKeys } = harness;
   const res = await route.POST(gatewayRequest(validEvent));
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { reply: "Brain answer" });
   assert.deepEqual(limitKeys, [`gb-ai:${USER}`]);
+  assert.equal(harness.brainCalls, 1);
+});
+
+test("gateway endpoint does not run the AI for unlinked nonstaff users", async () => {
+  const { route, brainCalls } = endpointHarness();
+  const res = await route.POST(gatewayRequest(validEvent));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {
+    reply: "GB-AI in Discord is reserved for linked GameBattles staff operations.",
+  });
+  assert.equal(brainCalls, 0);
 });
 
 test("gateway endpoint surfaces the brain rate-limit reply", async () => {
@@ -257,4 +270,28 @@ test("Gateway connects with an outbound WebSocket and reconnects after close", a
   assert.ok(nextAlarm > Date.now());
   await gateway.alarm();
   assert.equal(sockets.length, 2);
+
+  await state.storage.put("content_intent", false);
+  await state.storage.put("session_id", "old-session");
+  await state.storage.put("resume_url", "wss://old-gateway.discord.gg");
+  await state.storage.put("seq", 42);
+  const kicked = await gateway.fetch(new Request("https://gateway.internal/kick", {
+    method: "POST",
+    headers: { "x-gb-gateway-secret": "test-gateway-secret" },
+  }));
+  assert.equal(kicked.status, 200);
+  assert.equal(await state.storage.get("content_intent"), true);
+  assert.equal(await state.storage.get("session_id"), undefined);
+  assert.equal(await state.storage.get("resume_url"), undefined);
+  assert.equal(await state.storage.get("seq"), undefined);
+  await new Promise((resolve) => setImmediate(resolve));
+  await gateway.alarm();
+  assert.equal(sockets.length, 3);
+  sockets[2].readyState = MockWebSocket.OPEN;
+  sockets[2].emit("open", {});
+  sockets[2].emit("message", {
+    data: JSON.stringify({ op: 10, d: { heartbeat_interval: 40_000 } }),
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(JSON.parse(sockets[2].sent[0]).d.intents, computeIntents(true));
 });

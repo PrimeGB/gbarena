@@ -304,7 +304,7 @@ test("Discord chat fails closed before model or Workers AI inference without ver
 test("unlinked Discord users never receive shared knowledge or private project context", async () => {
   const pending = [];
   let memoryReads = 0;
-  let projectAdmin;
+  let projectContextReads = 0;
   const admin = { rpc: async (name) => {
     assert.equal(name, "gb_discord_linked_user");
     return { data: null, error: null };
@@ -324,7 +324,7 @@ test("unlinked Discord users never receive shared knowledge or private project c
     if (name === "@supabase/supabase-js") return { createClient: () => admin };
     if (name === "@/lib/ai/workspace") return { runtimeModel: async (_client, env) => ({ env, blocked: null }) };
     if (name === "@/lib/aiMemory") return { recallKnowledge: async () => { memoryReads++; return []; } };
-    if (name === "@/lib/ai/projectContext") return { getProjectContext: async (_env, client) => { projectAdmin = client; return ""; } };
+    if (name === "@/lib/ai/projectContext") return { getProjectContext: async () => { projectContextReads++; return ""; } };
     if (name === "@/lib/aiTools") return {
       ...sharedAiModules(name, async () => "Public answer"),
       resolveIdentity: async () => ({ isStaff: false, isFounder: false }),
@@ -336,7 +336,7 @@ test("unlinked Discord users never receive shared knowledge or private project c
   }));
   await Promise.all(pending);
   assert.equal(memoryReads, 0);
-  assert.equal(projectAdmin, null);
+  assert.equal(projectContextReads, 0);
 });
 
 test("linked Founder Discord turns use the web workspace and append both messages atomically", async () => {

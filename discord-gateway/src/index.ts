@@ -105,6 +105,10 @@ export class DiscordGateway {
       if (!secretMatches(request.headers.get("x-gb-gateway-secret"), this.env.GATEWAY_INTERNAL_SECRET)) {
         return Response.json({ error: "unauthorized" }, { status: 401 });
       }
+      await this.state.storage.put("content_intent", true);
+      await this.state.storage.delete("session_id");
+      await this.state.storage.delete("resume_url");
+      await this.state.storage.delete("seq");
       if (this.socket) {
         try { this.socket.close(4000, "manual reconnect"); } catch { /* socket already closing */ }
       }

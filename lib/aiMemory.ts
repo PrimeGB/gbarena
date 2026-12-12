@@ -1,13 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
 
 /*
   GameBattles AI Brain — memory helpers (browser-safe).
 
-  All reads and writes go through the shared anon client (lib/supabase.ts) so
-  Row Level Security is always enforced. These helpers never use the service
-  role and never bypass RLS. Staff-only operations (saveKnowledge, recallKnowledge)
-  are additionally gated inside the SECURITY DEFINER RPCs via has_staff_permission.
+  Calls without an explicitly supplied client lazily load the shared anon client
+  so Row Level Security is always enforced. These helpers never use the service
+  role by default or bypass RLS. Staff-only operations (saveKnowledge,
+  recallKnowledge) are additionally gated inside SECURITY DEFINER RPCs via
+  has_staff_permission.
 
   Logging (logAiActivity) requires an explicitly supplied authorized client
   (e.g. a server-side service-role client). The browser client is never used for
@@ -73,6 +73,11 @@ export interface LogActivityInput {
 const MAX_QUERY_LENGTH = 512;
 const MAX_CONTENT_LENGTH = 20000;
 
+async function getDefaultClient(): Promise<SupabaseClient> {
+  const { supabase } = await import("@/lib/supabase");
+  return supabase;
+}
+
 function safeError(context: string, error: unknown): Error {
   const code =
     typeof error === "object" && error !== null && "code" in error
@@ -89,13 +94,14 @@ function clamp(value: number, min: number, max: number): number {
 
 export async function saveKnowledge(
   input: SaveKnowledgeInput,
-  client: SupabaseClient = supabase,
+  client?: SupabaseClient,
 ): Promise<string> {
   const title = input.title.trim().slice(0, 300);
   const content = input.content.trim().slice(0, MAX_CONTENT_LENGTH);
   if (!title || !content) throw new Error("Knowledge title and content are required.");
 
-  const { data, error } = await client.rpc("gb_ai_remember", {
+  const database = client ?? await getDefaultClient();
+  const { data, error } = await database.rpc("gb_ai_remember", {
     p_category: input.category,
     p_title: title,
     p_content: content,
@@ -109,12 +115,13 @@ export async function saveKnowledge(
 export async function recallKnowledge(
   query: string,
   limit = 8,
-  client: SupabaseClient = supabase,
+  client?: SupabaseClient,
 ): Promise<AiKnowledgeResult[]> {
   const trimmed = query.trim().slice(0, MAX_QUERY_LENGTH);
   if (!trimmed) return [];
 
-  const { data, error } = await client.rpc("gb_ai_recall", {
+  const database = client ?? await getDefaultClient();
+  const { data, error } = await database.rpc("gb_ai_recall", {
     p_query: trimmed,
     p_limit: clamp(limit, 1, 50),
   });
@@ -135,11 +142,12 @@ export async function recallKnowledge(
 
 export async function createConversation(
   input: CreateConversationInput,
-  client: SupabaseClient = supabase,
+  client?: SupabaseClient,
 ): Promise<string> {
   if (!input.userId) throw new Error("A user id is required to create a conversation.");
 
-  const { data, error } = await client
+  const database = client ?? await getDefaultClient();
+  const { data, error } = await database
     .from("ai_conversations")
     .insert({
       user_id: input.userId,
@@ -156,14 +164,15 @@ export async function createConversation(
 
 export async function saveMessage(
   input: SaveMessageInput,
-  client: SupabaseClient = supabase,
+  client?: SupabaseClient,
 ): Promise<void> {
   const content = input.content.trim().slice(0, MAX_CONTENT_LENGTH);
   if (!input.conversationId || !content) {
     throw new Error("A conversation id and message content are required.");
   }
 
-  const { error } = await client.from("ai_messages").insert({
+  const database = client ?? await getDefaultClient();
+  const { error } = await database.from("ai_messages").insert({
     conversation_id: input.conversationId,
     role: input.role,
     content,
@@ -175,11 +184,12 @@ export async function saveMessage(
 export async function getConversationContext(
   conversationId: string,
   limit = 20,
-  client: SupabaseClient = supabase,
+  client?: SupabaseClient,
 ): Promise<AiContextMessage[]> {
   if (!conversationId) return [];
 
-  const { data, error } = await client.rpc("gb_ai_conversation_context", {
+  const database = client ?? await getDefaultClient();
+  const { data, error } = await database.rpc("gb_ai_conversation_context", {
     p_conversation: conversationId,
     p_limit: clamp(limit, 1, 100),
   });

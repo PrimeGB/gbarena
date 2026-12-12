@@ -29,25 +29,40 @@ function sanitizeToolName(name: string): string {
 }
 
 function parseJsonTool(text: string): { id: string; name: string; args: Record<string, unknown> } | null {
-  const trimmed = text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
-  const tryParse = (candidate: string) => {
-    try {
-      const value = JSON.parse(candidate) as unknown;
-      if (typeof value !== "object" || value === null) return null;
-      const record = value as Record<string, unknown>;
-      if (typeof record.tool !== "string" || !record.tool) return null;
-      const args = typeof record.args === "object" && record.args !== null ? (record.args as Record<string, unknown>) : {};
-      return { id: `json-${Date.now()}`, name: record.tool, args };
-    } catch {
+  const trimmed = text.trim();
+  const candidate = trimmed.startsWith("```")
+    ? trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim()
+    : trimmed;
+  try {
+    const value = JSON.parse(candidate) as unknown;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    const record = value as Record<string, unknown>;
+    const isArgs = (args: unknown): args is Record<string, unknown> =>
+      typeof args === "object" && args !== null && !Array.isArray(args);
+    if (record.type === "function" && typeof record.name === "string" && record.name) {
+      if (record.parameters !== undefined && !isArgs(record.parameters)) return null;
+      return {
+        id: `json-${Date.now()}`,
+        name: record.name,
+        args: (record.parameters as Record<string, unknown> | undefined) ?? {},
+      };
+    }
+    if (
+      typeof record.tool !== "string" ||
+      !record.tool ||
+      record.type !== undefined ||
+      (record.args !== undefined && !isArgs(record.args))
+    ) {
       return null;
     }
-  };
-  const direct = tryParse(trimmed);
-  if (direct) return direct;
-  const first = trimmed.indexOf("{");
-  const last = trimmed.lastIndexOf("}");
-  if (first >= 0 && last > first) return tryParse(trimmed.slice(first, last + 1));
-  return null;
+    return {
+      id: `json-${Date.now()}`,
+      name: record.tool,
+      args: (record.args as Record<string, unknown> | undefined) ?? {},
+    };
+  } catch {
+    return null;
+  }
 }
 
 export interface AgentLoopResult {

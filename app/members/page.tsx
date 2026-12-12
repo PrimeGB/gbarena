@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { supabase } from "../../lib/supabase";
 import PlayerSearchInput from "../components/PlayerSearchInput";
 
 type ProfileResult = {
@@ -71,6 +70,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
   let recentError = "";
 
   if (searchTerm.length >= 2) {
+    const { supabase } = await import("../../lib/supabase");
     const pattern = `%${searchTerm}%`;
     const { data, error } = await supabase.from("profiles")
       .select(profileColumns)
@@ -87,6 +87,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
           .slice(0, 20);
     }
   } else if (!searchTerm) {
+    const { supabase } = await import("../../lib/supabase");
     const { data, error } = await supabase
       .from("profiles")
       .select("id, username, avatar_url, location, country, created_at")

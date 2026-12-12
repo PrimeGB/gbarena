@@ -15,6 +15,43 @@ function load(path, modules) {
   return exports;
 }
 
+test("AI memory lazily loads the default Supabase client", async () => {
+  let supabaseLoads = 0;
+  const memory = load("lib/aiMemory.ts", {
+    "@/lib/supabase": {
+      get supabase() {
+        supabaseLoads += 1;
+        throw new Error("Missing Supabase environment variables.");
+      },
+    },
+  });
+  assert.equal(supabaseLoads, 0);
+  await memory.recallKnowledge("staff operations", 6, {
+    rpc: async () => ({ data: [], error: null }),
+  });
+  assert.equal(supabaseLoads, 0);
+  await assert.rejects(memory.recallKnowledge("staff operations"), /Missing Supabase environment variables/);
+  assert.equal(supabaseLoads, 1);
+});
+
+test("health route defers Supabase configuration until a request", async () => {
+  let supabaseLoads = 0;
+  const route = load("app/api/health/route.ts", {
+    "next/server": { NextResponse: { json: (body, init) => Response.json(body, init) } },
+    "@/lib/supabase": {
+      get supabase() {
+        supabaseLoads += 1;
+        throw new Error("Missing Supabase environment variables.");
+      },
+    },
+  });
+  assert.equal(supabaseLoads, 0);
+  const response = await route.GET();
+  assert.equal(response.status, 503);
+  assert.equal(supabaseLoads, 1);
+  assert.equal((await response.json()).status, "degraded");
+});
+
 test("replaced runs abort the old run and stale cleanup cannot release the replacement", () => {
   const cancellation = load("lib/aiTools/cancel.ts", {});
   const first = cancellation.createRunController("same-user-run");
