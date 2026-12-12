@@ -52,3 +52,7 @@ supabase/.temp/
 local-agent/.approvals.json
 local-agent/.approvals.log
 local-agent/.agent-state.json
+
+# Local security-audit sandboxes and alternate build output (never commit)
+.gb-security-*/
+.open-next-linux/
