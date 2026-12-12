@@ -113,7 +113,7 @@ export default function TeamHubPage() {
 function TeamHubContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user } = useUser();
+  const { user, loading: authLoading } = useUser();
   const currentUser = user as AppUser | null;
 
   const platform = searchParams.get("platform") || "xbox";
@@ -267,7 +267,7 @@ function TeamHubContent() {
           .from("profiles")
           .select("id, username")
           .ilike("username", `%${cleanSearch}%`)
-          .not("username", "ilike", "qa.%")
+          .eq("is_qa_account", false)
           .limit(6);
 
       if (profileSearch.error) {
@@ -1328,7 +1328,14 @@ function TeamHubContent() {
                 <div className="panel-header">Team Registration Form</div>
 
                 <div className="main-body">
-                  {!currentUser && (
+                  {authLoading && (
+                    <>
+                      <div className="message-title">Loading</div>
+                      <div className="message-text">Checking your sign-in status before opening registration.</div>
+                    </>
+                  )}
+
+                  {!authLoading && !currentUser && (
                     <>
                       <div className="message-title">Sign In Required</div>
                       <div className="message-text">You need to sign in before joining this ladder.</div>
@@ -1341,14 +1348,14 @@ function TeamHubContent() {
                     </>
                   )}
 
-                  {currentUser && loading && (
+                  {!authLoading && currentUser && loading && (
                     <>
                       <div className="message-title">Loading</div>
                       <div className="message-text">Checking your current ladder entries before opening registration.</div>
                     </>
                   )}
 
-                  {currentUser && !loading && teams.length > 0 && (
+                  {!authLoading && currentUser && !loading && teams.length > 0 && (
                     <>
                       <div className="message-title">Active Entry Found</div>
                       <div className="message-text">You already have an active entry connected to this exact platform, game, and ladder.</div>
@@ -1378,7 +1385,7 @@ function TeamHubContent() {
                     </>
                   )}
 
-                  {currentUser && !loading && teams.length === 0 && (
+                  {!authLoading && currentUser && !loading && teams.length === 0 && (
                     <>
                       <div className="form-section">
                         <div className="form-title">Team Details</div>

@@ -13,9 +13,10 @@ const source = ts.transpileModule(readFileSync("app/members/page.tsx", "utf8"), 
 
 test("member search uses public usernames and excludes QA players", async () => {
   const profiles = [
-    { id: "qa", username: "qa.test" },
-    { id: "player", username: "RealPlayer" },
-    { id: "unnamed", username: null },
+    { id: "qa", username: "qa.test", is_qa_account: true },
+    { id: "player", username: "RealPlayer", is_qa_account: false },
+    { id: "mailbox", username: "MailboxPlayer", is_qa_account: true },
+    { id: "unnamed", username: null, is_qa_account: false },
   ];
   const queriedTables = [];
   const searchedFields = [];
@@ -23,16 +24,23 @@ test("member search uses public usernames and excludes QA players", async () => 
     from(table) {
       queriedTables.push(table);
       let excludeQa = false;
+      let requireUsername = false;
       const builder = {
         select() { return this; },
         ilike(field) { searchedFields.push(field); return this; },
+        eq(field, value) {
+          if (field === "is_qa_account" && value === false) excludeQa = true;
+          return this;
+        },
         not(field, op, value) {
-          if (field === "username" && op === "ilike" && value === "qa.%") excludeQa = true;
+          if (field === "username" && op === "is" && value === null) {
+            requireUsername = true;
+          }
           return this;
         },
         limit() { return this; },
         then(resolve) {
-          const data = profiles.filter((p) => p.username && (!excludeQa || !p.username.toLowerCase().startsWith("qa.")));
+          const data = profiles.filter((p) => (!requireUsername || !!p.username) && p.username && (!excludeQa || !p.is_qa_account));
           resolve({ data, error: null });
         },
       };
@@ -50,6 +58,7 @@ test("member search uses public usernames and excludes QA players", async () => 
   const element = await exports.default({ searchParams: Promise.resolve({ q: "Player" }) });
   const markup = renderToStaticMarkup(element);
   assert.doesNotMatch(markup, /qa\.test/);
+  assert.doesNotMatch(markup, /MailboxPlayer/);
   assert.match(markup, /RealPlayer/);
   assert.deepEqual(queriedTables, ["profiles"]);
   assert.deepEqual(searchedFields, ["username"]);

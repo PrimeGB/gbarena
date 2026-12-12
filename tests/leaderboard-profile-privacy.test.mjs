@@ -9,25 +9,79 @@ const source = ts.transpileModule(readFileSync("lib/leaderboards.ts", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText;
 
-test("player boards load without access to private profile columns", async () => {
-  const selections = [];
-  const query = {
-    select(columns) { selections.push(columns); return this; },
-    gte() { return this; },
-    order() { return this; },
-    async limit() {
-      return selections.at(-1) === "*"
-        ? { data: null, error: { message: "permission denied" } }
-        : { data: [{ id: "player", username: "Player", xp: 100 }], error: null };
+test("player boards use privacy-safe server results and display player names", async () => {
+  const calls = [];
+  const movementQueries = [];
+  const teams = [
+    { id: "team-a", name: "Team A", tag: "TOP", wins: 3, losses: 1, rating_points: 120 },
+    { id: "team-b", name: "Team B", tag: null, wins: 2, losses: 2, rating_points: 110 },
+  ];
+  const movements = [
+    { team_id: "team-a", previous_place: 5, current_place: 2, recorded_at: "2026-12-10T00:00:00Z" },
+    { team_id: "team-b", previous_place: 1, current_place: 3, recorded_at: "2026-12-11T00:00:00Z" },
+  ];
+  const supabase = {
+    async rpc(name, args) {
+      calls.push({ name, args });
+      if (name === "gb_player_xp_leaderboard") {
+        return { data: [{ player_id: "player", username: "Player", xp: 100 }], error: null };
+      }
+      if (name === "gb_player_activity_leaderboard") {
+        return { data: [{ player_id: "active-player", username: "ActivePlayer", matches: 3 }], error: null };
+      }
+      return { data: null, error: { message: "unexpected RPC" } };
+    },
+    from(table) {
+      let rows = table === "teams" ? teams : movements;
+      return {
+        select() { return this; },
+        or() { return this; },
+        order(field, options) {
+          if (table === "team_match_rank_movement") {
+            movementQueries.push({ field, ascending: options.ascending });
+            rows = [...rows].sort((a, b) => options.ascending
+              ? a.recorded_at.localeCompare(b.recorded_at)
+              : b.recorded_at.localeCompare(a.recorded_at));
+          }
+          return this;
+        },
+        limit() { return Promise.resolve({ data: rows, error: null }); },
+      };
     },
   };
   const exports = {};
   const mocks = {
-    "./supabase": { supabase: { from: () => query } },
+    "./supabase": { supabase },
     "./competitionConfig": { platformLabel: (value) => value },
   };
   new Function("require", "exports", source)((name) => mocks[name] || require(name), exports);
 
-  assert.equal((await exports.playerBoard()).rows[0].label, "Player");
-  assert.equal((await exports.rookieBoard()).rows[0].label, "Player");
+  const players = await exports.playerBoard();
+  const rookies = await exports.rookieBoard();
+  const active = await exports.activeBoard();
+  const improved = await exports.improvedBoard();
+  const history = await exports.historySeries();
+  assert.deepEqual(players.rows, [{
+    id: "player", label: "Player", value: 100, sub: "100 XP", href: "/profile?userId=player",
+  }]);
+  assert.equal(rookies.rows[0].label, "Player");
+  assert.equal(active.rows[0].label, "ActivePlayer");
+  assert.equal(active.rows[0].href, "/profile?userId=active-player");
+  assert.deepEqual(improved.rows, [{
+    id: "team-a", label: "[TOP] Team A", value: 3, sub: "Improved 3 places", href: "/teams/team-a",
+  }]);
+  assert.deepEqual(history.series, [
+    { label: "[TOP] Team A · 12-10", value: 3 },
+    { label: "Team B · 12-11", value: -2 },
+  ]);
+  assert.match(history.note, /full match-by-match history is not stored/);
+  assert.deepEqual(calls, [
+    { name: "gb_player_xp_leaderboard", args: { p_limit: 100, p_recent_days: null } },
+    { name: "gb_player_xp_leaderboard", args: { p_limit: 100, p_recent_days: 90 } },
+    { name: "gb_player_activity_leaderboard", args: { p_limit: 50 } },
+  ]);
+  assert.deepEqual(movementQueries, [
+    { field: "recorded_at", ascending: false },
+    { field: "recorded_at", ascending: true },
+  ]);
 });

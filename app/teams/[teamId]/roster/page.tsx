@@ -392,7 +392,7 @@ export default function EditRosterPage() {
     const safeQuery = query.replace(/[%_,()]/g, "");
     const { data: profiles, error: searchError } = await supabase.from("profiles")
       .select("id, username, gb_rank_points, gb_wins, gb_losses")
-      .ilike("username", `%${safeQuery}%`).not("username", "ilike", "qa.%").limit(10);
+    .ilike("username", `%${safeQuery}%`).eq("is_qa_account", false).limit(10);
 
     if (searchError) {
       setError(searchError.message);

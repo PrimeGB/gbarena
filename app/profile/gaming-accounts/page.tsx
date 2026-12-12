@@ -25,10 +25,15 @@ type ProfileAccounts = {
   pc_gt: string | null;
 };
 type LinkedId = { id: string; service: string; account_id: string };
+type PublicProfileIdentity = {
+  platform: string | null;
+  display_name: string;
+  is_gamertag: boolean;
+};
 
 type AccountResult =
-  | { userId: string; error: string; profile: null; accounts: GamingAccount[]; linkedIds: LinkedId[] }
-  | { userId: string; error: ""; profile: ProfileAccounts; accounts: GamingAccount[]; linkedIds: LinkedId[] };
+  | { userId: string; error: string; profile: null; accounts: GamingAccount[]; linkedIds: LinkedId[]; publicIdentity: null; isOwner: boolean }
+  | { userId: string; error: ""; profile: ProfileAccounts; accounts: GamingAccount[]; linkedIds: LinkedId[]; publicIdentity: PublicProfileIdentity | null; isOwner: boolean };
 
 function GamingAccountsContent() {
   const { user, loading } = useUser();
@@ -42,12 +47,68 @@ function GamingAccountsContent() {
     let active = true;
 
     async function loadAccounts() {
-      const profileResult = await supabase.from("profiles").select("username,gt_xbox,xbox_gt,gt_playstation,psn_gt,gt_nintendo,nintendo_gt,gt_pc,pc_gt").eq("id", viewedUserId).maybeSingle();
+      const isOwner = user?.id === viewedUserId;
+      const profileResult = await supabase.from("profiles").select("username").eq("id", viewedUserId).maybeSingle();
       if (!active) return;
       if (profileResult.error || !profileResult.data) {
-        setResult({ userId: viewedUserId, error: profileResult.error ? `Gaming accounts could not be loaded: ${profileResult.error.message}` : "Player profile not found.", profile: null, accounts: [], linkedIds: [] });
+        setResult({ userId: viewedUserId, error: profileResult.error ? `Gaming accounts could not be loaded: ${profileResult.error.message}` : "Player profile not found.", profile: null, accounts: [], linkedIds: [], publicIdentity: null, isOwner });
         return;
       }
+
+      if (!isOwner) {
+        const { data: identityRows, error: identityError } = await supabase.rpc(
+          "gb_public_profile_identity",
+          { p_user_id: viewedUserId },
+        );
+        if (!active) return;
+        const identity = Array.isArray(identityRows) ? identityRows[0] as PublicProfileIdentity | undefined : undefined;
+        if (identityError || !identity) {
+          setResult({
+            userId: viewedUserId,
+            error: identityError
+              ? `Public identity could not be loaded: ${identityError.message}`
+              : "This player's selected public identity is unavailable.",
+            profile: null,
+            accounts: [],
+            linkedIds: [],
+            publicIdentity: null,
+            isOwner,
+          });
+          return;
+        }
+        setResult({
+          userId: viewedUserId,
+          error: "",
+          profile: {
+            username: profileResult.data.username,
+            gt_xbox: null, xbox_gt: null,
+            gt_playstation: null, psn_gt: null,
+            gt_nintendo: null, nintendo_gt: null,
+            gt_pc: null, pc_gt: null,
+          },
+          accounts: [],
+          linkedIds: [],
+          publicIdentity: identity,
+          isOwner,
+        });
+        return;
+      }
+
+      const { data: legacyRows, error: legacyError } = await supabase.rpc("gb_my_legacy_profile_ids");
+      if (!active) return;
+      if (legacyError || !Array.isArray(legacyRows) || !legacyRows[0]) {
+        setResult({
+          userId: viewedUserId,
+          error: `Gaming IDs could not be loaded${legacyError ? `: ${legacyError.message}` : "."}`,
+          profile: null,
+          accounts: [],
+          linkedIds: [],
+          publicIdentity: null,
+          isOwner,
+        });
+        return;
+      }
+      const legacy = legacyRows[0] as Omit<ProfileAccounts, "username">;
       const [accountsResult, linkedResult] = await Promise.all([
         supabase
           .from("gaming_accounts")
@@ -63,30 +124,38 @@ function GamingAccountsContent() {
 
       if (accountsResult.error || linkedResult.error) {
         const message = accountsResult.error?.message || linkedResult.error?.message;
-        setResult({ userId: viewedUserId, error: `Gaming accounts could not be loaded: ${message}`, profile: null, accounts: [], linkedIds: [] });
+        setResult({ userId: viewedUserId, error: `Gaming accounts could not be loaded: ${message}`, profile: null, accounts: [], linkedIds: [], publicIdentity: null, isOwner });
       } else {
         setResult({
           userId: viewedUserId,
           error: "",
-          profile: profileResult.data as ProfileAccounts,
+          profile: { username: profileResult.data.username, ...legacy },
           accounts: (accountsResult.data || []) as GamingAccount[],
           linkedIds: linkedResult.data || [],
+          publicIdentity: null,
+          isOwner,
         });
       }
     }
 
     void loadAccounts();
     return () => { active = false; };
-  }, [loading, viewedUserId]);
+  }, [loading, viewedUserId, user?.id]);
 
   const current = result?.userId === viewedUserId ? result : null;
   const profile = current?.profile;
-  const generalIds = profile ? [
-    { platform: "xbox", id: profile.gt_xbox || profile.xbox_gt },
-    { platform: "playstation", id: profile.gt_playstation || profile.psn_gt },
-    { platform: "nintendo", id: profile.gt_nintendo || profile.nintendo_gt },
-    { platform: "pc", id: profile.gt_pc || profile.pc_gt },
-  ].filter((entry) => entry.id) : [];
+  const generalIds = profile
+    ? current?.isOwner
+      ? [
+          { platform: "xbox", id: profile.gt_xbox || profile.xbox_gt },
+          { platform: "playstation", id: profile.gt_playstation || profile.psn_gt },
+          { platform: "nintendo", id: profile.gt_nintendo || profile.nintendo_gt },
+          { platform: "pc", id: profile.gt_pc || profile.pc_gt },
+        ].filter((entry) => entry.id)
+      : current?.publicIdentity
+        ? [{ platform: current.publicIdentity.platform || "GameBattles", id: current.publicIdentity.display_name }]
+        : []
+    : [];
   const platformGroups = Array.from(new Set(current?.accounts.map((account) => account.platform) || []));
   const backHref = requestedUserId ? `/profile?userId=${encodeURIComponent(requestedUserId)}` : "/profile";
 
@@ -116,7 +185,11 @@ function GamingAccountsContent() {
         <div className="ga-header">
           <div>
             <h1 className="ga-title">{profile?.username ? `${profile.username}'s Gaming Accounts` : "Gaming Accounts"}</h1>
-            <p className="ga-sub">Gamertags and usernames linked to this profile.</p>
+            <p className="ga-sub">
+              {current?.isOwner
+                ? "Gamertags and usernames linked to this profile."
+                : "This public view shows only the identity selected by the player. Full linked-account details are private to the account owner."}
+            </p>
           </div>
         </div>
 
@@ -130,9 +203,13 @@ function GamingAccountsContent() {
           <>
             {generalIds.length > 0 && (
               <section className="ga-section">
-                <h2>Profile System IDs</h2>
+                <h2>{current?.isOwner ? "Profile System IDs" : "Selected Public Identity"}</h2>
                 <div className="ga-body">
-                  <p className="ga-note">These profile IDs are self-entered and do not establish account ownership.</p>
+                  <p className="ga-note">
+                    {current?.isOwner
+                      ? "These profile IDs are self-entered and do not establish account ownership."
+                      : "This is the only gaming identity shared publicly by this profile."}
+                  </p>
                   <div className="ga-grid">
                     {generalIds.map((entry) => (
                       <div className="ga-card" key={entry.platform}>
@@ -172,7 +249,9 @@ function GamingAccountsContent() {
               <section className="ga-section">
                 <h2>Gaming Accounts</h2>
                 <div className="ga-body ga-empty">
-                  No gaming accounts linked yet.
+                  {current?.isOwner
+                    ? "No gaming accounts linked yet."
+                    : "No additional gaming IDs are public for this player."}
                 </div>
               </section>
             )}
