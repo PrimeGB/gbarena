@@ -8,7 +8,7 @@ import {
 
   A single Durable Object maintains the outbound Discord Gateway WebSocket,
   heartbeats, resumes sessions after disconnects/deploys, and forwards
-  authorized mentions/DMs to the main gbarena Worker's internal
+  authorized bot/trigger-role mentions and DMs to the main gbarena Worker's internal
   /api/discord/gateway endpoint, which runs the shared GB-AI brain. Slash
   commands keep working through the existing Interactions endpoint on the main
   worker — this worker adds passive message intake only. Message content is
@@ -35,6 +35,7 @@ type Env = {
   GATEWAY_INTERNAL_SECRET?: string;
   MAIN_WORKER_URL?: string;
   DISCORD_GUILD_ID?: string;
+  DISCORD_TRIGGER_ROLE_ID?: string;
 };
 
 const DEFAULT_GUILD_ID = "1508229536058183791";
@@ -66,6 +67,11 @@ export class DiscordGateway {
   private guildId(): string {
     const v = this.env.DISCORD_GUILD_ID;
     return v && /^\d{17,20}$/.test(v) ? v : DEFAULT_GUILD_ID;
+  }
+
+  private triggerRoleIds(): string[] {
+    const roleId = this.env.DISCORD_TRIGGER_ROLE_ID?.trim();
+    return roleId && /^\d{17,20}$/.test(roleId) ? [roleId] : [];
   }
 
   private token(): string | null {
@@ -365,7 +371,11 @@ export class DiscordGateway {
   private async handleMessage(event: GatewayMessageEvent): Promise<void> {
     const storage = this.state.storage;
     const botUserId = (await storage.get<string>("bot_user_id")) ?? null;
-    const decision = decideMessage(event, { botUserId, guildId: this.guildId() });
+    const decision = decideMessage(event, {
+      botUserId,
+      guildId: this.guildId(),
+      triggerRoleIds: this.triggerRoleIds(),
+    });
     if (decision.type === "ignore") {
       if (decision.reason !== "not_mentioned" && decision.reason !== "bot_author") {
         log("gateway_message_ignored", { reason: decision.reason });

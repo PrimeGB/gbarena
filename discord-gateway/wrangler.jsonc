@@ -15,7 +15,8 @@
   ],
   "vars": {
     "MAIN_WORKER_URL": "https://gbarena.kyle-mccutcheon58.workers.dev",
-    "DISCORD_GUILD_ID": "1508229536058183791"
+    "DISCORD_GUILD_ID": "1508229536058183791",
+    "DISCORD_TRIGGER_ROLE_ID": "1576655256530722880"
   },
   "observability": { "enabled": true }
 }

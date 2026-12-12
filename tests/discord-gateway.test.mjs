@@ -23,6 +23,8 @@ const BOT = "1576654331413930226";
 const GUILD = "1508229536058183791";
 const USER = "1508229536058183792";
 const CHANNEL = "1508229536058183793";
+const TRIGGER_ROLE = "1508229536058183794";
+const OTHER_ROLE = "1508229536058183795";
 
 test("intents combine guilds and messages, with message content only when enabled", () => {
   assert.equal(computeIntents(true), INTENT_GUILDS | INTENT_GUILD_MESSAGES | INTENT_MESSAGE_CONTENT);
@@ -33,6 +35,8 @@ test("intents combine guilds and messages, with message content only when enable
 test("cleanMention strips both mention forms and collapses whitespace", () => {
   assert.equal(cleanMention(`<@${BOT}> hello <@!${BOT}>  world `, BOT), "hello world");
   assert.equal(cleanMention("<@1508229536058183799> keep others", BOT), "<@1508229536058183799> keep others");
+  assert.equal(cleanMention(`<@&${TRIGGER_ROLE}> hello`, null, [TRIGGER_ROLE]), "hello");
+  assert.equal(cleanMention(`<@&${OTHER_ROLE}> keep other roles`, null, [TRIGGER_ROLE]), `<@&${OTHER_ROLE}> keep other roles`);
   assert.equal(cleanMention("no mention", null), "no mention");
 });
 
@@ -47,6 +51,43 @@ test("guild messages need a bot mention; mentions answer with cleaned content", 
   // Mention delivered via mentions array even when content is empty (intent limitation).
   assert.deepEqual(decideMessage({ ...base, content: "", mentions: [{ id: BOT }] }, { botUserId: BOT, guildId: GUILD }),
     { type: "bare_mention", userId: USER, channelId: CHANNEL, guildId: GUILD });
+});
+
+test("guild messages accept only explicitly configured trigger-role mentions", () => {
+  const base = { author: { id: USER }, guild_id: GUILD, channel_id: CHANNEL };
+  const opts = { botUserId: BOT, guildId: GUILD, triggerRoleIds: [TRIGGER_ROLE] };
+
+  assert.deepEqual(decideMessage({
+    ...base,
+    content: `<@&${TRIGGER_ROLE}> what is a ladder?`,
+    mention_roles: [TRIGGER_ROLE],
+  }, opts), {
+    type: "answer",
+    userId: USER,
+    channelId: CHANNEL,
+    guildId: GUILD,
+    content: "what is a ladder?",
+  });
+  assert.deepEqual(decideMessage({
+    ...base,
+    content: "",
+    mention_roles: [TRIGGER_ROLE],
+  }, opts), {
+    type: "bare_mention",
+    userId: USER,
+    channelId: CHANNEL,
+    guildId: GUILD,
+  });
+  assert.deepEqual(decideMessage({
+    ...base,
+    content: `<@&${OTHER_ROLE}> what is a ladder?`,
+    mention_roles: [OTHER_ROLE],
+  }, opts), { type: "ignore", reason: "not_mentioned" });
+  assert.deepEqual(decideMessage({
+    ...base,
+    content: `<@&${TRIGGER_ROLE}> what is a ladder?`,
+    mention_roles: [TRIGGER_ROLE],
+  }, { botUserId: BOT, guildId: GUILD }), { type: "ignore", reason: "not_mentioned" });
 });
 
 test("bots, self, foreign guilds and empty DMs are ignored", () => {
