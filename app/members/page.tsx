@@ -75,7 +75,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
     const { data, error } = await supabase.from("profiles")
       .select(profileColumns)
       .ilike("username", pattern)
-      .not("username", "ilike", "qa.%")
+      .eq("is_qa_account", false)
       .limit(20);
     if (error) {
       searchError = error.message;
@@ -92,7 +92,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
       .from("profiles")
       .select("id, username, avatar_url, location, country, created_at")
       .not("username", "is", null)
-      .not("username", "ilike", "qa.%")
+      .eq("is_qa_account", false)
       .order("created_at", { ascending: false })
       .limit(8);
 

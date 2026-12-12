@@ -37,7 +37,7 @@ function SearchPageInner() {
 
     async function runSearch() {
       const [players, teams, posts, tournaments, awards] = await Promise.all([
-        supabase.from("profiles").select("id,username").or(playerFilter).not("username", "ilike", "qa.%").limit(50),
+        supabase.from("profiles").select("id,username").or(playerFilter).eq("is_qa_account", false).limit(50),
         supabase.from("teams").select("id,name,tag,platform,game,ladder,logo_url,wins,losses")
           .or(searchFilter(query, ["name", "tag"])).limit(50),
         supabase.from("forum_posts").select("id,subject,message,category,author").eq("hidden", false)

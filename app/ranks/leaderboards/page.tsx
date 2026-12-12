@@ -145,7 +145,16 @@ export default function LeaderboardsPage() {
             {result.note && <p className="lb-note">{result.note}</p>}
           </>
         ) : (
-          <p className="lb-state">{result?.note || "No standings yet."}</p>
+          <div className="lb-state">
+            <p>
+              {dim === "players" || dim === "rookie"
+                ? "No players have earned XP for this board yet. XP is awarded after matches are completed."
+                : dim === "active"
+                  ? "No match participation is available for this board yet."
+                  : result?.note || "No teams meet this board's criteria yet."}
+            </p>
+            <p>Get started by <Link href="/matches/finder">finding a match</Link> or <Link href="/teams/create">creating a team</Link>.</p>
+          </div>
         )}
       </div>
 
@@ -165,6 +174,7 @@ export default function LeaderboardsPage() {
         .lb-filter input{padding:9px 11px;border-radius:8px;border:1px solid #1d3e5a;background:#050c13;color:#d7e2ee;font-size:13px}
         .lb-state{padding:30px 20px;color:#cfe2f2;text-align:center}
         .lb-state.error{color:#ff8585}
+        .lb-state a{color:#9bd8ff;font-weight:700}
         .lb-table-wrap{overflow-x:auto;border:1px solid #1d3e5a;border-radius:12px}
         .lb-table{width:100%;border-collapse:collapse;min-width:560px;font-size:13px}
         .lb-table th{padding:11px 12px;background:#7db6d8;color:#061622;text-transform:uppercase;text-align:left;font-size:11px}
@@ -179,6 +189,7 @@ export default function LeaderboardsPage() {
         .lb-graph .axis{stroke:#1d3e5a}
         .lb-graph .line{fill:none;stroke:#7affc8;stroke-width:2}
         .lb-graph .dot{fill:#f2c14e}
+        .lb-graph a{color:#9bd8ff;font-weight:700}
       `}</style>
     </main>
   );
@@ -203,6 +214,11 @@ function HistoryGraph({ series, note }: { series: { label: string; value: number
         {series.map((p, i) => <circle key={i} className="dot" cx={x(i)} cy={y(p.value)} r={3}><title>{p.label}: {p.value}</title></circle>)}
       </svg>
       {note && <p className="lb-note">{note}</p>}
+      {!series.length && (
+        <p className="lb-note">
+          Play a match to create movement: <Link href="/matches/finder">find a match</Link> or <Link href="/teams/create">create a team</Link>.
+        </p>
+      )}
     </div>
   );
 }

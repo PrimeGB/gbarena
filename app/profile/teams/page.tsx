@@ -368,8 +368,17 @@ function ProfileTeamsContent() {
               <div className="empty-message">This player&apos;s full teams list is private.</div>
             ) : teams.length === 0 ? (
               <div className="empty-message">
-                <strong>{isOwn ? "Looks lonely in here." : "No teams yet."}</strong>
-                {isOwn ? "Create or join a team to get started." : "This player has not joined a team yet."}
+                {isOwn ? (
+                  <>
+                    <strong>No teams yet.</strong> Join an existing roster or create one to start competing.
+                    {" "}<Link href="/teams/top">Find a team</Link>
+                    {" · "}<Link href="/teams/create">Create a team</Link>
+                  </>
+                ) : (
+                  <>
+                    <strong>No teams yet.</strong> This player has not joined a team yet.
+                  </>
+                )}
               </div>
             ) : (
               <div className="team-list">

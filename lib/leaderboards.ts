@@ -31,6 +31,13 @@ type TeamRow = {
   current_streak?: number | null;
 };
 
+type RankMovementRow = {
+  team_id: string;
+  previous_place: number | string | null;
+  current_place: number | string | null;
+  recorded_at: string;
+};
+
 function teamLabel(t: TeamRow) {
   return `${t.tag ? `[${t.tag}] ` : ""}${t.name || "Unnamed Team"}`;
 }
@@ -50,6 +57,16 @@ async function loadTeams(filter?: (t: TeamRow) => boolean): Promise<TeamRow[]> {
   if (error) throw new Error(error.message);
   const rows = (data || []) as TeamRow[];
   return filter ? rows.filter(filter) : rows;
+}
+
+async function loadRankMovements(ascending: boolean, limit: number): Promise<RankMovementRow[]> {
+  const { data, error } = await supabase
+    .from("team_match_rank_movement")
+    .select("team_id,previous_place,current_place,recorded_at")
+    .order("recorded_at", { ascending })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return (data || []) as RankMovementRow[];
 }
 
 function toRow(t: TeamRow, value: number, sub: string): LeaderRow {
@@ -88,56 +105,56 @@ export async function regionalBoard(region: string): Promise<LeaderboardResult> 
 }
 
 export async function playerBoard(): Promise<LeaderboardResult> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id,username,xp")
-    .order("xp", { ascending: false })
-    .limit(100);
+  const { data, error } = await supabase.rpc("gb_player_xp_leaderboard", {
+    p_limit: 100,
+    p_recent_days: null,
+  });
   if (error) throw new Error(error.message);
-  const rows = (data || []) as { id: string; username: string | null; xp?: number | null }[];
+  const rows = (data || []) as { player_id: string; username: string | null; xp: number }[];
   return {
-    rows: rows.map((p) => ({ id: p.id, label: p.username || "Player", value: p.xp ?? 0, sub: `${(p.xp ?? 0).toLocaleString()} XP`, href: `/players/${p.id}` })),
+    rows: rows.map((p) => ({ id: p.player_id, label: p.username || "Player", value: p.xp, sub: `${p.xp.toLocaleString()} XP`, href: `/profile?userId=${encodeURIComponent(p.player_id)}` })),
     note: "Individual players ranked by earned XP.",
   };
 }
 
 export async function rookieBoard(): Promise<LeaderboardResult> {
-  const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id,username,xp")
-    .gte("created_at", cutoff)
-    .order("xp", { ascending: false })
-    .limit(100);
+  const { data, error } = await supabase.rpc("gb_player_xp_leaderboard", {
+    p_limit: 100,
+    p_recent_days: 90,
+  });
   if (error) throw new Error(error.message);
-  const rows = (data || []) as { id: string; username: string | null; xp?: number | null }[];
+  const rows = (data || []) as { player_id: string; username: string | null; xp: number }[];
   return {
-    rows: rows.map((p) => ({ id: p.id, label: p.username || "Player", value: p.xp ?? 0, sub: `${(p.xp ?? 0).toLocaleString()} XP · joined recently`, href: `/players/${p.id}` })),
+    rows: rows.map((p) => ({ id: p.player_id, label: p.username || "Player", value: p.xp, sub: `${p.xp.toLocaleString()} XP · joined recently`, href: `/profile?userId=${encodeURIComponent(p.player_id)}` })),
     note: "Best rookies: players who joined in the last 90 days, ranked by XP.",
   };
 }
 
 export async function improvedBoard(): Promise<LeaderboardResult> {
-  const { data, error } = await supabase
-    .from("team_match_rank_movement")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(1000);
-  if (error) throw new Error(error.message);
-  const totals = new Map<string, number>();
-  for (const row of (data || []) as Record<string, unknown>[]) {
-    const teamId = String(row.team_id ?? "");
-    const delta = Number(row.delta ?? row.movement ?? row.rank_change ?? 0);
-    if (teamId) totals.set(teamId, (totals.get(teamId) ?? 0) + delta);
+  const [movements, teams] = await Promise.all([loadRankMovements(false, 1000), loadTeams()]);
+  const teamsById = new Map(teams.map((team) => [team.id, team]));
+  const rows: LeaderRow[] = [];
+  for (const movement of movements) {
+    const team = teamsById.get(movement.team_id);
+    const delta = Number(movement.previous_place) - Number(movement.current_place);
+    if (team && Number.isFinite(delta) && delta > 0) {
+      rows.push({
+        id: team.id,
+        label: teamLabel(team),
+        value: delta,
+        sub: `Improved ${delta} places`,
+        href: `/teams/${team.id}`,
+      });
+    }
   }
-  const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50);
-  let rows: LeaderRow[] = ranked.map(([id, delta]) => ({ id, label: id.slice(0, 8), value: delta, sub: `+${delta} rank spots`, href: `/teams/${id}` }));
+  rows.sort((a, b) => b.value - a.value);
   if (!rows.length) {
-    const teams = await loadTeams();
-    rows = teams.slice(0, 50).map((t) => toRow(t, t.wins || 0, `${t.wins || 0} wins`));
-    return { rows, note: "Most improved (by recent rank movement). Showing win leaders until movement data accrues." };
+    return {
+      rows: teams.slice(0, 50).map((t) => toRow(t, t.wins || 0, `${t.wins || 0} wins`)),
+      note: "Most improved by recent rank movement. Showing win leaders until a team moves up the ladder.",
+    };
   }
-  return { rows, note: "Most improved teams by accumulated rank movement." };
+  return { rows, note: "Most improved teams by their latest recorded rank movement." };
 }
 
 export async function streakBoard(): Promise<LeaderboardResult> {
@@ -152,34 +169,38 @@ export async function streakBoard(): Promise<LeaderboardResult> {
 }
 
 export async function activeBoard(): Promise<LeaderboardResult> {
-  const { data, error } = await supabase.from("match_participants").select("user_id").limit(5000);
+  const { data, error } = await supabase.rpc("gb_player_activity_leaderboard", { p_limit: 50 });
   if (error) throw new Error(error.message);
-  const counts = new Map<string, number>();
-  for (const row of (data || []) as Record<string, unknown>[]) {
-    const uid = String(row.user_id ?? "");
-    if (uid) counts.set(uid, (counts.get(uid) ?? 0) + 1);
-  }
-  const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 50);
+  const rows = (data || []) as { player_id: string; username: string | null; matches: number }[];
   return {
-    rows: top.map(([id, count]) => ({ id, label: id.slice(0, 8), value: count, sub: `${count} matches`, href: `/players/${id}` })),
+    rows: rows.map((player) => ({
+      id: player.player_id,
+      label: player.username || "Player",
+      value: player.matches,
+      sub: `${player.matches} matches`,
+      href: `/profile?userId=${encodeURIComponent(player.player_id)}`,
+    })),
     note: "Most active competitors by matches played.",
   };
 }
 
 export async function historySeries(): Promise<LeaderboardResult> {
-  const { data, error } = await supabase
-    .from("team_match_rank_movement")
-    .select("*")
-    .order("created_at", { ascending: true })
-    .limit(200);
-  if (error) throw new Error(error.message);
-  const points = (data || []).map((row) => {
-    const r = row as Record<string, unknown>;
-    return { label: String(r.created_at ?? "").slice(5, 10), value: Number(r.rank ?? r.new_rank ?? r.movement ?? 0) };
-  });
+  const [movements, teams] = await Promise.all([loadRankMovements(true, 200), loadTeams()]);
+  const teamsById = new Map(teams.map((team) => [team.id, team]));
+  const points = movements
+    .filter((movement) => movement.previous_place != null && movement.current_place != null)
+    .map((movement) => {
+      const team = teamsById.get(movement.team_id);
+      return {
+        label: `${team ? teamLabel(team) : "Team movement"} · ${String(movement.recorded_at).slice(5, 10)}`,
+        value: Number(movement.previous_place) - Number(movement.current_place),
+      };
+    });
   return {
     rows: [],
     series: points,
-    note: points.length ? "Rank movement over recent matches." : "Historical ranking data will appear as matches are played.",
+    note: points.length
+      ? "Latest recorded movement per team; full match-by-match history is not stored."
+      : "Rank movement history will appear as teams change places after matches.",
   };
 }

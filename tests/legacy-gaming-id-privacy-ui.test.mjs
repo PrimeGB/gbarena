@@ -26,13 +26,38 @@ function harness(viewedId, currentId, accountsError = null, empty = false) {
     useEffect(effect) { if (!effects.length) effects.push(effect); },
   };
   const supabase = {
+    async rpc(name) {
+      calls.push(name);
+      if (name === "gb_public_profile_identity") {
+        return {
+          data: [{ platform: empty ? null : "xbox", display_name: empty ? "Player" : "PublicTag", is_gamertag: !empty }],
+          error: null,
+        };
+      }
+      if (name === "gb_my_legacy_profile_ids") {
+        return {
+          data: [{
+            gt_xbox: empty ? null : "PublicTag",
+            xbox_gt: null,
+            gt_playstation: null,
+            psn_gt: null,
+            gt_nintendo: null,
+            nintendo_gt: null,
+            gt_pc: null,
+            pc_gt: null,
+          }],
+          error: null,
+        };
+      }
+      return { data: null, error: { message: "Unexpected RPC" } };
+    },
     from(table) {
       calls.push(table);
       const builder = {
         select() { return this; },
         eq() { return this; },
         order() { return this; },
-        async maybeSingle() { return { data: { username: "Player", gt_xbox: empty ? null : "PublicTag" }, error: null }; },
+        async maybeSingle() { return { data: { username: "Player" }, error: null }; },
         then(resolve) {
           const data = table === "gaming_accounts"
             ? [{ id: "game", platform: "pc", category: "game", game: "game", account_id: "GameTag" }]
@@ -58,24 +83,31 @@ function harness(viewedId, currentId, accountsError = null, empty = false) {
   return { render, load: () => effects[0](), calls };
 }
 
-test("linked IDs are visible to visitors and owners", async () => {
-  for (const currentId of [null, "other", "player"]) {
+test("public profile views expose only the selected identity while owners can see linked accounts", async () => {
+  for (const currentId of [null, "other"]) {
     const page = harness("player", currentId);
     page.render(); page.load();
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.match(page.render(), /PublicTag/);
-    assert.match(page.render(), /GameTag/);
-    assert.match(page.render(), /LinkedTag/);
-    assert.deepEqual(page.calls, ["profiles", "gaming_accounts", "profile_linked_ids"]);
+    assert.doesNotMatch(page.render(), /GameTag|LinkedTag/);
+    assert.deepEqual(page.calls, ["profiles", "gb_public_profile_identity"]);
   }
+
+  const owner = harness("player", "player");
+  owner.render(); owner.load();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.match(owner.render(), /PublicTag/);
+  assert.match(owner.render(), /GameTag/);
+  assert.match(owner.render(), /LinkedTag/);
+  assert.deepEqual(owner.calls, ["profiles", "gb_my_legacy_profile_ids", "gaming_accounts", "profile_linked_ids"]);
 });
 
-test("empty profiles and loading errors are visible to visitors", async () => {
-  const page = harness("player", "other", null, true);
+test("empty profiles and owner loading errors are visible", async () => {
+  const page = harness("player", "player", null, true);
   page.render(); page.load();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.match(page.render(), /No gaming accounts linked yet/);
-  const failed = harness("player", "other", { message: "Unavailable" });
+  const failed = harness("player", "player", { message: "Unavailable" });
   failed.render(); failed.load();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.match(failed.render(), /Gaming accounts could not be loaded: Unavailable/);

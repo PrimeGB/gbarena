@@ -5,9 +5,15 @@ import { PGlite } from "@electric-sql/pglite";
 
 const migration = await readFile(new URL("../supabase/migrations/20261206143000_private_legacy_gaming_ids.sql", import.meta.url), "utf8");
 const publicMigration = await readFile(new URL("../supabase/migrations/20261207010000_public_linked_gaming_ids.sql", import.meta.url), "utf8");
+const finalMigration = await readFile(new URL("../supabase/migrations/20261212120000_secure_public_profile_identities_and_leaderboards.sql", import.meta.url), "utf8");
+const activityMigration = await readFile(new URL("../supabase/migrations/20261212130000_selected_identities_in_activity.sql", import.meta.url), "utf8");
+const rosterQaMigration = await readFile(new URL("../supabase/migrations/20261212140000_filter_qa_accounts_from_rosters.sql", import.meta.url), "utf8");
+const profilePage = await readFile(new URL("../app/profile/page.tsx", import.meta.url), "utf8");
+const gamingAccountsPage = await readFile(new URL("../app/profile/gaming-accounts/page.tsx", import.meta.url), "utf8");
 const a = "00000000-0000-0000-0000-000000000001";
 const b = "00000000-0000-0000-0000-000000000002";
 const c = "00000000-0000-0000-0000-000000000003";
+const d = "00000000-0000-0000-0000-000000000004";
 const idColumns = ["xbox_gt", "psn_gt", "nintendo_gt", "pc_gt", "gt_xbox", "gt_playstation", "gt_nintendo", "gt_pc"];
 
 async function setup(traceLocks = false) {
@@ -29,9 +35,12 @@ async function setup(traceLocks = false) {
     grant execute on function auth.uid() to anon, authenticated, service_role;
     create table public.profiles (
       id uuid primary key, username text, email text, ${idColumns.map((c) => `${c} text`).join(", ")},
+      favorite_system text default 'PlayStation',
+      identity_display_preference text not null default 'username',
       xp int default 0, wins int default 0, losses int default 0,
       rating_points int default 0, rank_points int default 0, gb_wins int default 0, gb_losses int default 0,
       gb_rank_points int default 0, overall_wins int default 0, overall_losses int default 0,
+      created_at timestamptz default now(),
       gamertag_locks jsonb default '{}'::jsonb
     );
     alter table public.profiles enable row level security;
@@ -42,7 +51,8 @@ async function setup(traceLocks = false) {
     grant insert, update on public.profiles to authenticated;
     create table public.gaming_accounts (
       id uuid primary key default gen_random_uuid(), user_id uuid, platform text, category text, game text,
-      account_id text, verified boolean not null default false, locked_until timestamptz
+      account_id text, verified boolean not null default false, locked_until timestamptz,
+      created_at timestamptz default now(), updated_at timestamptz default now()
     );
     alter table public.gaming_accounts enable row level security;
     create policy gaming_accounts_public_read on public.gaming_accounts for select to anon, authenticated using (true);
@@ -51,6 +61,7 @@ async function setup(traceLocks = false) {
     grant select on public.gaming_accounts to anon, authenticated;
     grant insert, update, delete on public.gaming_accounts to authenticated;
     create table public.profile_linked_ids (id uuid primary key default gen_random_uuid(), user_id uuid, service text, account_id text, created_at timestamptz default now());
+    create table public.match_participants (user_id uuid, match_id uuid);
     create table public.fixture_profile_lock_trace (lock_key text);
     alter table public.profile_linked_ids enable row level security;
     create policy "Linked profile IDs are public" on public.profile_linked_ids for select to anon, authenticated using (true);
@@ -59,6 +70,10 @@ async function setup(traceLocks = false) {
     grant select on public.profile_linked_ids to anon, authenticated;
     grant insert, update, delete on public.profile_linked_ids to authenticated;
     create function public.has_staff_permission(text) returns boolean language sql stable as $$ select false $$;
+    create function public.gb_is_qa_account(p_username text, p_email text default null)
+      returns boolean language sql immutable as $$
+        select coalesce(p_username ilike 'qa.%' or trim(p_email) ilike '%@mailinator.com', false)
+      $$;
     create function public.gb_is_db_role() returns boolean language sql stable as $$ select current_user in ('postgres','supabase_admin','service_role') $$;
     create function public.gb_gaming_id_cooldown_enabled() returns boolean language sql immutable as $$ select true $$;
     create function public.fixture_apply_result(p_id uuid) returns void language sql security definer as $$
@@ -102,23 +117,202 @@ test("legacy IDs are private while public profile data and own IDs remain access
   } finally { await db.close(); }
 });
 
-test("public linked IDs are readable without granting edits or other private columns", async () => {
+test("the final privacy migration revokes public linked-ID reads while retaining owner access", async () => {
   const db = await setup();
   try {
     await db.exec(publicMigration);
-    for (const role of ["anon", "authenticated"]) {
-      await db.exec(`set role ${role}`);
-      if (role === "authenticated") await identity(db, a);
-      assert.equal((await db.query("select gt_xbox from public.profiles where id=$1", [b])).rows[0].gt_xbox, "Taken");
-      assert.equal((await db.query("select account_id from public.gaming_accounts where user_id=$1", [b])).rows[0].account_id, "Other-Tag");
-      assert.equal((await db.query("select account_id from public.profile_linked_ids where user_id=$1", [b])).rows[0].account_id, "private-b");
-      await assert.rejects(db.query("select email from public.profiles"), /permission denied/);
-      if (role === "authenticated") {
-        assert.equal((await db.query("update public.profile_linked_ids set account_id='stolen' where user_id=$1 returning id", [b])).rows.length, 0);
-        assert.equal((await db.query("update public.gaming_accounts set account_id='stolen' where user_id=$1 returning id", [b])).rows.length, 0);
-      }
-      await db.exec("reset role");
+    await db.exec(finalMigration);
+    await db.exec("set role anon");
+    assert.equal((await db.query("select username from public.profiles order by id")).rows.length, 2);
+    assert.deepEqual((await db.query("select is_qa_account from public.profiles order by id")).rows, [
+      { is_qa_account: false },
+      { is_qa_account: false },
+    ]);
+    for (const column of idColumns) {
+      await assert.rejects(db.query(`select ${column} from public.profiles`), /permission denied/);
     }
+    for (const table of ["gaming_accounts", "profile_linked_ids"]) {
+      await assert.rejects(db.query(`select account_id from public.${table}`), /permission denied/);
+    }
+    await assert.rejects(db.query("select email from public.profiles"), /permission denied/);
+    await db.exec("reset role; set role authenticated");
+    await identity(db, a);
+    assert.deepEqual((await db.query("select account_id from public.profile_linked_ids")).rows, [{ account_id: "private-a" }]);
+    await assert.rejects(db.query("select gt_xbox from public.profiles where id=$1", [a]), /permission denied/);
+    assert.equal((await db.query("select account_id from public.gaming_accounts")).rows.length, 0);
+    await identity(db, b);
+    assert.deepEqual((await db.query("select account_id from public.gaming_accounts")).rows, [{ account_id: "Other-Tag" }]);
+    assert.deepEqual((await db.query("select account_id from public.profile_linked_ids")).rows, [{ account_id: "private-b" }]);
+    assert.equal((await db.query("select account_id from public.gaming_accounts where user_id=$1", [a])).rows.length, 0);
+  } finally { await db.close(); }
+});
+
+test("public profile identity exposes only the identity selected for public display", async () => {
+  const db = await setup();
+  try {
+    await db.exec(publicMigration);
+    await db.exec(finalMigration);
+    await db.query("update public.profiles set username='Prime',favorite_system='Xbox',identity_display_preference='username' where id=$1", [a]);
+    await db.query("update public.profiles set favorite_system='PlayStation',identity_display_preference='gamertag' where id=$1", [b]);
+    await db.exec("set role anon");
+    const founderIdentity = await db.query("select * from public.gb_public_profile_identity($1)", [a]);
+    assert.deepEqual(founderIdentity.rows, [{ platform: null, display_name: "Prime", is_gamertag: false }]);
+    assert.equal(JSON.stringify(founderIdentity.rows).includes("Taken"), false);
+    assert.deepEqual(
+      (await db.query("select * from public.gb_public_profile_identity($1)", [b])).rows,
+      [{ platform: "playstation", display_name: "NewPS", is_gamertag: true }],
+    );
+    await assert.rejects(db.query("select gt_xbox from public.profiles where id=$1", [a]), /permission denied/);
+    await assert.rejects(db.query("select account_id from public.gaming_accounts where user_id=$1", [b]), /permission denied/);
+  } finally { await db.close(); }
+});
+
+test("activity text uses selected identities without exposing unselected gaming IDs", async () => {
+  const db = await setup();
+  try {
+    await db.exec(publicMigration);
+    await db.exec(finalMigration);
+    await db.query("update public.profiles set favorite_system='Xbox',identity_display_preference='username' where id=$1", [a]);
+    await db.query("update public.profiles set favorite_system='PlayStation',identity_display_preference='gamertag' where id=$1", [b]);
+    await db.exec("set role anon");
+    await assert.rejects(
+      db.query("select public.gb_public_activity_text('award','bravo earned Badge',array[$1::uuid])", [b]),
+      /permission denied/,
+    );
+    await db.exec("reset role");
+    assert.equal(
+      (await db.query("select public.gb_public_activity_text('award','alpha earned Badge',array[$1::uuid]) as text", [a])).rows[0].text,
+      "alpha earned Badge",
+    );
+    assert.equal(
+      (await db.query("select public.gb_public_activity_text('award','bravo earned Badge',array[$1::uuid]) as text", [b])).rows[0].text,
+      "NewPS earned Badge",
+    );
+    assert.equal(
+      (await db.query("select public.gb_public_activity_text('friend','alpha and bravo are now friends',array[$1::uuid,$2::uuid]) as text", [a, b])).rows[0].text,
+      "alpha and NewPS are now friends",
+    );
+  } finally { await db.close(); }
+});
+
+test("activity feed, favorites, and followed-player labels use selected public identities", async () => {
+  const db = await setup();
+  try {
+    await db.exec(publicMigration);
+    await db.exec(finalMigration);
+    await db.query("update public.profiles set favorite_system='Xbox',identity_display_preference='username' where id=$1", [a]);
+    await db.query("update public.profiles set favorite_system='PlayStation',identity_display_preference='gamertag' where id=$1", [b]);
+    await db.query("insert into public.profiles(id,username,email) values ($1,'MailboxPlayer','qa-check@mailinator.com')", [d]);
+    await db.exec(`
+      create table public.gb_community_moments (
+        id text, kind text, txt text, href text, at timestamptz,
+        team_id uuid, user_id uuid, user_ids uuid[]
+      );
+      create table public.community_activity_favorites (
+        user_id uuid, activity_id text, activity_snapshot jsonb, created_at timestamptz default now()
+      );
+      create table public.community_follows (
+        follower_id uuid, target_type text, target_id text
+      );
+      create table public.teams (
+        id uuid, name text, owner_id uuid, platform text, category text, game text
+      );
+      create table public.team_members (user_id uuid, team_id uuid);
+      create table public.matches (
+        id uuid, winning_user_ids uuid[], losing_user_ids uuid[],
+        winning_team_id uuid, losing_team_id uuid
+      );
+      create function public.gb_gaming_account_id(uuid,text,text,text)
+        returns text language sql stable as $$
+          select case when $1 = '${b}'::uuid then 'NewPS' else null end
+        $$;
+      create function public.gb_is_qa_activity(text, text, uuid, uuid, uuid[])
+        returns boolean language sql stable as $$ select false $$;
+      insert into public.gb_community_moments
+        values
+          ('award:1','award','bravo earned Badge','/awards',now(),null,'${b}',array['${b}'::uuid]),
+          ('friend:1','friend','alpha and bravo are now friends','/profile/${a}',now(),null,'${a}',array['${a}'::uuid,'${b}'::uuid]),
+          ('award:mail','award','MailboxPlayer earned Badge','/awards',now(),null,'${d}',array['${d}'::uuid]);
+      insert into public.community_activity_favorites(user_id,activity_id,activity_snapshot)
+        values ('${b}','award:1','{"id":"award:1","kind":"award","text":"bravo earned Badge","user_id":"${b}","user_ids":["${b}"]}'::jsonb);
+      insert into public.community_follows(follower_id,target_type,target_id)
+        values ('${a}','player','${b}');
+      insert into public.teams(id,name,platform,category,game)
+        values ('20000000-0000-0000-0000-000000000001','Test Team','playstation','game','game');
+      insert into public.team_members(user_id,team_id)
+        values ('${a}','20000000-0000-0000-0000-000000000001'),
+          ('${b}','20000000-0000-0000-0000-000000000001'),
+          ('${d}','20000000-0000-0000-0000-000000000001');
+    `);
+    await db.exec(activityMigration);
+    await db.exec(rosterQaMigration);
+    await db.exec("set role anon");
+    const publicFeed = await db.query("select value->>'text' as text from public.gb_recent_activity(50,false) as value order by value->>'id'");
+    assert.deepEqual(publicFeed.rows, [
+      { text: "NewPS earned Badge" },
+      { text: "alpha and NewPS are now friends" },
+    ]);
+    assert.deepEqual(
+      (await db.query("select user_id,display_name from public.gb_team_roster_identities('20000000-0000-0000-0000-000000000001') order by user_id")).rows,
+      [
+        { user_id: a, display_name: "alpha" },
+        { user_id: b, display_name: "NewPS" },
+      ],
+    );
+    await db.exec("reset role; set role authenticated");
+    await identity(db, b);
+    const favorites = await db.query("select value->>'text' as text from public.gb_user_activity_favorites() as value");
+    assert.deepEqual(favorites.rows, [{ text: "NewPS earned Badge" }]);
+    await identity(db, a);
+    const followed = await db.query("select value->>'follow_name' as name,value->>'text' as text from public.gb_profile_following_activity(8) as value");
+    assert.ok(followed.rows.length > 0);
+    assert.equal(followed.rows.every((row) => row.name === "NewPS"), true);
+    assert.equal(followed.rows.every((row) => !row.text.includes("bravo")), true);
+  } finally { await db.close(); }
+});
+
+test("profile screens use restricted identity RPCs instead of selecting other users' raw IDs", () => {
+  const rawIdColumns = "(?:xbox_gt|psn_gt|nintendo_gt|pc_gt|gt_xbox|gt_playstation|gt_nintendo|gt_pc)";
+  assert.doesNotMatch(profilePage, new RegExp(String.raw`\.select\([^)]*${rawIdColumns}`));
+  assert.doesNotMatch(gamingAccountsPage, new RegExp(String.raw`\.select\([^)]*${rawIdColumns}`));
+  assert.match(profilePage, /rpc\(\s*["']gb_public_profile_identity["']/);
+  assert.match(gamingAccountsPage, /rpc\(\s*["']gb_public_profile_identity["']/);
+  assert.match(gamingAccountsPage, /rpc\(\s*["']gb_my_legacy_profile_ids["']/);
+});
+
+test("player boards omit zero-XP, qa.* and Mailinator entries", async () => {
+  const db = await setup();
+  try {
+    await db.exec(publicMigration);
+    await db.exec(finalMigration);
+    await db.query("update public.profiles set xp=120,created_at=now() where id=$1", [a]);
+    await db.query("update public.profiles set username='qa.fixture',xp=9999 where id=$1", [b]);
+    await db.query("insert into public.profiles(id,username,xp,created_at) values ($1,'OldPlayer',50,now()-interval '100 days')", [c]);
+    await db.query(
+      "insert into public.profiles(id,username,email,xp,created_at) values ($1,'MailboxPlayer','qa-check@mailinator.com',80,now())",
+      [d],
+    );
+    const zeroXp = "00000000-0000-0000-0000-000000000005";
+    await db.query("insert into public.profiles(id,username,xp) values ($1,'NoMatches',0)", [zeroXp]);
+    await db.query("insert into public.match_participants(user_id,match_id) values ($1,$2),($1,$3),($4,$2),($5,$2)", [a, "10000000-0000-0000-0000-000000000001", "10000000-0000-0000-0000-000000000002", b, d]);
+    await db.exec("set role anon");
+    assert.deepEqual((await db.query("select * from public.gb_public_profile_identity($1)", [d])).rows, []);
+    assert.deepEqual(
+      (await db.query("select player_id,username,xp from public.gb_player_xp_leaderboard(100,null)")).rows,
+      [
+        { player_id: a, username: "alpha", xp: 120 },
+        { player_id: c, username: "OldPlayer", xp: 50 },
+      ],
+    );
+    assert.deepEqual(
+      (await db.query("select player_id,username,xp from public.gb_player_xp_leaderboard(100,90)")).rows,
+      [{ player_id: a, username: "alpha", xp: 120 }],
+    );
+    assert.deepEqual(
+      (await db.query("select player_id,username,matches from public.gb_player_activity_leaderboard(50)")).rows,
+      [{ player_id: a, username: "alpha", matches: 2 }],
+    );
+    await assert.rejects(db.query("select * from public.gb_player_xp_leaderboard(101,null)"), /limit must be between/);
   } finally { await db.close(); }
 });
 

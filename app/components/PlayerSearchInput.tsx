@@ -37,7 +37,7 @@ export default function PlayerSearchInput({ name = "q", placeholder, defaultValu
         .from("profiles")
         .select("id, username, avatar_url")
         .ilike("username", `${term}%`)
-        .not("username", "ilike", "qa.%")
+        .eq("is_qa_account", false)
         .order("username")
         .limit(8);
       let rows = (data || []) as Suggestion[];
@@ -47,7 +47,7 @@ export default function PlayerSearchInput({ name = "q", placeholder, defaultValu
           .from("profiles")
           .select("id, username, avatar_url")
           .ilike("username", `%${term}%`)
-          .not("username", "ilike", "qa.%")
+          .eq("is_qa_account", false)
           .order("username")
           .limit(8);
         const seen = new Set(rows.map((row) => row.id));

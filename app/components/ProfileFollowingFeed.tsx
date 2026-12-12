@@ -94,7 +94,7 @@ export default function ProfileFollowingFeed() {
         )}
         {loaded && !error && user && items.length === 0 && (
           <p className="pf-follow-feed-message">
-            No recent updates from your follows. Follow players and teams to catch their match results and awards.
+            No recent updates from your follows. <Link href="/members">Browse players</Link> and follow players or teams to see their match results and awards here.
           </p>
         )}
         {items.length > 0 && (
