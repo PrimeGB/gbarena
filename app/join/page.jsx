@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
+import { getStoredAttribution, sendReferralEvent } from "../../lib/referral";
 import { useRouter } from "next/navigation";
 
 async function checkEmailTaken(email) {
@@ -677,6 +678,7 @@ export default function JoinPage() {
       const cleanCountry = country.trim();
       const cleanRegion = region.trim();
       const dateOfBirth = `${birthYear}-${birthMonth}-${birthDay}`;
+      const gbRef = getStoredAttribution();
 
       const { data, error: signupError } = await supabase.auth.signUp({
         email: cleanEmail,
@@ -693,6 +695,14 @@ export default function JoinPage() {
             agreed_to_rules: true,
             agreed_to_rules_at: new Date().toISOString(),
             ...(referralCode ? { referral_code: referralCode } : {}),
+            ...(gbRef?.source
+              ? {
+                  gb_source: gbRef.source,
+                  gb_medium: gbRef.medium,
+                  gb_campaign: gbRef.campaign,
+                  gb_referrer_host: gbRef.referrerHost,
+                }
+              : {}),
           },
         },
       });
@@ -741,6 +751,7 @@ export default function JoinPage() {
       }
 
       console.log("Signup response:", data);
+      sendReferralEvent("registration", gbRef);
 
       if (!data || !data.user) {
         console.error("No user returned from signup:", data);

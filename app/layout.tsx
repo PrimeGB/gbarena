@@ -5,6 +5,7 @@ import HomeButton from "./components/HomeButton";
 import MobileBottomNav from "./components/MobileBottomNav";
 import NotificationBell from "./components/NotificationBell";
 import RecoveryRedirect from "./components/RecoveryRedirect";
+import ReferralCapture from "./components/ReferralCapture";
 import ServiceWorkerRegister from "./components/ServiceWorkerRegister";
 import TopHomeBar from "./components/TopHomeBar";
 import "./globals.css";
@@ -65,6 +66,7 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <ServiceWorkerRegister />
+        <ReferralCapture />
         <TopHomeBar />
         {children}
         <MobileBottomNav />
