@@ -207,6 +207,7 @@ export default function StaffDashboardPage() {
   const can = (key: string) => isOwner || permissions.includes(key as PermissionKey);
   const tiles: Tile[] = [
     isOwner && { key: "gb_ai", title: "GB-AI", description: "Your private AI command center. Talk with GB-AI about GameBattles and site operations.", cta: "Open GB-AI", href: "/staff/gb-ai" },
+    isOwner && { key: "gamebattles_widget", title: "GameBattles Widget", description: "Build and preview the GameBattles player profile widget.", cta: "Open widget page", href: "/staff/gamebattles-widget" },
     isOwner && { key: "site_overview", title: "Site overview", description: "Founder-only site stats, searchable activity logs, account and team lookup, and open work queues.", cta: "Open site overview", view: "overview" },
     isOwner && { key: "mascots", title: "Mascot Folder", description: "View and download the Founder and GameBattles mascots.", cta: "Open mascot folder", view: "mascots" },
     isOwner && { key: "credit_requests", title: "Pending credit purchases", description: "Founder-only. See players requesting credits, send PayPal payment details and add credits once paid.", cta: "Open purchases", href: "/staff/credit-requests" },
