@@ -47,7 +47,7 @@ export function GameBattlesPlayerWidget({
       <div className="gb-widget-body">
         <div className="gb-ghost-frame">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={ghostByteSrc} alt="GameBattles GhostByte" />
+          <img src={ghostByteSrc} alt="GameBattles GhostByte" width={160} />
         </div>
 
         <div className="gb-player-info">
@@ -139,6 +139,7 @@ export default function GameBattlesWidgetPage() {
   return (
     <main>
       <h1>GameBattles Widget</h1>
+      <p>Template preview with sample data, not live player stats.</p>
       <GameBattlesPlayerWidget
         username="SamplePlayer"
         profileUrl="/members"
