@@ -43,3 +43,9 @@
 .gbw-ladder-footer a { color: #e8edf2; font-weight: 700; text-decoration: none; letter-spacing: 0.06em; }
 .gbw-ladder-footer a:hover { color: #c8102e; }
 .gbw-state { color: #8fa3b5; font-size: 14px; padding: 12px 0; }
+
+@media (max-width: 480px) {
+  .gb-stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .gb-widget-body { flex-direction: column; }
+  .gbw-ladder, .gb-widget { padding: 12px; }
+}

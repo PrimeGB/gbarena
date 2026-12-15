@@ -27,15 +27,31 @@ Prepared 2026-12-15.
 - Never expose linked gaming IDs, emails, or user ids in widget markup/data.
 - Team/ladder widgets use the same public fields as the public rankings pages.
 
-## Roadmap (v2, not in this branch)
+## Release audit additions (2026-12-15, Phase 4)
+- **Embedding blocker found & fixed**: production sends global `X-Frame-Options: DENY`.
+  `next.config.ts` now scopes framing: `/widget/:path*` omits XFO and uses
+  `frame-ancestors *` (report-only CSP); all non-widget routes unchanged.
+- **Team standings widget** (`/widget/team?team=UUID`): single public `teams` row +
+  rank within its ladder (same ordering as rankings pages). UUID-validated param.
+- **Recent results widget** (`/widget/results`): `matches` where `status="completed"`
+  (status value confirmed in production match code), latest 10, winner/loser team names
+  via public `teams` fields only.
+- Ladder widget auto-refreshes every 60s; mobile CSS (≤480px) stacks stat grid.
+- Embed snippets include `sandbox="allow-scripts allow-same-origin"` (required for the
+  Supabase client's localStorage; frame is still cross-origin isolated by the sandbox).
+- XSS: all params slug/UUID-validated; all data rendered as React text (no HTML injection);
+  footer links are fixed https://gamebattles.app targets (team id UUID-validated).
+- Caching/rate limiting: pages are static shells; data fetched client-side from Supabase
+  REST (anon key, platform rate limits apply); no server endpoints added.
+
+## Roadmap (remaining v2)
 1. Player widget (`/widget/player?u=USERNAME`): resolve username → profile id; gates:
    `stats_public`; data: `gb_player_xp` RPC (xp), `gb_community_follow_counts` RPC (followers),
    wins/losses + recent results from the same public match sources the profile page uses
    (needs source audit — profile page is 2,500+ lines; do not guess).
-2. Team standings widget: `teams` row by id/tag (same query family as ladder widget).
-3. Recent results widget: public recent matches feed (audit RLS/public fields first).
-4. Tournament bracket widget: needs a public bracket data source audit (tournaments tables/RPCs).
-5. Generator UX: ladder picker on /widget (category/game/ladder selects from ladder catalog)
+2. Tournament bracket widget: needs a public bracket data source audit (tournaments tables/RPCs)
+   before any implementation — do not duplicate tournament systems.
+3. Generator UX: ladder picker on /widget (category/game/ladder selects from ladder catalog)
    producing the snippet without manual URL editing.
 
 ## Embed contract

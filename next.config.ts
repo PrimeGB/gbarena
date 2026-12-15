@@ -7,7 +7,36 @@ const nextConfig = (phase: string): NextConfig => ({
   async headers() {
     return [
       {
-        source: "/(.*)",
+        // Community widget embeds must be frameable by external sites.
+        // All other security headers stay identical; only framing is relaxed here.
+        source: "/widget/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(), payment=()",
+          },
+          {
+            key: "Content-Security-Policy-Report-Only",
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+              "style-src 'self' 'unsafe-inline'",
+              "img-src 'self' data: blob: https:",
+              "font-src 'self' data:",
+              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://discord.com https://*.workers.dev",
+              "worker-src 'self' blob:",
+              "frame-ancestors *",
+              "base-uri 'self'",
+              "form-action 'self'",
+            ].join("; "),
+          },
+        ],
+      },
+      {
+        // Excludes /widget/* (handled by the embed-permissive block above).
+        source: "/((?!widget).*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },

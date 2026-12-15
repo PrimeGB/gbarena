@@ -24,6 +24,12 @@ function LadderWidgetInner() {
   });
   const [teams, setTeams] = useState<TeamRow[] | null>(null);
   const [error, setError] = useState("");
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => setRefreshTick((t) => t + 1), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -53,7 +59,7 @@ function LadderWidgetInner() {
     return () => {
       active = false;
     };
-  }, [params.category, params.game, params.ladder]);
+  }, [params.category, params.game, params.ladder, refreshTick]);
 
   return (
     <section className="gbw-ladder" aria-label="GameBattles ladder rankings">
