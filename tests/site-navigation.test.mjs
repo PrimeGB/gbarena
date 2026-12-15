@@ -32,6 +32,7 @@ test("the site layout does not show the sign-up acknowledgement dialog", () => {
     "./components/MobileBottomNav": empty,
     "./components/NotificationBell": empty,
     "./components/RecoveryRedirect": empty,
+    "./components/ReferralCapture": empty,
     "./components/ServiceWorkerRegister": empty,
     "./components/TopHomeBar": empty,
     "./globals.css": {},
