@@ -38,6 +38,8 @@ type Env = {
 };
 
 const DEFAULT_GUILD_ID = "1508229536058183791";
+// Only this channel may receive bot-created attribution invites (#redsec-text).
+const ALLOWED_INVITE_CHANNEL_ID = "1560282278205329528";
 const DEFAULT_MAIN_WORKER_URL = "https://gbarena.kyle-mccutcheon58.workers.dev";
 const BARE_MENTION_REPLY = "Hi! Ask me a question about GameBattles — ladders, teams, matches, tournaments or your account — and I'll do my best to help. Staff with a linked account can also ask me to check live site data.";
 const BRAIN_FAILURE_REPLY = "GB-AI could not generate an answer right now. Please try again in a moment.";
@@ -114,6 +116,35 @@ export class DiscordGateway {
       }
       await this.scheduleIn(500);
       return Response.json({ kicked: true });
+    }
+    if (url.pathname === "/create-invite" && request.method === "POST") {
+      if (!secretMatches(request.headers.get("x-gb-gateway-secret"), this.env.GATEWAY_INTERNAL_SECRET)) {
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      let channelId = "";
+      try {
+        const body = await request.json() as { channelId?: unknown };
+        if (typeof body.channelId === "string") channelId = body.channelId.trim();
+      } catch { /* fall through to validation */ }
+      if (channelId !== ALLOWED_INVITE_CHANNEL_ID) {
+        return Response.json({ error: "channel_not_allowed" }, { status: 403 });
+      }
+      const invite = await this.restJson(`/channels/${channelId}/invites`, {
+        method: "POST",
+        body: JSON.stringify({ max_age: 0, max_uses: 0, unique: true, temporary: false }),
+      });
+      const code = invite && typeof invite.code === "string" ? invite.code : null;
+      if (!code) {
+        return Response.json({ error: "invite_creation_failed" }, { status: 502 });
+      }
+      log("gateway_invite_created", { channelId });
+      return Response.json({
+        code,
+        url: `https://discord.gg/${code}`,
+        expires_at: typeof invite.expires_at === "string" ? invite.expires_at : null,
+        max_age: 0,
+        max_uses: 0,
+      }, { headers: { "Cache-Control": "no-store" } });
     }
     return new Response("Not found.", { status: 404 });
   }
@@ -354,6 +385,22 @@ export class DiscordGateway {
     return res.status;
   }
 
+  private async restJson(path: string, init: RequestInit): Promise<Record<string, unknown> | null> {
+    const token = this.token();
+    if (!token) return null;
+    try {
+      const res = await fetch(`https://discord.com/api/v10${path}`, {
+        ...init,
+        headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) return null;
+      return await res.json() as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  }
+
   private async postChannelMessage(channelId: string, content: string): Promise<void> {
     const status = await this.rest(`/channels/${channelId}/messages`, {
       method: "POST",
@@ -423,12 +470,54 @@ export default {
         headers: { "Content-Type": "text/plain" },
       });
     }
+    if (url.pathname === "/create-invite" && request.method === "POST") {
+      if (!secretMatches(request.headers.get("x-gb-gateway-secret"), env.GATEWAY_INTERNAL_SECRET)) {
+        return Response.json({ error: "unauthorized" }, { status: 401 });
+      }
+      let channelId = "";
+      try {
+        const body = JSON.parse(await request.text()) as { channelId?: unknown };
+        if (typeof body.channelId === "string") channelId = body.channelId.trim();
+      } catch { /* fall through to validation */ }
+      if (channelId !== ALLOWED_INVITE_CHANNEL_ID) {
+        return Response.json({ error: "channel_not_allowed" }, { status: 403 });
+      }
+      const token = env.DISCORD_BOT_TOKEN?.trim();
+      if (!token || !/^[A-Za-z0-9._-]+$/.test(token)) {
+        return Response.json({ error: "invite_creation_failed" }, { status: 502 });
+      }
+      let code: string | null = null;
+      let expiresAt: string | null = null;
+      try {
+        const res = await fetch(`https://discord.com/api/v10/channels/${channelId}/invites`, {
+          method: "POST",
+          headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ max_age: 0, max_uses: 0, unique: true, temporary: false }),
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (res.ok) {
+          const invite = await res.json() as { code?: unknown; expires_at?: unknown };
+          if (typeof invite.code === "string") code = invite.code;
+          if (typeof invite.expires_at === "string") expiresAt = invite.expires_at;
+        }
+      } catch { /* handled below */ }
+      if (!code) {
+        return Response.json({ error: "invite_creation_failed" }, { status: 502 });
+      }
+      log("gateway_invite_created", { channelId, via: "worker" });
+      return Response.json({
+        code,
+        url: `https://discord.gg/${code}`,
+        expires_at: expiresAt,
+        max_age: 0,
+        max_uses: 0,
+      }, { headers: { "Cache-Control": "no-store" } });
+    }
     if (url.pathname === "/health" || url.pathname === "/kick") {
       const stub = env.GATEWAY.get(env.GATEWAY.idFromName("main"));
-      return stub.fetch(new Request(new URL(url.pathname, "https://gateway.internal"), {
-        method: request.method,
-        headers: request.headers,
-      }));
+      const init: RequestInit = { method: request.method, headers: request.headers };
+      if (request.method === "POST") init.body = await request.text();
+      return stub.fetch(new Request(new URL(url.pathname, "https://gateway.internal"), init));
     }
     return new Response("Not found.", { status: 404 });
   },
