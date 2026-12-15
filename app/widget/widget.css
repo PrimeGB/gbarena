@@ -1,0 +1,45 @@
+/* GameBattles community widget styles (scoped to widget routes only). */
+.gb-widget {
+  background: #101418;
+  color: #e8edf2;
+  border: 1px solid #26303a;
+  border-radius: 12px;
+  padding: 16px 18px;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  max-width: 560px;
+}
+.gb-widget-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 1px solid #26303a;
+  padding-bottom: 10px;
+}
+.gb-brand { font-weight: 800; letter-spacing: 0.08em; }
+.gb-tagline { font-size: 10px; letter-spacing: 0.18em; color: #8fa3b5; margin-top: 2px; }
+.gb-widget-label { font-size: 10px; letter-spacing: 0.14em; color: #c8102e; font-weight: 700; }
+.gb-widget-body { display: flex; gap: 16px; padding-top: 14px; align-items: flex-start; }
+.gb-ghost-frame img { border-radius: 8px; max-width: 100%; height: auto; }
+.gb-player-info h2 { margin: 0 0 2px; font-size: 20px; }
+.gb-player-type { font-size: 10px; letter-spacing: 0.14em; color: #8fa3b5; font-weight: 700; }
+.gb-player-info p { margin: 4px 0 10px; font-size: 13px; color: #aebccb; }
+.gb-stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.gb-stat { background: #171e26; border: 1px solid #26303a; border-radius: 8px; padding: 6px 8px; }
+.gb-stat span { display: block; font-size: 9px; letter-spacing: 0.12em; color: #8fa3b5; }
+.gb-stat strong { font-size: 16px; }
+.gb-recent { font-size: 12px; color: #aebccb; display: flex; gap: 10px; }
+.gb-widget-footer { border-top: 1px solid #26303a; margin-top: 14px; padding-top: 10px; }
+.gb-widget-footer a { color: #e8edf2; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-decoration: none; }
+.gb-widget-footer a:hover { color: #c8102e; }
+
+.gbw-ladder { background: #101418; color: #e8edf2; border: 1px solid #26303a; border-radius: 12px; padding: 16px 18px; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 560px; }
+.gbw-ladder table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.gbw-ladder th { text-align: left; font-size: 10px; letter-spacing: 0.12em; color: #8fa3b5; padding: 6px 4px; border-bottom: 1px solid #26303a; }
+.gbw-ladder td { padding: 7px 4px; border-bottom: 1px solid #1b232d; }
+.gbw-ladder .gbw-rank { color: #c8102e; font-weight: 800; width: 34px; }
+.gbw-ladder .gbw-wl { color: #aebccb; text-align: right; white-space: nowrap; }
+.gbw-ladder-footer { margin-top: 12px; font-size: 12px; }
+.gbw-ladder-footer a { color: #e8edf2; font-weight: 700; text-decoration: none; letter-spacing: 0.06em; }
+.gbw-ladder-footer a:hover { color: #c8102e; }
+.gbw-state { color: #8fa3b5; font-size: 14px; padding: 12px 0; }
