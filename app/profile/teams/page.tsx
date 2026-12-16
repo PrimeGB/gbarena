@@ -400,6 +400,7 @@ function ProfileTeamsContent() {
                 <div className="box-title">Pending Team Invites</div>
                 <div className="box-body">
                   {inviteError && <p role="alert">{inviteError}{" "}
+                    {inviteError.includes("linked gaming ID") && <Link href="/profile/edit?focus=gaming-account">Add your gamertag</Link>}
                   </p>}
                   <div className="team-list">
                     {pendingInvites.map((team) => (

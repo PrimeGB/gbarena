@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "../../../lib/supabase";
 
 type LinkedId = { id: string; service: string; account_id: string };
 
-export default function LinkedIds({ userId }: { userId: string }) {
+export default function LinkedIds({ userId, children }: { userId: string; children?: ReactNode }) {
   const [accounts, setAccounts] = useState<LinkedId[] | null>(null);
   const [service, setService] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -61,6 +61,7 @@ export default function LinkedIds({ userId }: { userId: string }) {
   return <details className="box linked-ids compact-section" open={error ? true : undefined}>
     <summary className="box-title">More Gamertags &amp; Usernames</summary>
     <div className="box-body">
+      {children}
       <p className="section-intro">Add a private username for any service, like Battle.net or EA.</p>
       <div className="linked-id-form">
         <label>Service<input value={service} maxLength={32} placeholder="e.g. Battle.net" onChange={(event) => setService(event.target.value)} /></label>

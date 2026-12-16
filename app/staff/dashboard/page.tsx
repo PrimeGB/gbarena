@@ -212,6 +212,7 @@ export default function StaffDashboardPage() {
     isOwner && { key: "mascots", title: "Mascot Folder", description: "View and download the Founder and GameBattles mascots.", cta: "Open mascot folder", view: "mascots" },
     isOwner && { key: "credit_requests", title: "Pending credit purchases", description: "Founder-only. See players requesting credits, send PayPal payment details and add credits once paid.", cta: "Open purchases", href: "/staff/credit-requests" },
     isOwner && { key: "ambassadors", title: "Ambassador program", description: "Founder-only. Appoint creators, set their tier and manage their links. Perks apply instantly.", cta: "Manage ambassadors", href: "/staff/ambassadors" },
+    isOwner && { key: "profile_looks", title: "Special Profile Studio", description: "Unlock the studio and award profile looks to players.", cta: "Manage profile looks", href: "/staff/profile-looks" },
     isOwner && { key: "tournament_requests", title: "Friendly tournament requests", description: "Read players' event ideas and reply directly from your inbox.", cta: "Open inbox", href: "/profile/inbox" },
     can("match_review") && { key: "match_review", title: "Disputed match tickets", description: "Review submitted disputes and finalize official match results.", cta: "Open ticket queue", href: "/staff/matches" },
     can("staff_access") && { key: "decision_reviews", title: "Match decision reviews", description: "Review team requests about staff match decisions.", cta: "Open review queue", href: "/staff/match-reviews" },
