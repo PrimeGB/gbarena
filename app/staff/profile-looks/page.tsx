@@ -4,18 +4,21 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import { useUser } from "@/lib/useUser";
+import { CREATOR_THEMES, isCreatorTheme, type CreatorTheme } from "@/lib/creatorProfileStyles";
 import StaffPlayerPicker from "../dashboard/StaffPlayerPicker";
 import "../ambassadors/creator-management.css";
 
-type Look = { id: string; name: string; kind: "background" | "banner"; image_path: string };
+type Look = { id: string; name: string; kind: "background" | "banner" | "full_profile"; image_path: string; banner_image_path: string | null; theme: string | null };
 
 export default function ProfileLooksManagement() {
   const { user, loading } = useUser();
   const [looks, setLooks] = useState<Look[] | null>(null);
   const [username, setUsername] = useState("");
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<Look["kind"]>("background");
+  const [kind, setKind] = useState<"banner" | "full_profile">("banner");
+  const [theme, setTheme] = useState<CreatorTheme>("gold");
   const [file, setFile] = useState<File | null>(null);
+  const [bannerFile, setBannerFile] = useState<File | null>(null);
   const [lookId, setLookId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,28 +38,39 @@ export default function ProfileLooksManagement() {
   async function createLook(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    if (!file || !name.trim()) { setError("Enter a name and choose an image."); return; }
-    const extension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[file.type];
-    if (!extension || file.size > 5 * 1024 * 1024) {
-      setError("Choose a JPG, PNG or WebP image no larger than 5 MB.");
+    if (!file || !name.trim() || (kind === "full_profile" && !bannerFile)) { setError("Enter a name and choose the required images."); return; }
+    const files = kind === "full_profile" && bannerFile ? [file, bannerFile] : [file];
+    const extensions: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+    if (files.some((image) => !extensions[image.type] || image.size > 5 * 1024 * 1024)) {
+      setError("Choose JPG, PNG or WebP images no larger than 5 MB each.");
       return;
     }
     setBusy(true); setError(""); setNotice("");
-    const path = `${crypto.randomUUID()}.${extension}`;
-    const { error: uploadError } = await supabase.storage.from("special-profile-looks").upload(path, file, { contentType: file.type });
-    if (uploadError) {
-      setError(`Image could not be uploaded: ${uploadError.message}`);
-    } else {
-      const { error: createError } = await supabase.rpc("gb_founder_create_profile_look", {
-        p_name: name.trim(), p_kind: kind, p_image_path: path,
-      });
-      if (createError) setError(`Look could not be created: ${createError.message}`);
-      else {
-        setNotice("Look created. Choose a player below to award it.");
-        setName(""); setFile(null); setKind("background");
-        form.reset();
-        await load();
+    const paths: string[] = [];
+    let failure = "";
+    for (const image of files) {
+      const path = `${crypto.randomUUID()}.${extensions[image.type]}`;
+      const { error: uploadError } = await supabase.storage.from("special-profile-looks").upload(path, image, { contentType: image.type });
+      if (uploadError) { failure = `Image could not be uploaded: ${uploadError.message}`; break; }
+      paths.push(path);
+    }
+    if (!failure) {
+      const result = kind === "full_profile"
+        ? await supabase.rpc("gb_founder_create_full_profile_look", { p_name: name.trim(), p_background_path: paths[0], p_banner_path: paths[1], p_theme: theme })
+        : await supabase.rpc("gb_founder_create_profile_look", { p_name: name.trim(), p_kind: "banner", p_image_path: paths[0] });
+      if (result.error) failure = `Look could not be created: ${result.error.message}`;
+    }
+    if (failure) {
+      if (paths.length) {
+        const { error: cleanupError } = await supabase.storage.from("special-profile-looks").remove(paths);
+        if (cleanupError) failure += ` Uploaded images could not be removed: ${cleanupError.message}`;
       }
+      setError(failure);
+    } else {
+      setNotice("Look created. Choose a player below to award it.");
+      setName(""); setFile(null); setBannerFile(null); setKind("banner"); setTheme("gold");
+      form.reset();
+      await load();
     }
     setBusy(false);
   }
@@ -93,13 +107,17 @@ export default function ProfileLooksManagement() {
       {looks && <>
         <section className="creator-members creator-section">
           <h2>Create a profile look</h2>
-          <p>Upload a JPG, PNG or WebP image up to 5 MB. Backgrounds appear behind the profile; banners appear behind the player details.</p>
+          <p>Create a banner or a complete profile with a matching banner, background and full-page style. Images can be JPG, PNG or WebP up to 5 MB each.</p>
           <form className="creator-form" onSubmit={createLook}>
             <label>Look name <input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required /></label>
-            <label>Type <select value={kind} onChange={(event) => setKind(event.target.value === "banner" ? "banner" : "background")}>
-              <option value="background">Background</option><option value="banner">Banner</option>
+            <label>Type <select value={kind} onChange={(event) => setKind(event.target.value === "full_profile" ? "full_profile" : "banner")}>
+              <option value="banner">Banner only</option><option value="full_profile">Complete profile</option>
             </select></label>
-            <label>Image <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setFile(event.target.files?.[0] || null)} required /></label>
+            {kind === "full_profile" && <label>Full-profile style <select value={theme} onChange={(event) => { if (isCreatorTheme(event.target.value)) setTheme(event.target.value); }}>
+              {CREATOR_THEMES.filter((item) => item.id !== "classic").map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select></label>}
+            <label>{kind === "full_profile" ? "Profile background" : "Banner image"} <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setFile(event.target.files?.[0] || null)} required /></label>
+            {kind === "full_profile" && <label>Matching banner <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setBannerFile(event.target.files?.[0] || null)} required /></label>}
             <button className="creator-primary" disabled={busy}>{busy ? "Working..." : "Create look"}</button>
           </form>
         </section>
@@ -111,7 +129,7 @@ export default function ProfileLooksManagement() {
             <button type="button" disabled={busy} onClick={() => void changeAccess(false)}>Lock studio</button></p>
           <label>Look <select value={lookId} onChange={(event) => setLookId(event.target.value)}>
             <option value="">Choose a look</option>
-            {looks.map((look) => <option key={look.id} value={look.id}>{look.name} ({look.kind})</option>)}
+            {looks.map((look) => <option key={look.id} value={look.id}>{look.name} ({look.kind === "full_profile" ? "complete profile" : look.kind})</option>)}
           </select></label>
           <p><button className="creator-primary" type="button" disabled={busy || !looks.length} onClick={() => void changeAward(true)}>Award look</button>{" "}
             <button className="creator-secondary" type="button" disabled={busy || !looks.length} onClick={() => void changeAward(false)}>Remove award</button></p>

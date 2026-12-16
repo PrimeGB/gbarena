@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
 const migration = await readFile(new URL("../supabase/migrations/20261215190000_special_profile_looks.sql", import.meta.url), "utf8");
+const fullProfileMigration = await readFile(new URL("../supabase/migrations/20261215192000_full_profile_look_rewards.sql", import.meta.url), "utf8");
 const founder = "00000000-0000-0000-0000-000000000001";
 const player = "00000000-0000-0000-0000-000000000002";
 const other = "00000000-0000-0000-0000-000000000003";
@@ -37,6 +38,7 @@ async function setup() {
     grant usage on schema public, auth, storage to anon, authenticated;
     grant execute on function auth.uid() to anon, authenticated;
     ${migration}
+    ${fullProfileMigration}
   `);
   return db;
 }
@@ -84,5 +86,45 @@ test("Founders award independent looks; only unlocked owners can select them, an
     await db.query("select public.gb_select_profile_look('banner', null)");
     assert.equal((await db.query("select * from public.gb_profile_selected_looks($1)", [player])).rows.length, 0);
     await assert.rejects(db.query("select * from public.special_profile_look_awards"), /permission denied/);
+  } finally { await db.close(); }
+});
+
+test("full profile rewards apply a matching banner, background and theme instead of a banner-only reward", async () => {
+  const db = await setup();
+  try {
+    await identity(db, founder);
+    await db.exec("set role authenticated");
+    const banner = (await db.query("select public.gb_founder_create_profile_look('Banner', 'banner', 'banner.png') as id")).rows[0].id;
+    const full = (await db.query("select public.gb_founder_create_full_profile_look('Complete', 'background.png', 'banner.png', 'ice') as id")).rows[0].id;
+    await assert.rejects(db.query("select public.gb_founder_create_full_profile_look('Invalid', 'background.png', 'missing.png', 'ice')"), /Choose a name/);
+    await assert.rejects(db.query("select public.gb_founder_create_full_profile_look('Invalid', 'background.png', 'banner.png', null)"), /Choose a name/);
+    await db.query("select public.gb_founder_set_profile_look_award('Player', $1, true)", [full]);
+    await db.query("select public.gb_founder_set_profile_look_award('Player', $1, true)", [banner]);
+    await db.exec("reset role");
+    await db.query("insert into public.special_profile_access values ($1,$2)", [player, founder]);
+    await db.exec("set role authenticated");
+    await identity(db, player);
+    await db.query("select public.gb_select_profile_look('banner', $1)", [banner]);
+    await db.query("select public.gb_select_profile_look('full_profile', $1)", [full]);
+    assert.deepEqual((await db.query("select * from public.gb_profile_selected_looks($1) order by kind", [player])).rows, [
+      { kind: "background", image_path: "background.png" },
+      { kind: "banner", image_path: "banner.png" },
+      { kind: "theme", image_path: "ice" },
+    ]);
+    assert.equal((await db.query("select kind from public.gb_my_profile_looks() where selected")).rows[0].kind, "full_profile");
+    await assert.rejects(db.query("select public.gb_founder_create_full_profile_look('No', 'background.png', 'banner.png', 'ice')"), /Founder required/);
+    await db.exec("reset role");
+    await db.query("delete from public.special_profile_access where user_id=$1", [player]);
+    assert.equal((await db.query("select * from public.gb_profile_selected_looks($1)", [player])).rows.length, 0);
+    await db.query("insert into public.special_profile_access values ($1,$2)", [player, founder]);
+    assert.equal((await db.query("select * from public.gb_profile_selected_looks($1)", [player])).rows.length, 3);
+    await db.exec("set role authenticated");
+    await db.query("select public.gb_select_profile_look('banner', $1)", [banner]);
+    assert.deepEqual((await db.query("select * from public.gb_profile_selected_looks($1)", [player])).rows, [{ kind: "banner", image_path: "banner.png" }]);
+    await identity(db, other);
+    await db.exec("reset role");
+    await db.query("insert into public.special_profile_access values ($1,$2)", [other, founder]);
+    await db.exec("set role authenticated");
+    await assert.rejects(db.query("select public.gb_select_profile_look('full_profile', $1)", [full]), /not been awarded/);
   } finally { await db.close(); }
 });

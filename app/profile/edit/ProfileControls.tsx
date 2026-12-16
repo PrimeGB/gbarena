@@ -4,13 +4,15 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
 import { getProfileListVisibility, setProfileListVisibility, type ProfileList, type ProfileListVisibility } from "../../../lib/profileListVisibility";
+import { isCreatorTheme } from "../../../lib/creatorProfileStyles";
+import StylePreview from "../creator-style/StylePreview";
 
 const lists: { key: ProfileList; label: string }[] = [
   { key: "awards", label: "All awards" },
   { key: "friends", label: "All friends" },
   { key: "teams", label: "All teams" },
 ];
-type ProfileLook = { id: string; name: string; kind: "background" | "banner"; image_path: string; selected: boolean };
+type ProfileLook = { id: string; name: string; kind: "background" | "banner" | "full_profile"; image_path: string; banner_image_path: string | null; theme: string | null; selected: boolean };
 
 export default function ProfileControls({ userId, isOwner }: { userId: string; isOwner: boolean }) {
   const [visibility, setVisibility] = useState<ProfileListVisibility | null>(null);
@@ -69,7 +71,10 @@ export default function ProfileControls({ userId, isOwner }: { userId: string; i
     });
     if (error) setSpecialError(`Look could not be saved: ${error.message}`);
     else {
-      setLooks((current) => current && current.map((look) => look.kind === kind ? { ...look, selected: look.id === id } : look));
+      setLooks((current) => current && current.map((look) => ({
+        ...look,
+        selected: look.kind === kind ? look.id === id : id && (kind === "full_profile" || look.kind === "full_profile") ? false : look.selected,
+      })));
       setLookMessage("Profile look saved.");
     }
     setLookBusy(false);
@@ -99,17 +104,24 @@ export default function ProfileControls({ userId, isOwner }: { userId: string; i
         {specialAccess && !looks && !specialError && <p className="field-note">Loading your looks...</p>}
         {looks && <>
           {looks.length === 0 && <p className="field-note">No special looks have been awarded to you yet.</p>}
-          {(["background", "banner"] as const).map((kind) => <div className="form-row" key={kind}>
-            <label htmlFor={`special-look-${kind}`}>{kind === "background" ? "Profile background" : "Profile banner"}</label>
+          {(["banner", "full_profile"] as const).map((kind) => <div className="form-row" key={kind}>
+            <label htmlFor={`special-look-${kind}`}>{kind === "banner" ? "Your unlocked banners" : "Your unlocked full profiles"}</label>
             <select id={`special-look-${kind}`} disabled={lookBusy} value={looks.find((look) => look.kind === kind && look.selected)?.id || ""}
               onChange={(event) => void selectLook(kind, event.target.value || null)}>
               <option value="">Original</option>
               {looks.filter((look) => look.kind === kind).map((look) => <option key={look.id} value={look.id}>{look.name}</option>)}
             </select>
+            {looks.filter((look) => look.kind === kind).length === 0 && <p className="field-note">No {kind === "banner" ? "banners" : "full profiles"} unlocked yet.</p>}
             {looks.filter((look) => look.kind === kind).map((look) => <figure key={look.id}>
+              {kind === "banner" ? <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={supabase.storage.from("special-profile-looks").getPublicUrl(look.image_path).data.publicUrl}
                 alt={`${look.name} ${kind} preview`} style={{ maxWidth: "100%", maxHeight: 140, objectFit: "contain" }} />
+              </> : look.theme && isCreatorTheme(look.theme) && look.banner_image_path ? <StylePreview
+                theme={look.theme} showName={false} showLogo={false} rewardPreview
+                backgroundImage={supabase.storage.from("special-profile-looks").getPublicUrl(look.image_path).data.publicUrl}
+                bannerImage={supabase.storage.from("special-profile-looks").getPublicUrl(look.banner_image_path).data.publicUrl} />
+                : <p className="error-text" role="alert">This full profile preview is unavailable. Please contact a Founder.</p>}
               <figcaption>{look.name}</figcaption>
             </figure>)}
           </div>)}
