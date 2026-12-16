@@ -148,6 +148,19 @@ test("saved roster gamertag preference persists a change", async () => {
   assert.equal(render.savedProfiles[0].identity_display_preference, "gamertag");
 });
 
+test("the gamertags section shares and saves the team roster display preference", async () => {
+  const render = harness("", null, null, { username: "Player", role: "member", location: "set" });
+  render(); render.load();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const choice = () => find(render(), (element) => element.type === "select" && element.props.id === "linked-identity-display-preference");
+  choice().props.onChange({ target: { value: "gamertag" } });
+  assert.equal(find(render(), (element) => element.type === "select" && element.props.id === "identity-display-preference").props.value, "gamertag");
+  const linked = find(render(), (element) => element.props?.userId === "player" && find(element, (child) => child.props?.id === "linked-identity-display-preference"));
+  find(linked, (element) => element.type === "button" && element.props.children === "Save Changes").props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(render.savedProfiles[0].identity_display_preference, "gamertag");
+});
+
 test("Steam linking starts an authenticated request and only redirects to Steam", async () => {
   const originalWindow = globalThis.window;
   const originalFetch = globalThis.fetch;

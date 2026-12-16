@@ -869,7 +869,7 @@ function EditProfileForm() {
         .editor-box img{
           width:100%;
           height:100%;
-          object-fit:contain;
+          object-fit:cover;
         }
 
         .editor-box input{ display:none; }
@@ -1369,7 +1369,7 @@ function EditProfileForm() {
                         <option value="username">Display Username</option>
                         <option value="gamertag">Display Gamertag (GT)</option>
                       </select>
-                      <div className="field-note">Your choice applies to public team rosters. Matches use your saved GT. If no GT is saved for a roster, your username is shown.</div>
+                      <div className="field-note">Your choice applies to public team rosters. Match details show your GT for invites.</div>
                     </div>
 
                     <details className="compact-section gamertags-section" open={gamertagsOpen} onToggle={(event) => setGamertagsOpen(event.currentTarget.open)}>
@@ -1408,8 +1408,23 @@ function EditProfileForm() {
                     </div>
                   </div>
                 </div>
-                <LinkedIds userId={currentUser.id} />
-                <ProfileControls userId={currentUser.id} isOwner={isOwner} />
+                <LinkedIds userId={currentUser.id}>
+                  <div className="form-row">
+                    <label htmlFor="linked-identity-display-preference">Name shown on team rosters</label>
+                    <select id="linked-identity-display-preference" value={identityDisplayPreference} onChange={(event) => {
+                      setIdentityDisplayPreference(event.target.value === "gamertag" ? "gamertag" : "username");
+                      markChanged();
+                    }}>
+                      <option value="username">Profile username</option>
+                      <option value="gamertag">Gamertag (GT)</option>
+                    </select>
+                    <div className="field-note">Accepted match details show your GT for invites.</div>
+                    <button className="save-button" type="button" disabled={saving} onClick={handleSave}>{saving ? "Saving..." : "Save Changes"}</button>
+                    {hasChanges && <div className="warning-message" role="status">You have unsaved changes.</div>}
+                    {savedMessage && <div className={savedMessage.startsWith("Save failed:") ? "error-text" : "saved-message"} role={savedMessage.startsWith("Save failed:") ? "alert" : "status"}>{savedMessage}</div>}
+                  </div>
+                </LinkedIds>
+                <ProfileControls key={currentUser.id} userId={currentUser.id} isOwner={isOwner} />
                 </>
               )}
 

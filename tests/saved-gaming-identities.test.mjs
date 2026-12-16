@@ -7,6 +7,7 @@ const migration = await readFile(new URL("../supabase/migrations/20261206140000_
 const matchMigration = await readFile(new URL("../supabase/migrations/20261111110000_use_profile_platform_ids_for_matches.sql", import.meta.url), "utf8");
 const postMigration = await readFile(new URL("../supabase/migrations/20261111211000_multiple_scheduled_matches.sql", import.meta.url), "utf8");
 const ownerMigration = await readFile(new URL("../supabase/migrations/20261111200000_fix_team_creation_and_invite_recursion.sql", import.meta.url), "utf8");
+const ladderMigration = await readFile(new URL("../supabase/migrations/20261215191000_require_linked_ladder_gaming_id.sql", import.meta.url), "utf8");
 const fn = (s, name) => s.slice(s.indexOf(`create or replace function public.${name}(`), s.indexOf("\n$$;", s.indexOf(`create or replace function public.${name}(`)) + 4);
 const a = "00000000-0000-0000-0000-000000000001";
 const b = "00000000-0000-0000-0000-000000000002";
@@ -87,6 +88,25 @@ test("team creation and membership do not depend on verification or an invite pr
     await db.query("insert into public.teams values ($1,$2,'playstation','cod','game','ladder','C')", [c, c]);
     assert.equal((await db.query("select count(*)::int as n from public.team_members where team_id=$1", [c])).rows[0].n, 1);
     assert.equal((await db.query("select count(*)::int as n from public.team_members where team_id=$1", [teamA])).rows[0].n, 2);
+  } finally { await db.close(); }
+});
+
+test("joining a ladder requires a saved ID for the team's system and game", async () => {
+  const db = await setup();
+  try {
+    await db.exec(ladderMigration);
+    await assert.rejects(db.query("insert into public.teams values ($1,$2,'playstation','cod','game','ladder','C')", [c, c]), /linked gaming ID/);
+    assert.equal((await db.query("select count(*)::int as n from public.teams where id=$1", [c])).rows[0].n, 0);
+    await assert.rejects(db.query("insert into public.team_members values ($1,$2,'member')", [teamB, c]), /linked gaming ID/);
+    await db.query("update public.profiles set gt_pc='Charlie PC' where id=$1", [c]);
+    await assert.rejects(db.query("insert into public.team_members values ($1,$2,'member')", [teamB, c]), /linked gaming ID/);
+    await db.query("insert into public.gaming_accounts values ($1,'xbox','cod','game','Charlie Xbox',now(),now())", [c]);
+    await db.query("insert into public.team_members values ($1,$2,'member')", [teamB, c]);
+    await assert.rejects(db.query("update public.teams set platform='playstation' where id=$1", [teamB]), /linked gaming ID/);
+    await db.query("update public.profiles set gt_playstation='Charlie PS' where id=$1", [c]);
+    await db.query("insert into public.teams values ($1,$2,'playstation','cod','game','ladder','C')", [c, c]);
+    assert.equal((await db.query("select count(*)::int as n from public.team_members where team_id=$1", [c])).rows[0].n, 1);
+    await db.query("update public.team_members set role='captain' where team_id=$1 and user_id=$2", [teamA, a]);
   } finally { await db.close(); }
 });
 

@@ -168,6 +168,7 @@ function ProfilePageContent() {
   const [playerXp, setPlayerXp] = useState<{ userId: string; xp: number } | null>(null);
   const [ambassador, setAmbassador] = useState<{ userId: string; tier: string; slug: string; twitch: string; youtube: string; tiktok: string; kick: string; recruits: number | null; qualified: number; live: boolean } | null>(null);
   const [creatorStyle, setCreatorStyle] = useState<{ userId: string; style: CreatorStyle | null; error: string } | null>(null);
+  const [specialLooks, setSpecialLooks] = useState<{ userId: string; background: string | null; banner: string | null; theme: CreatorStyle["theme"] | null; error: string } | null>(null);
   const [ambLinkCopied, setAmbLinkCopied] = useState(false);
   const [ambLiveBusy, setAmbLiveBusy] = useState(false);
   const [ambLiveMsg, setAmbLiveMsg] = useState("");
@@ -205,6 +206,26 @@ function ProfilePageContent() {
     return () => {
       active = false;
     };
+  }, [viewedUserId]);
+  useEffect(() => {
+    if (!viewedUserId) return;
+    let active = true;
+    void supabase.rpc("gb_profile_selected_looks", { p_user: viewedUserId }).then(({ data, error }) => {
+      if (!active) return;
+      if (error || !Array.isArray(data)) {
+        setSpecialLooks({ userId: viewedUserId, background: null, banner: null, theme: null, error: error?.message || "Invalid response" });
+        return;
+      }
+      const url = (kind: string) => {
+        const row = data.find((item) => item.kind === kind && typeof item.image_path === "string");
+        return row ? supabase.storage.from("special-profile-looks").getPublicUrl(row.image_path).data.publicUrl : null;
+      };
+      const theme = data.find((item) => item.kind === "theme")?.image_path;
+      setSpecialLooks({ userId: viewedUserId, background: url("background"), banner: url("banner"),
+        theme: typeof theme === "string" && isCreatorTheme(theme) ? theme : null,
+        error: theme && (typeof theme !== "string" || !isCreatorTheme(theme)) ? "Invalid full profile style" : "" });
+    });
+    return () => { active = false; };
   }, [viewedUserId]);
   useEffect(() => {
     if (!viewedUserId) return;
@@ -628,7 +649,10 @@ function ProfilePageContent() {
   const favoriteSystem = profile?.favorite_system || "PlayStation";
   const rawRole = (profile?.role || "").toLowerCase();
   const isAmbassador = ambassador?.userId === viewedUserId;
-  const currentCreatorStyle = creatorStyle?.userId === viewedUserId ? creatorStyle.style : null;
+  const currentSpecialLooks = specialLooks?.userId === viewedUserId ? specialLooks : null;
+  const currentCreatorStyle: CreatorStyle | null = currentSpecialLooks?.theme
+    ? { tier: "ambassador", theme: currentSpecialLooks.theme, show_name: false, show_logo: false }
+    : creatorStyle?.userId === viewedUserId ? creatorStyle.style : null;
   const playerRole = rawRole === "owner"
     ? ((profile?.username || "").toLowerCase() === "prime" ? "Founder" : "Staff")
     : isAmbassador
@@ -2093,7 +2117,8 @@ function ProfilePageContent() {
         }
       `}</style>
 
-      <div className={`profile-page ${favoriteSystemClass(favoriteSystem)}${isAmbassador ? " amb-gold-frame" : ""}${currentCreatorStyle && currentCreatorStyle.theme !== "classic" ? ` creator-style-${currentCreatorStyle.theme}${currentCreatorStyle.tier === "ambassador" ? " creator-full" : ""}` : ""}${hasFounderRgbGlow(profile?.role, profile?.username, profile?.profile_glow) ? " founder-rgb" : ""}`}>
+      <div className={`profile-page ${favoriteSystemClass(favoriteSystem)}${isAmbassador ? " amb-gold-frame" : ""}${currentCreatorStyle && currentCreatorStyle.theme !== "classic" ? ` creator-style-${currentCreatorStyle.theme}${currentCreatorStyle.tier === "ambassador" ? " creator-full" : ""}` : ""}${hasFounderRgbGlow(profile?.role, profile?.username, profile?.profile_glow) ? " founder-rgb" : ""}`}
+        style={currentSpecialLooks?.background ? { backgroundImage: `url(${JSON.stringify(currentSpecialLooks.background)})`, backgroundPosition: "center top", backgroundSize: "cover", backgroundAttachment: "fixed" } : undefined}>
         <div className="wrapper">
           <header className="header">
             <div className="logo-box">
@@ -2190,7 +2215,9 @@ function ProfilePageContent() {
           />
 
           {profile ? (
-            <div className={`pf-banner${ambassador?.userId === viewedUserId ? " pf-banner-amb" : ""}`}>
+            <div className={`pf-banner${ambassador?.userId === viewedUserId ? " pf-banner-amb" : ""}`}
+              style={currentSpecialLooks?.banner ? { backgroundImage: `linear-gradient(90deg, rgba(5,15,25,.85), rgba(5,15,25,.45)), url(${JSON.stringify(currentSpecialLooks.banner)})`, backgroundPosition: "center", backgroundSize: "cover" } : undefined}>
+              {currentSpecialLooks?.error && <p role="alert">Special profile looks could not be loaded: {currentSpecialLooks.error}</p>}
               {currentCreatorStyle && <CreatorFrameArt theme={currentCreatorStyle.theme} />}
               {currentCreatorStyle && currentCreatorStyle.theme !== "classic" && <div className="creator-watermark" aria-hidden="true">
                 {currentCreatorStyle.show_name && <span>{playerName}</span>}

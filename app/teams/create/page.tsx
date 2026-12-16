@@ -605,6 +605,7 @@ function CreateTeamContent() {
           <section className="content">
             <div className="panel">
               {message ? <div className="message" role="alert">{message}{" "}
+                {message.includes("linked gaming ID") && <Link href="/profile/edit?focus=gaming-account">Add your gamertag</Link>}
               </div> : null}
 
               <div className="label">Team Name</div>
