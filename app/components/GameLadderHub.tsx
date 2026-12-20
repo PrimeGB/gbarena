@@ -69,6 +69,12 @@ export default function GameLadderHub({
   const theme = gameLadderTheme(category, game, gameName);
   const style: CSSProperties & { "--game-accent": string } = { "--game-accent": theme.accent };
   const isMode = ["fortnite", "apex", "rocket-league", "rainbow-six", "clash-of-clans", "clash-royale", "cod-mobile", "uno"].includes(category);
+  const bf6Formats = category === "battlefield" && game === "battlefield-6" ? {
+    singles: "1v1 Team Deathmatch · A full 10-minute match decides the winner; ties use sudden-death rules.",
+    "rapid-royal-duos": "2v2 or 3v3 · Team rounds built around Rapid Royal competition with shared ladder standings.",
+    redsec: "2v2, 3v3 or 4v4 · A straightforward kill race; proof requirements vary by roster size.",
+    team: "4v4 through 32v32 · Choose a game type and compatible ruleset when posting or accepting a match.",
+  } : null;
 
   return (
     <main className={styles.page} style={style} data-game-category={category} data-platform={platform}>
@@ -130,6 +136,29 @@ export default function GameLadderHub({
               );
             })}
           </div>
+          {bf6Formats && (
+            <section className={styles.formatGuide} aria-labelledby="bf6-format-guide">
+              <div className={styles.formatGuideHeading}>
+                <p className={styles.sectionKicker}>BATTLEFIELD 6 COMPETITION</p>
+                <h2 id="bf6-format-guide">Choose the right format</h2>
+                <p>All formats use GameBattles ladder standings and match reporting. Linked gaming IDs are required for each player&apos;s competition roster.</p>
+              </div>
+              <div className={styles.formatGrid}>
+                {ladders.map((ladder) => (
+                  <article className={styles.formatCard} key={ladder.slug}>
+                    <h3>{ladder.title}</h3>
+                    <p>{bf6Formats[ladder.slug as keyof typeof bf6Formats]}</p>
+                    <Link href={`/ladders/${platform}/${category}/${game}/${ladder.slug}/rules`}>
+                      Read {ladder.title} rules →
+                    </Link>
+                  </article>
+                ))}
+              </div>
+              <p className={styles.platformNote}>
+                Available as a {platformName} ladder. Individual matches can enable supported cross-play when the match settings allow compatible systems.
+              </p>
+            </section>
+          )}
         </section>
       </div>
     </main>
