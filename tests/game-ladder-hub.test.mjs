@@ -81,6 +81,9 @@ test("game identity, formats and tournament links match the selected ladder", ()
   assert.match(battlefield, /Solo TDM/);
   assert.match(battlefield, /Rapid Royal/);
   assert.match(battlefield, /RedSec/);
+  assert.match(battlefield, /Choose the right format/);
+  assert.match(battlefield, /full 10-minute match/);
+  assert.match(battlefield, /Individual matches can enable supported cross-play/);
   assert.doesNotMatch(battlefield, /\/tournaments\?/);
 });
 
