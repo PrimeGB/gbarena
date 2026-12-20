@@ -1,6 +1,13 @@
 import Link from "next/link";
 import Image from "next/image";
+import type { Metadata } from "next";
 import { newsMenuCategories } from "./categoryData";
+
+export const metadata: Metadata = {
+  title: "Latest News",
+  description: "GameBattles player spotlights, team stories, community milestones, competitive guides and verified platform updates.",
+  alternates: { canonical: "https://gamebattles.app/latest-news" },
+};
 
 export default function LatestNewsPage() {
   return (
