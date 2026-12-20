@@ -1,5 +1,7 @@
 import Link from "next/link";
 import PlayerSearchInput from "../components/PlayerSearchInput";
+import { gamingGames, gamingPlatforms } from "../../lib/gamingAccounts";
+import { rankFromXp } from "../../lib/playerRank";
 
 type ProfileResult = {
   id: string;
@@ -8,20 +10,36 @@ type ProfileResult = {
   location?: string | null;
   avatar_url?: string | null;
   created_at?: string | null;
+  wins?: number | null;
+  losses?: number | null;
+  xp?: number | null;
+  recently_active?: boolean;
+  has_team?: boolean;
 };
 
 type MembersPageProps = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
 
-const profileColumns = "id, username, country, location, avatar_url, created_at";
+const rankOptions = [
+  ["rookie", "Rookie"],
+  ["contender", "Contender"],
+  ["challenger", "Challenger"],
+  ["striker", "Striker"],
+  ["veteran", "Veteran"],
+  ["ace", "Ace"],
+  ["commander", "Commander"],
+  ["phantom", "Phantom"],
+  ["titan", "Titan"],
+  ["legend", "Legend"],
+] as const;
 
 function MemberCard({
   player,
-  recent = false,
+  activity = false,
 }: {
   player: ProfileResult;
-  recent?: boolean;
+  activity?: boolean;
 }) {
   const username = player.username || "Unnamed Player";
 
@@ -38,12 +56,18 @@ function MemberCard({
       <span className="member-card-content">
         <span className="member-card-top">
           <strong>{username}</strong>
-          {recent && <span className="member-new">NEW</span>}
+          {activity && player.recently_active && <span className="member-new">ACTIVE</span>}
+          {!activity && player.has_team && <span className="member-new">TEAM</span>}
         </span>
         <span className="member-card-meta">
           {[player.location, player.country].filter(Boolean).join(", ") || "GameBattles member"}
         </span>
-        {recent && player.created_at && (
+        {player.xp !== null && player.xp !== undefined && (
+          <span className="member-joined">
+            {rankFromXp(player.xp).title} · {player.wins || 0}-{player.losses || 0}
+          </span>
+        )}
+        {player.xp == null && player.created_at && (
           <span className="member-joined">
             Joined {new Date(player.created_at).toLocaleDateString("en-US", {
               month: "short",
@@ -61,47 +85,66 @@ function MemberCard({
 
 export default async function MembersPage({ searchParams }: MembersPageProps) {
   const params = await searchParams;
-  const search = typeof params.q === "string" ? params.q.trim() : "";
-  const searchTerm = search.replace(/[%_]/g, "");
+  const search = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
+  const game = typeof params.game === "string" && gamingGames.some((item) => item.value === params.game)
+    ? params.game
+    : "any";
+  const platform = typeof params.platform === "string" && gamingPlatforms.some((item) => item.value === params.platform)
+    ? params.platform
+    : "any";
+  const team = typeof params.team === "string" && ["any", "with", "without"].includes(params.team)
+    ? params.team
+    : "any";
+  const rank = typeof params.rank === "string" && rankOptions.some(([value]) => value === params.rank)
+    ? params.rank
+    : "any";
+  const active = typeof params.active === "string" && ["any", "7", "30", "90"].includes(params.active)
+    ? params.active
+    : "any";
+  const sort = typeof params.sort === "string" && ["active", "newest", "rank", "username"].includes(params.sort)
+    ? params.sort
+    : "active";
+  const parsedPage = typeof params.page === "string" ? Number.parseInt(params.page, 10) : 1;
+  const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
 
-  let results: ProfileResult[] = [];
-  let recentPlayers: ProfileResult[] = [];
-  let searchError = "";
-  let recentError = "";
+  const { supabase } = await import("../../lib/supabase");
+  const { data, error } = await supabase.rpc("gb_member_directory", {
+    p_search: search || null,
+    p_game: game === "any" ? null : game,
+    p_platform: platform === "any" ? null : platform,
+    p_team: team,
+    p_rank: rank === "any" ? null : rank,
+    p_active: active,
+    p_sort: sort,
+    p_page: page,
+    p_page_size: 12,
+  });
+  const directory = data as {
+    players?: ProfileResult[];
+    total?: number;
+    page?: number;
+    pageSize?: number;
+    totalPages?: number;
+  } | null;
+  const results = (directory?.players || []) as ProfileResult[];
+  const total = directory?.total || 0;
+  const totalPages = directory?.totalPages || 1;
+  const currentPage = directory?.page || page;
+  const directoryError = error?.message || "";
 
-  if (searchTerm.length >= 2) {
-    const { supabase } = await import("../../lib/supabase");
-    const pattern = `%${searchTerm}%`;
-    const { data, error } = await supabase.from("profiles")
-      .select(profileColumns)
-      .ilike("username", pattern)
-      .eq("is_qa_account", false)
-      .limit(20);
-    if (error) {
-      searchError = error.message;
-    } else {
-        results = (data || [])
-          .sort((first, second) =>
-            (first.username || "").localeCompare(second.username || ""),
-          )
-          .slice(0, 20);
-    }
-  } else if (!searchTerm) {
-    const { supabase } = await import("../../lib/supabase");
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("id, username, avatar_url, location, country, created_at")
-      .not("username", "is", null)
-      .eq("is_qa_account", false)
-      .order("created_at", { ascending: false })
-      .limit(8);
-
-    if (error) {
-      recentError = error.message;
-    } else {
-      recentPlayers = (data || []) as ProfileResult[];
-    }
-  }
+  const buildPageHref = (targetPage: number) => {
+    const query = new URLSearchParams();
+    if (search) query.set("q", search);
+    if (game !== "any") query.set("game", game);
+    if (platform !== "any") query.set("platform", platform);
+    if (team !== "any") query.set("team", team);
+    if (rank !== "any") query.set("rank", rank);
+    if (active !== "any") query.set("active", active);
+    if (sort !== "active") query.set("sort", sort);
+    if (targetPage > 1) query.set("page", String(targetPage));
+    const suffix = query.toString();
+    return `/members${suffix ? `?${suffix}` : ""}`;
+  };
 
   return (
     <main className="members-page">
@@ -152,7 +195,16 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
         .members-empty{border-style:dashed;color:#a8bdcd}
         .search-context{margin:0 0 13px;color:#9eb3c3;font-size:12px}
         .search-context strong{color:#f2c14e}
-        @media(max-width:620px){.members-page{padding:18px 10px 40px}.members-hero{padding:21px 17px 18px}.members-section{padding:18px 17px 22px}.members-nav{gap:5px}.members-nav a{padding:7px 8px;font-size:10px}.members-brand-name{font-size:12px}.search-box{gap:6px}.search-box button{padding:0 10px;font-size:10px}.member-grid{grid-template-columns:1fr}}
+        .directory-filters{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:10px}
+        .directory-filters label{display:grid;gap:5px;color:#91aabd;font-size:9px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+        .directory-filters select{width:100%;height:38px;padding:0 8px;border:1px solid #29465e;border-radius:6px;background:#091620;color:#dceaf4;font:11px Tahoma,Verdana,Arial,sans-serif}
+        .directory-filters button{align-self:end;height:38px;border:1px solid #e8c35e;border-radius:6px;background:linear-gradient(180deg,#e6c45f,#b58723);color:#101820;font:900 11px Tahoma,Verdana,Arial,sans-serif;cursor:pointer}
+        .directory-filters select:focus-visible,.directory-pagination a:focus-visible{outline:2px solid #f2c14e;outline-offset:2px}
+        .directory-pagination{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:16px;color:#91aabd;font-size:11px}
+        .directory-pagination a{min-width:36px;padding:8px 10px;border:1px solid #29465e;border-radius:6px;background:#091620;color:#dceaf4;text-align:center;text-decoration:none}
+        .directory-pagination a:hover{border-color:#6da7ca;color:#fff}
+        .directory-pagination .disabled{padding:8px 10px;border:1px solid #1d3040;border-radius:6px;color:#5f7484}
+        @media(max-width:620px){.members-page{padding:18px 10px 40px}.members-hero{padding:21px 17px 18px}.members-section{padding:18px 17px 22px}.members-nav{gap:5px}.members-nav a{padding:7px 8px;font-size:10px}.members-brand-name{font-size:12px}.search-box{gap:6px}.search-box button{padding:0 10px;font-size:10px}.directory-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.member-grid{grid-template-columns:1fr}}
         @media(max-width:370px){.members-brand-tagline{font-size:8px}.members-nav a{padding:7px 6px}.search-box button{padding:0 8px}}
       `}</style>
 
@@ -173,57 +225,111 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
           <header className="members-hero">
             <div className="members-kicker">Community directory</div>
             <h1>Find your next teammate.</h1>
-            <p>Search GameBattles members by username, or meet players who have just joined.</p>
+            <p>Search members and discover players by game, platform, team status or competitive rank.</p>
             <form className="search-box" action="/members" method="get">
               <PlayerSearchInput name="q" placeholder="Username" defaultValue={search} />
               <button type="submit">Search Members</button>
             </form>
+            <form className="directory-filters" action="/members" method="get">
+              <input type="hidden" name="q" value={search} />
+              <label>
+                Game
+                <select name="game" defaultValue={game}>
+                  <option value="any">All games</option>
+                  {gamingGames.map((item) => (
+                    <option value={item.value} key={`${item.category}-${item.value}`}>{item.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Platform
+                <select name="platform" defaultValue={platform}>
+                  <option value="any">All platforms</option>
+                  {gamingPlatforms.map((item) => (
+                    <option value={item.value} key={item.value}>{item.value === "pc" ? "PC" : item.label.replace(" Gamertag", "").replace(" Online ID", "")}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Team
+                <select name="team" defaultValue={team}>
+                  <option value="any">Any status</option>
+                  <option value="with">With a team</option>
+                  <option value="without">Without a team</option>
+                </select>
+              </label>
+              <label>
+                Rank
+                <select name="rank" defaultValue={rank}>
+                  <option value="any">All ranks</option>
+                  {rankOptions.map(([value, label]) => (
+                    <option value={value} key={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Recent activity
+                <select name="active" defaultValue={active}>
+                  <option value="any">Any time</option>
+                  <option value="7">Past 7 days</option>
+                  <option value="30">Past 30 days</option>
+                  <option value="90">Past 90 days</option>
+                </select>
+              </label>
+              <label>
+                Sort
+                <select name="sort" defaultValue={sort}>
+                  <option value="active">Recently active</option>
+                  <option value="newest">Newest members</option>
+                  <option value="rank">Highest rank</option>
+                  <option value="username">Username A-Z</option>
+                </select>
+              </label>
+              <button type="submit">Apply</button>
+            </form>
           </header>
 
-          <section className="members-section" aria-labelledby={search ? "search-results-heading" : "recent-players-heading"}>
-            {search && searchTerm.length < 2 && (
-              <div className="members-note">Enter at least 2 characters to search members.</div>
-            )}
-            {searchError && <div className="members-error" role="alert">Search error: {searchError}</div>}
-
-            {searchTerm.length >= 2 ? (
+          <section className="members-section" aria-labelledby="members-results-heading">
+            {directoryError && <div className="members-error" role="alert">Members could not be loaded: {directoryError}</div>}
+            {!directoryError && (
               <>
                 <div className="section-heading">
-                  <h2 id="search-results-heading">Search results</h2>
-                  <span>{results.length} {results.length === 1 ? "player" : "players"}</span>
+                  <h2 id="members-results-heading">
+                    {search ? "Search results" : sort === "active" ? "Recently active players" : "Member directory"}
+                  </h2>
+                  <span>{total} {total === 1 ? "player" : "players"} · Page {currentPage} of {totalPages}</span>
                 </div>
-                {!searchError && <p className="search-context">Matches for <strong>{search}</strong></p>}
-                {!searchError && results.length === 0 && (
-                  <div className="members-empty">No members found. Try another username.</div>
-                )}
-                <div className="member-grid">
-                  {results.map((player) => (
-                    <MemberCard
-                      key={player.id}
-                      player={player}
-                    />
-                  ))}
-                </div>
-              </>
-            ) : !search ? (
-              <>
-                <div className="section-heading">
-                  <h2 id="recent-players-heading">Recently joined</h2>
-                  <span>Meet the newest members</span>
-                </div>
-                {recentError && <div className="members-error" role="alert">Recently joined players could not be loaded: {recentError}</div>}
-                {!recentError && recentPlayers.length === 0 && (
-                  <div className="members-empty">New players will appear here as they join GameBattles.</div>
-                )}
-                {!recentError && (
+                {search && <p className="search-context">Matches for <strong>{search}</strong></p>}
+                {results.length === 0 ? (
+                  <div className="members-empty">No members match these filters. Try a broader search or remove a filter.</div>
+                ) : (
                   <div className="member-grid">
-                    {recentPlayers.map((player) => (
-                      <MemberCard key={player.id} player={player} recent />
+                    {results.map((player) => (
+                      <MemberCard
+                        key={player.id}
+                        player={player}
+                        activity={sort === "active" || active !== "any"}
+                      />
                     ))}
                   </div>
                 )}
+                {totalPages > 1 && (
+                  <nav className="directory-pagination" aria-label="Member directory pagination">
+                    {currentPage > 1 ? (
+                      <Link href={buildPageHref(currentPage - 1)}>← Prev</Link>
+                    ) : (
+                      <span className="disabled">← Prev</span>
+                    )}
+                    <span>Page {currentPage} of {totalPages}</span>
+                    {currentPage < totalPages ? (
+                      <Link href={buildPageHref(currentPage + 1)}>Next →</Link>
+                    ) : (
+                      <span className="disabled">Next →</span>
+                    )}
+                  </nav>
+                )}
               </>
-            ) : null}
+            )}
           </section>
         </section>
       </div>

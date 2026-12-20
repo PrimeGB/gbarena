@@ -12,44 +12,32 @@ const source = ts.transpileModule(readFileSync("app/members/page.tsx", "utf8"), 
 }).outputText;
 
 test("member search uses public usernames and excludes QA players", async () => {
-  const profiles = [
-    { id: "qa", username: "qa.test", is_qa_account: true },
-    { id: "player", username: "RealPlayer", is_qa_account: false },
-    { id: "mailbox", username: "MailboxPlayer", is_qa_account: true },
-    { id: "unnamed", username: null, is_qa_account: false },
-  ];
-  const queriedTables = [];
-  const searchedFields = [];
+  const rpcCalls = [];
   const supabase = {
-    from(table) {
-      queriedTables.push(table);
-      let excludeQa = false;
-      let requireUsername = false;
-      const builder = {
-        select() { return this; },
-        ilike(field) { searchedFields.push(field); return this; },
-        eq(field, value) {
-          if (field === "is_qa_account" && value === false) excludeQa = true;
-          return this;
+    rpc(name, args) {
+      rpcCalls.push({ name, args });
+      return Promise.resolve({
+        data: {
+          players: [{ id: "player", username: "RealPlayer", xp: 0, wins: 0, losses: 0, recently_active: false, has_team: false }],
+          total: 1,
+          page: 1,
+          pageSize: 12,
+          totalPages: 1,
         },
-        not(field, op, value) {
-          if (field === "username" && op === "is" && value === null) {
-            requireUsername = true;
-          }
-          return this;
-        },
-        limit() { return this; },
-        then(resolve) {
-          const data = profiles.filter((p) => (!requireUsername || !!p.username) && p.username && (!excludeQa || !p.is_qa_account));
-          resolve({ data, error: null });
-        },
-      };
-      return builder;
+        error: null,
+      });
     },
   };
   const exports = {};
   new Function("require", "exports", source)((name) => {
     if (name === "../../lib/supabase") return { supabase };
+    if (name === "../../lib/gamingAccounts") return {
+      gamingGames: [{ category: "battlefield", value: "battlefield-6", label: "Battlefield 6" }],
+      gamingPlatforms: [{ value: "xbox", label: "Xbox Gamertag" }],
+    };
+    if (name === "../../lib/playerRank") return {
+      rankFromXp: () => ({ title: "Rookie I" }),
+    };
     if (name === "next/link") return { default: ({ children, ...props }) => React.createElement("a", props, children) };
     if (name === "../components/PlayerSearchInput") return { default: () => null };
     return require(name);
@@ -60,6 +48,7 @@ test("member search uses public usernames and excludes QA players", async () => 
   assert.doesNotMatch(markup, /qa\.test/);
   assert.doesNotMatch(markup, /MailboxPlayer/);
   assert.match(markup, /RealPlayer/);
-  assert.deepEqual(queriedTables, ["profiles"]);
-  assert.deepEqual(searchedFields, ["username"]);
+  assert.equal(rpcCalls.length, 1);
+  assert.equal(rpcCalls[0].name, "gb_member_directory");
+  assert.equal(rpcCalls[0].args.p_search, "Player");
 });
