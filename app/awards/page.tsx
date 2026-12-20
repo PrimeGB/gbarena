@@ -7,7 +7,17 @@ import AwardArt, { AWARD_CSS, awardAccent } from "./AwardArt";
 import { SeasonBadge } from "../components/SeasonHonours";
 import "./showcase.css";
 
-type PublicAward = { name: string; award_group: string; purpose: string; auto?: boolean; cadences?: string[] };
+type PublicAward = {
+  name: string;
+  award_group: string;
+  purpose: string;
+  auto?: boolean;
+  cadences?: string[];
+  ownership_count?: number;
+  recent_count?: number;
+  recently_earned?: boolean;
+  rarity?: string;
+};
 type Category = "All" | "Season" | "Yearly" | "Monthly" | "Weekly" | "Weekend" | "Automatic" | "Hard to Earn" | "Special Awards" | "Site Awards" | "Staff";
 
 const categories: Category[] = ["All", "Season", "Yearly", "Monthly", "Weekly", "Weekend", "Automatic", "Hard to Earn", "Special Awards", "Site Awards", "Staff"];
@@ -24,7 +34,7 @@ function inCategory(award: PublicAward, category: Category) {
     case "Weekly": return award.cadences?.includes("weekly") === true || /\bweek(ly)?\b/.test(label);
     case "Weekend": return /\bweekend\b/.test(label);
     case "Automatic": return award.auto === true;
-    case "Hard to Earn": return /legend|immortal|undefeated|world champion|dominant force|ladder ascent|hall of fame/i.test(text);
+    case "Hard to Earn": return ["Legendary", "Rare"].includes(award.rarity || "");
     case "Special Awards": return /legacy|special|launch|tester|founder/i.test(award.award_group) || award.name === "GB-OG";
     case "Site Awards": return /site interaction|community/i.test(award.award_group);
     case "Staff": return /\bstaff\b|service/i.test(award.award_group);
@@ -104,8 +114,20 @@ export default function AwardsPage() {
             <p className="aw-count">{visible.length} {visible.length === 1 ? "award" : "awards"} · {category}</p>
             {visible.length === 0 ? <p className="aw-empty">No awards found here yet. Try another category or search.</p> : <div className="aw-grid">
               {visible.map((award) => <details className="aw-card" key={award.name} style={{ ["--accent" as string]: awardAccent(award.name, award.award_group) }}>
-                <summary><div className="aw-card-art"><AwardArt name={award.name} group={award.award_group} /></div><span className="aw-card-group">{award.name === "GB-OG" ? "Special Award" : award.award_group}</span><strong>{award.name}</strong><span className="aw-card-prompt">How to earn +</span></summary>
-                <div className="aw-card-details"><p>{award.purpose}</p><p className="aw-method">{award.auto ? "Earned automatically" : "Staff reviewed or granted"}</p>{award.name === "GB-OG" && <Link href="/awards/gb-og">Click here to claim GB-OG →</Link>}</div>
+                <summary>
+                  <div className="aw-card-art"><AwardArt name={award.name} group={award.award_group} /></div>
+                  {award.recently_earned && <span className="aw-recent">Recently earned</span>}
+                  <span className="aw-card-group">{award.name === "GB-OG" ? "Special Award" : award.award_group}</span>
+                  <strong>{award.name}</strong>
+                  {award.rarity && <span className={`aw-rarity aw-rarity-${award.rarity.toLowerCase()}`}>{award.rarity}</span>}
+                  <span className="aw-card-prompt">How to earn +</span>
+                </summary>
+                <div className="aw-card-details">
+                  <p>{award.purpose}</p>
+                  <p className="aw-method">{award.auto ? "Earned automatically" : "Staff reviewed or granted"}</p>
+                  {typeof award.ownership_count === "number" && <p className="aw-owner-count">{award.ownership_count} {award.ownership_count === 1 ? "player has" : "players have"} earned this award</p>}
+                  {award.name === "GB-OG" && <Link href="/awards/gb-og">Click here to claim GB-OG →</Link>}
+                </div>
               </details>)}
             </div>}
           </>}

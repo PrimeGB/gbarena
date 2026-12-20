@@ -204,3 +204,25 @@ test("home and support links use the same name as the awards page", () => {
     assert.doesNotMatch(source, /Awards &amp; Trophies/, path);
   }
 });
+
+test("award catalog uses aggregate rarity and recent-achievement evidence", () => {
+  const migration = readFileSync("supabase/migrations/20261220150000_public_award_ownership_rarity.sql", "utf8");
+  const awardsPage = readFileSync("app/awards/page.tsx", "utf8");
+  assert.match(migration, /ownership_count/);
+  assert.match(migration, /recent_count/);
+  assert.match(migration, /Legendary/);
+  assert.match(migration, /Rare/);
+  assert.match(migration, /%@mailinator\.com/);
+  assert.match(awardsPage, /Recently earned/);
+  assert.match(awardsPage, /award\.rarity/);
+  assert.doesNotMatch(awardsPage, /World Champion Trophy.*Legendary/);
+});
+
+test("award details provide copy and downloadable share-card actions", () => {
+  const source = readFileSync("app/components/AwardDetailsDialog.tsx", "utf8");
+  assert.match(source, /Share award card/);
+  assert.match(source, /Copy share text/);
+  assert.match(source, /awardShareSvg/);
+  assert.match(source, /URL\.createObjectURL/);
+  assert.match(source, /navigator\.clipboard/);
+});
