@@ -28,6 +28,11 @@ type ReferralProgress = {
   pending_referrals: number;
 };
 
+function isRecentlyEarned(grantedAt: string) {
+  const time = new Date(grantedAt).getTime();
+  return Number.isFinite(time) && time >= Date.now() - 30 * 24 * 60 * 60 * 1000;
+}
+
 function PlayerAwardsContent() {
   const { user, loading } = useUser();
   const searchParams = useSearchParams();
@@ -152,7 +157,8 @@ function PlayerAwardsContent() {
         .pa-title{margin:12px 0 4px;color:#fff;font-size:27px}
         .pa-sub,.pa-empty{color:#a9c3db;font-size:13px}
         .pa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:20px 0}
-        .pa-card{padding:12px;border:1px solid #244b70;background:#050b12;text-align:center;line-height:1.55}
+        .pa-card{position:relative;padding:12px;border:1px solid #244b70;background:#050b12;text-align:center;line-height:1.55}
+        .pa-recent{position:absolute;top:8px;right:8px;z-index:2;padding:3px 7px;border:1px solid #4c8e70;border-radius:999px;background:#10291f;color:#9ce2bd;font-size:8px;font-weight:900;text-transform:uppercase}
         .pa-card-button{position:absolute;inset:0;z-index:1;width:100%;border:0;background:transparent;cursor:pointer}
         .pa-card-button:focus-visible{outline:2px solid #80c8ff;outline-offset:-3px}
         .pa-name{color:#fff;font-size:14px}
@@ -225,6 +231,7 @@ function PlayerAwardsContent() {
               key={award.id}
               style={{ ["--accent" as string]: awardAccent(award.name, award.award_group) }}
             >
+              {isRecentlyEarned(award.granted_at) && <span className="pa-recent">Recently earned</span>}
               <div className="award-stage"><AwardArt name={award.name} group={award.award_group} /></div>
               <strong className="pa-name">{award.name}</strong>
               <p className="pa-group">{award.award_group}</p>
