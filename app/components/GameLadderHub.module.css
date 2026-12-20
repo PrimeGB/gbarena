@@ -300,6 +300,71 @@
 
 .secondary:hover { color: var(--game-accent); }
 
+.formatGuide {
+  margin-top: 28px;
+  padding: 22px;
+  border: 1px solid #2b4052;
+  background: linear-gradient(145deg, #0d1a26, #071019);
+}
+
+.formatGuideHeading h2 {
+  margin: 0 0 8px;
+  color: #fff;
+  font-size: 22px;
+}
+
+.formatGuideHeading p:not(.sectionKicker) {
+  max-width: 760px;
+  margin: 0;
+  color: #b1c2d0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.formatGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.formatCard {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #263c4f;
+  background: #09131d;
+}
+
+.formatCard h3 {
+  margin: 0 0 7px;
+  color: var(--game-accent);
+  font-size: 14px;
+}
+
+.formatCard p {
+  min-height: 42px;
+  margin: 0 0 10px;
+  color: #c7d4df;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.formatCard a {
+  color: #d7e7f6;
+  font-size: 11px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.formatCard a:hover { color: var(--game-accent); }
+
+.platformNote {
+  margin: 14px 0 0;
+  color: #91a7b9;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
 .page a:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 3px;
@@ -322,4 +387,6 @@
   .actions { grid-column: 2; gap: 10px 14px; }
   .primary { width: 100%; justify-content: space-between; }
   .secondary { min-height: 40px; }
+  .formatGuide { padding: 16px 14px; }
+  .formatGrid { grid-template-columns: 1fr; }
 }
