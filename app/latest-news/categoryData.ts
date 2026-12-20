@@ -26,6 +26,118 @@ export const acceptedSuggestions = [
 
 export const newsCategories: NewsCategory[] = [
   {
+    slug: "player-spotlights",
+    title: "Player Spotlights",
+    intro: "Community stories about players, rivalries and competitive progress.",
+    items: [
+      {
+        label: "Community Series",
+        title: "How GameBattles Player Spotlights work",
+        description: "Spotlights highlight a player's competitive interests, favorite game, team and accomplishments without publishing private account or gaming ID information.",
+        link: "/members",
+        linkLabel: "Discover players",
+      },
+      {
+        label: "Share a Story",
+        title: "Nominate a positive community story",
+        description: "Use the community suggestions route to recommend a player spotlight, a rivalry or a useful competitive gaming moment for staff review.",
+        link: "/suggestions",
+        linkLabel: "Submit a suggestion",
+      },
+    ],
+  },
+  {
+    slug: "team-spotlights",
+    title: "Team Spotlights",
+    intro: "Meet teams, learn how they compete and follow their ladder progress.",
+    items: [
+      {
+        label: "Team Stories",
+        title: "Explore active communities",
+        description: "Team stories can showcase a roster, supported game, platform, wins and recent match progress using information already visible on team pages.",
+        link: "/teams/top",
+        linkLabel: "Browse top teams",
+      },
+      {
+        label: "Recruit",
+        title: "Find the right teammates",
+        description: "Use team recruiting and the members directory to find compatible players without exposing private gaming IDs.",
+        link: "/recruit",
+        linkLabel: "Visit recruiting",
+      },
+    ],
+  },
+  {
+    slug: "community-milestones",
+    title: "Community Milestones",
+    intro: "Verified achievements, platform growth and meaningful community moments.",
+    items: [
+      {
+        label: "Milestone",
+        title: "Celebrate participation and progress",
+        description: "Community milestones recognize visible achievements such as active ladder participation, completed matches, awards and seasonal results.",
+        link: "/activity",
+        linkLabel: "Open the activity feed",
+      },
+      {
+        label: "Season Results",
+        title: "Review archived competition",
+        description: "Season hubs and Hall of Fame results provide verified context for community competition milestones.",
+        link: "/seasons",
+        linkLabel: "Visit the Season Hub",
+      },
+    ],
+  },
+  {
+    slug: "competitive-guides",
+    title: "Competitive Guides",
+    intro: "Clear guides for rules, ladders, match setup and competitive play.",
+    items: [
+      {
+        label: "Getting Started",
+        title: "Choose a game and enter a ladder",
+        description: "Start with the getting-started guide, link a gaming account and choose a supported game and platform.",
+        link: "/getting-started",
+        linkLabel: "Read the beginner guide",
+      },
+      {
+        label: "Match Rules",
+        title: "Understand the match format",
+        description: "Each ladder page links to its rules and rankings so players can verify requirements before creating or accepting a match.",
+        link: "/ladders",
+        linkLabel: "Browse ladders",
+      },
+    ],
+  },
+  {
+    slug: "new-player-guides",
+    title: "New Player Guides",
+    intro: "Simple paths for account setup, teams, matches and first achievements.",
+    items: [
+      {
+        label: "Account",
+        title: "Set up your GameBattles profile",
+        description: "Create an account, complete profile details and use the profile gaming accounts area to add supported IDs.",
+        link: "/join",
+        linkLabel: "Join GameBattles",
+      },
+      {
+        label: "First Competition",
+        title: "Find a ladder and prepare for a match",
+        description: "Review the selected format, join or create a team, confirm roster requirements and open match rules before play.",
+        link: "/ladders",
+        linkLabel: "Find a ladder",
+      },
+      {
+        label: "Awards",
+        title: "Discover achievements",
+        description: "Visit the award catalog to see automatic, seasonal and staff-reviewed achievements.",
+        link: "/awards",
+        linkLabel: "Explore awards",
+      },
+    ],
+  },
+  {
     slug: "upcoming-updates",
     title: "Upcoming Updates",
     intro: "Recent launches and upcoming GameBattles improvements.",
@@ -162,5 +274,28 @@ export const newsCategories: NewsCategory[] = [
     ],
   },
 ];
+
+export const newsContentTemplates = [
+  {
+    type: "Player Spotlight",
+    fields: ["Player", "Game", "Platform", "Team", "Competitive highlight", "Community quote"],
+  },
+  {
+    type: "Team Spotlight",
+    fields: ["Team", "Game", "Platform", "Roster", "Recent result", "Team goal"],
+  },
+  {
+    type: "Community Milestone",
+    fields: ["Milestone", "Verified evidence", "Date", "Participant summary", "Next target"],
+  },
+  {
+    type: "Competitive Guide",
+    fields: ["Game", "Format", "Requirements", "Rules link", "Common mistakes", "Next step"],
+  },
+  {
+    type: "New Player Guide",
+    fields: ["Goal", "Prerequisites", "Steps", "Recommended ladder", "Related feature"],
+  },
+] as const;
 
 export const newsMenuCategories = newsCategories.filter((category) => category.showInMenu !== false);

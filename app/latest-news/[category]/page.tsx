@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import AcceptedSuggestions from "../AcceptedSuggestions";
 import NewsCategoryContent from "../NewsCategoryContent";
@@ -6,6 +7,21 @@ import { newsCategories, newsMenuCategories } from "../categoryData";
 
 export function generateStaticParams() {
   return newsCategories.map(({ slug }) => ({ category: slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ category: string }>;
+}): Promise<Metadata> {
+  const { category: slug } = await params;
+  const category = newsCategories.find((item) => item.slug === slug);
+  if (!category) return {};
+  return {
+    title: category.title,
+    description: category.intro,
+    alternates: { canonical: `https://gamebattles.app/latest-news/${category.slug}` },
+  };
 }
 
 export default async function NewsCategoryPage({
@@ -17,7 +33,15 @@ export default async function NewsCategoryPage({
   const category = newsCategories.find((item) => item.slug === slug);
   if (!category) notFound();
   if (slug === "accepted-suggestions") return <AcceptedSuggestions />;
-  if (slug === "upcoming-updates" || slug === "rule-changes") {
+  if ([
+    "upcoming-updates",
+    "rule-changes",
+    "player-spotlights",
+    "team-spotlights",
+    "community-milestones",
+    "competitive-guides",
+    "new-player-guides",
+  ].includes(slug)) {
     return <NewsCategoryContent category={category} />;
   }
 
