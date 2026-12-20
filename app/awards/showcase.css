@@ -56,6 +56,12 @@
 .aw-card:hover .award-art, .aw-card:hover .award-sprite, .aw-card:hover .award-emblem { transform: translateY(-4px); }
 .aw-card strong { color: #f5f8fb; font-size: 14px; }
 .aw-card-group { color: #e2bb68; font-size: 10px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; }
+.aw-recent { padding: 3px 7px; border: 1px solid #4c8e70; border-radius: 999px; background: #10291f; color: #9ce2bd; font-size: 9px; font-weight: 900; text-transform: uppercase; }
+.aw-rarity { padding: 3px 7px; border: 1px solid #49627a; border-radius: 999px; background: #0b1a27; color: #aabfd0; font-size: 9px; font-weight: 900; text-transform: uppercase; }
+.aw-rarity-legendary { border-color: #bd8fd8; background: #251733; color: #efd7ff; }
+.aw-rarity-rare { border-color: #5d91b8; background: #112638; color: #bfe2ff; }
+.aw-rarity-uncommon { border-color: #638b73; background: #12251c; color: #b8e8cb; }
+.aw-owner-count { color: #91a9bc; font-size: 10px; }
 .aw-card-prompt { color: #a7bfd1; font-size: 11px; }
 .aw-card-details { padding: 0 12px 16px; color: #bfd0dd; font-size: 12px; line-height: 1.6; }
 .aw-method { color: #6ee4ac; font-size: 10px; font-weight: 800; text-transform: uppercase; }
