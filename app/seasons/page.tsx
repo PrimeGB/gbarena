@@ -128,14 +128,20 @@ export default function SeasonsPage() {
           supabase.rpc("gb_season_honours", { p_season: past.id, p_kind: "players", p_entity: null, p_limit: 200, p_scope: null }),
           supabase.rpc("gb_season_honours", { p_season: past.id, p_kind: "teams", p_entity: null, p_limit: 200, p_scope: null }),
         ]);
-        return {
-          season: past,
-          players: ((p.data || []) as SeasonHonour[]).filter((row) => row.honour === "champion"),
-          teams: ((t.data || []) as SeasonHonour[]).filter((row) => row.honour === "champion"),
-        };
+        return { season: past, players: p, teams: t };
       }));
       if (!active) return;
-      setHistory(packs);
+      const historyError = packs.find((pack) => pack.players.error || pack.teams.error);
+      if (historyError) {
+        setError(`Season history could not be loaded: ${(historyError.players.error || historyError.teams.error)?.message}`);
+        setLoading(false);
+        return;
+      }
+      setHistory(packs.map((pack) => ({
+        season: pack.season,
+        players: ((pack.players.data || []) as SeasonHonour[]).filter((row) => row.honour === "champion"),
+        teams: ((pack.teams.data || []) as SeasonHonour[]).filter((row) => row.honour === "champion"),
+      })));
       setLoading(false);
     })();
     return () => { active = false; };

@@ -93,3 +93,52 @@ test("each award has a genuinely different silhouette, not the same recoloured s
     }
   }
 });
+
+test("season history reports failed honours queries instead of showing an empty archive", async () => {
+  const states = [];
+  let index = 0;
+  let effectStarted = false;
+  const react = {
+    useState(initial) {
+      const position = index++;
+      if (!(position in states)) states[position] = initial;
+      return [states[position], (next) => { states[position] = next; }];
+    },
+    useEffect(effect) { if (!effectStarted) { effectStarted = true; effect(); } },
+    useMemo(callback) { return callback(); },
+    useSyncExternalStore() { return null; },
+  };
+  const supabase = {
+    async rpc(name, args) {
+      if (name === "gb_current_season") return { data: null, error: null };
+      assert.equal(name, "gb_season_honours");
+      return args.p_kind === "teams"
+        ? { data: null, error: { message: "Archive unavailable" } }
+        : { data: [], error: null };
+    },
+    from() {
+      return {
+        select() { return this; }, lte() { return this; }, order() { return this; },
+        async limit() { return { data: [{ id: "past", name: "Past Season" }], error: null }; },
+      };
+    },
+  };
+  const page = ts.transpileModule(readFileSync("app/seasons/page.tsx", "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const pageExports = {};
+  const mocks = {
+    react,
+    "../../lib/supabase": { supabase },
+    "../../lib/seasonCompetition": exports,
+    "../components/SeasonAwardArt": { default: () => null },
+    "../components/season-honours.css": {},
+  };
+  new Function("require", "exports", page)((name) => mocks[name] || require(name), pageExports);
+  const render = () => { index = 0; return pageExports.default(); };
+  render();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const markup = renderToStaticMarkup(render());
+  assert.match(markup, /Season history could not be loaded: Archive unavailable/);
+  assert.doesNotMatch(markup, /No earlier seasons archived yet/);
+});
