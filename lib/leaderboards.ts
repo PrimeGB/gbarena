@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
 import { platformLabel } from "./competitionConfig";
+import { gamingCategories, gamingGames } from "./gamingAccounts";
 
 export type LeaderRow = {
   id: string;
@@ -82,7 +83,23 @@ export async function globalBoard(): Promise<LeaderboardResult> {
 }
 
 export async function gameBoard(game: string): Promise<LeaderboardResult> {
-  const teams = await loadTeams((t) => t.game === game);
+  const search = game.trim().toLowerCase();
+  const category = gamingCategories.find((item) =>
+    item.value.toLowerCase() === search || item.label.toLowerCase() === search,
+  );
+  const matchingGames = gamingGames.filter((item) =>
+    item.value.toLowerCase() === search || item.label.toLowerCase() === search,
+  );
+  const query = supabase
+    .from("teams")
+    .select("*")
+    .or("wins.gt.0,losses.gt.0");
+  const filtered = category
+    ? query.eq("category", category.value)
+    : query.in("game", matchingGames.length ? [...new Set(matchingGames.map((item) => item.value))] : [search]);
+  const { data, error } = await filtered.order("rating_points", { ascending: false }).limit(500);
+  if (error) throw new Error(error.message);
+  const teams = (data || []) as TeamRow[];
   return { rows: teams.map((t) => toRow(t, t.rating_points ?? 100, `${platformLabel(t.platform)} · ${winPct(t.wins || 0, t.losses || 0)}`)) };
 }
 

@@ -100,14 +100,22 @@ export default function ChallengesPage() {
       if (mounted && !settled) setError("Challenges are taking too long to load. Please refresh the page.");
     }, 15000);
     void (async () => {
-      const { data: session } = await supabase.auth.getSession();
-      if (session.session) await supabase.rpc("gb_challenge_checkin");
+      const { data: session, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) {
+        if (!mounted) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        setError(`Challenges could not be loaded: ${sessionError.message}`);
+        return;
+      }
+      const checkin = session.session ? await supabase.rpc("gb_challenge_checkin") : null;
       const { data, error: loadError } = await supabase.rpc("gb_challenge_overview");
       if (!mounted) return;
       settled = true;
       window.clearTimeout(timeout);
       if (loadError) setError(`Challenges could not be loaded: ${loadError.message}`);
       else {
+        setError(checkin?.error ? `Daily check-in could not be recorded: ${checkin.error.message}` : "");
         setOverview(data as Overview);
         setNow(Date.parse((data as Overview).now));
       }

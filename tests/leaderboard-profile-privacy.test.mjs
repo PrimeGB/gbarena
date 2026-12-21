@@ -6,7 +6,7 @@ import ts from "typescript";
 
 const require = createRequire(import.meta.url);
 const source = ts.transpileModule(readFileSync("lib/leaderboards.ts", "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS },
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 },
 }).outputText;
 
 test("player boards use privacy-safe server results and display player names", async () => {
@@ -53,6 +53,7 @@ test("player boards use privacy-safe server results and display player names", a
   const mocks = {
     "./supabase": { supabase },
     "./competitionConfig": { platformLabel: (value) => value },
+    "./gamingAccounts": { gamingCategories: [], gamingGames: [] },
   };
   new Function("require", "exports", source)((name) => mocks[name] || require(name), exports);
 
@@ -84,4 +85,48 @@ test("player boards use privacy-safe server results and display player names", a
     { field: "recorded_at", ascending: false },
     { field: "recorded_at", ascending: true },
   ]);
+});
+
+test("game leaderboard resolves category and game labels before limiting results", async () => {
+  const queries = [];
+  const supabase = {
+    from(table) {
+      assert.equal(table, "teams");
+      const filters = [];
+      queries.push(filters);
+      return {
+        select() { return this; },
+        or(value) { filters.push(["or", value]); return this; },
+        eq(field, value) { filters.push(["eq", field, value]); return this; },
+        in(field, value) { filters.push(["in", field, value]); return this; },
+        order(field, options) { filters.push(["order", field, options]); return this; },
+        limit(value) {
+          filters.push(["limit", value]);
+          return Promise.resolve({ data: [{ id: "team", name: "Team", wins: 1, losses: 0, rating_points: 120 }], error: null });
+        },
+      };
+    },
+  };
+  const exports = {};
+  const mocks = {
+    "./supabase": { supabase },
+    "./competitionConfig": { platformLabel: (value) => value },
+    "./gamingAccounts": {
+      gamingCategories: [{ value: "call-of-duty", label: "Call of Duty" }],
+      gamingGames: [{ value: "modern-warfare-4", label: "Modern Warfare (2019)" }],
+    },
+  };
+  new Function("require", "exports", source)((name) => mocks[name] || require(name), exports);
+
+  assert.equal((await exports.gameBoard("  CALL OF DUTY ")).rows[0].id, "team");
+  await exports.gameBoard("Modern Warfare (2019)");
+  await exports.gameBoard("unknown-game");
+  assert.deepEqual(queries.map((filters) => filters.slice(0, 2)), [
+    [["or", "wins.gt.0,losses.gt.0"], ["eq", "category", "call-of-duty"]],
+    [["or", "wins.gt.0,losses.gt.0"], ["in", "game", ["modern-warfare-4"]]],
+    [["or", "wins.gt.0,losses.gt.0"], ["in", "game", ["unknown-game"]]],
+  ]);
+  for (const filters of queries) {
+    assert.deepEqual(filters.slice(2), [["order", "rating_points", { ascending: false }], ["limit", 500]]);
+  }
 });
