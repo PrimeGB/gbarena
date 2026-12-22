@@ -8,9 +8,9 @@ import { useUser } from "@/lib/useUser";
 type MyApplication = { status: "pending" | "approved" | "declined"; created_at: string; review_note: string };
 
 export default function AmbassadorApplyPage() {
-  const { user, loading: userLoading } = useUser();
-  const [existing, setExisting] = useState<MyApplication | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const { user, loading: userLoading, error: authError } = useUser();
+  const [lookup, setLookup] = useState<{ userId: string; application: MyApplication | null; error: string } | null>(null);
+  const [retry, setRetry] = useState(0);
   const [channel, setChannel] = useState("");
   const [games, setGames] = useState("");
   const [audience, setAudience] = useState("");
@@ -22,20 +22,25 @@ export default function AmbassadorApplyPage() {
   const [instagram, setInstagram] = useState("");
   const [discord, setDiscord] = useState("");
   const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sentUserId, setSentUserId] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!user) return;
     let active = true;
-    void supabase.rpc("gb_my_ambassador_application").then(({ data }) => {
-      if (!active) return;
-      const row = Array.isArray(data) ? data[0] : data;
-      setExisting((row as MyApplication) || null);
-      setLoaded(true);
-    });
+    void supabase.rpc("gb_my_ambassador_application").then(
+      ({ data, error: lookupError }) => {
+        if (!active) return;
+        const row = Array.isArray(data) ? data[0] : data;
+        setLookup({ userId: user.id, application: (row as MyApplication) || null, error: lookupError?.message || "" });
+      },
+      (reason: unknown) => {
+        if (!active) return;
+        setLookup({ userId: user.id, application: null, error: reason instanceof Error ? reason.message : String(reason) });
+      }
+    );
     return () => { active = false; };
-  }, [user]);
+  }, [user, retry]);
 
   async function submit() {
     setError("");
@@ -57,10 +62,14 @@ export default function AmbassadorApplyPage() {
     });
     setSending(false);
     if (rpcError) { setError(rpcError.message); return; }
-    setSent(true);
+    setSentUserId(user?.id || "");
   }
 
+  const currentLookup = lookup?.userId === user?.id ? lookup : null;
+  const existing = currentLookup?.application;
+  const sent = Boolean(user && sentUserId === user.id);
   const pending = existing?.status === "pending";
+  const approved = existing?.status === "approved";
 
   return (
     <main className="apl">
@@ -75,7 +84,9 @@ export default function AmbassadorApplyPage() {
           </p>
         </header>
 
-        {!userLoading && !user ? (
+        {!userLoading && authError && !user ? (
+          <p className="err" role="alert">Could not check your sign-in: {authError}</p>
+        ) : !userLoading && !user ? (
           <div className="panel center">
             <p className="muted">You need a GameBattles account to apply.</p>
             <div className="row center-row">
@@ -83,21 +94,26 @@ export default function AmbassadorApplyPage() {
               <Link className="ghost" href="/join">Create an account</Link>
             </div>
           </div>
-        ) : sent || pending ? (
+        ) : sent || pending || approved ? (
           <div className="panel center">
             <div className="bigstar">★</div>
-            <h2>{sent ? "Application sent!" : "Your application is in review"}</h2>
+            <h2>{sent ? "Application sent!" : approved ? "Your application was approved" : "Your application is in review"}</h2>
             <p className="muted">
-              The Founder reviews every application personally. Keep an eye on your site inbox -
-              that&apos;s where your answer will arrive.
+              {approved ? "Your program membership is being set up. Check your site inbox for updates."
+                : "The Founder reviews every application personally. Keep an eye on your site inbox for your answer."}
             </p>
             <div className="row center-row">
               <Link className="gold" href="/ambassadors">Back to Ambassadors</Link>
               <Link className="ghost" href="/profile/inbox">Open my inbox</Link>
             </div>
           </div>
-        ) : !loaded ? (
+        ) : !currentLookup ? (
           <p className="muted">Loading...</p>
+        ) : currentLookup.error ? (
+          <div className="panel">
+            <p className="err" role="alert">Could not check your application: {currentLookup.error}</p>
+            <button className="gold" type="button" onClick={() => setRetry((value) => value + 1)}>Try again</button>
+          </div>
         ) : (
           <div className="panel">
             {existing?.status === "declined" && (
@@ -129,7 +145,7 @@ export default function AmbassadorApplyPage() {
             </div>
             {error && <p className="err" role="alert">{error}</p>}
             <div className="row">
-              <p className="fine">What happens next: the Founder reviews your application and you get a reply in your site inbox. If you&apos;re accepted, your gold profile, recruit link and award go live right away.</p>
+              <p className="fine">What happens next: the Founder reviews your application and replies in your site inbox. If approved, your program membership and tier benefits are set up by staff.</p>
               <button className="gold" onClick={() => void submit()} disabled={sending}>{sending ? "Sending..." : "Send application"}</button>
             </div>
           </div>

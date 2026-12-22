@@ -4,4 +4,4 @@ export type AppUser = {
   user_metadata?: Record<string, unknown>;
 };
 
-export function useUser(): { user: AppUser | null; loading: boolean };
+export function useUser(): { user: AppUser | null; loading: boolean; error: string };

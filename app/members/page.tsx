@@ -105,7 +105,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
     ? params.sort
     : "active";
   const parsedPage = typeof params.page === "string" ? Number.parseInt(params.page, 10) : 1;
-  const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const page = Number.isFinite(parsedPage) && parsedPage > 0 ? Math.min(parsedPage, 2147483647) : 1;
 
   const { supabase } = await import("../../lib/supabase");
   const { data, error } = await supabase.rpc("gb_member_directory", {
@@ -225,7 +225,7 @@ export default async function MembersPage({ searchParams }: MembersPageProps) {
           <header className="members-hero">
             <div className="members-kicker">Community directory</div>
             <h1>Find your next teammate.</h1>
-            <p>Search members and discover players by game, platform, team status or competitive rank.</p>
+            <p>Search members and discover players by game, platform, team status or competitive rank. Game and platform filters use publicly displayed gaming identities.</p>
             <form className="search-box" action="/members" method="get">
               <PlayerSearchInput name="q" placeholder="Username" defaultValue={search} />
               <button type="submit">Search Members</button>
