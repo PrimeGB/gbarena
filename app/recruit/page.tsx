@@ -30,25 +30,37 @@ export default function RecruitPage() {
   const [ladder, setLadder] = useState("Team");
   const [text, setText] = useState("");
   const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   const load = useCallback(async (uid: string | null) => {
-    const { data } = await supabase
-      .from("recruit_posts")
-      .select("*")
-      .eq("hidden", false)
-      .order("created_at", { ascending: false })
-      .limit(100);
-    const rows = (data || []) as Recruit[];
+    setLoadError("");
+    let rows: Recruit[];
+    try {
+      const response = await fetch("/api/recruit", { cache: "no-store" });
+      const result = await response.json() as { posts?: Recruit[] };
+      if (!response.ok || !Array.isArray(result.posts)) {
+        throw new Error("Recruitment posts could not be loaded. Please try again.");
+      }
+      rows = result.posts;
+    } catch (reason) {
+      setPosts([]);
+      setLoadError(reason instanceof Error ? reason.message : "Recruitment posts could not be loaded. Please try again.");
+      return;
+    }
     setPosts(rows);
 
     const ids = Array.from(new Set(rows.map((r) => r.team_id).filter(Boolean))) as string[];
     if (ids.length) {
-      const { data: t } = await supabase.from("teams").select("id,name").in("id", ids);
+      const { data: t, error } = await supabase.from("teams").select("id,name").in("id", ids);
+      if (error) setLoadError("Could not load team details: " + error.message);
       setTeamNames(Object.fromEntries((t || []).map((x) => [x.id, x.name])));
+    } else {
+      setTeamNames({});
     }
 
     if (uid) {
-      const { data: owned } = await supabase.from("teams").select("id,name").eq("owner_id", uid);
+      const { data: owned, error } = await supabase.from("teams").select("id,name").eq("owner_id", uid);
+      if (error) setLoadError("Could not load your teams: " + error.message);
       setTeams(owned || []);
       if (owned?.[0]) setTeamId((cur) => cur || owned[0].id);
     }
@@ -56,11 +68,12 @@ export default function RecruitPage() {
 
   useEffect(() => {
     let active = true;
-    void supabase.auth.getSession().then(({ data }) => {
+    void supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
       const uid = data.session?.user.id ?? null;
       setUserId(uid);
       void load(uid);
+      if (error) setLoadError("Could not check your session: " + error.message);
     });
     return () => { active = false; };
   }, [load]);
@@ -88,7 +101,12 @@ export default function RecruitPage() {
   }
 
   async function remove(id: string) {
-    await supabase.from("recruit_posts").delete().eq("id", id);
+    const { count, error } = await supabase.from("recruit_posts").delete({ count: "exact" }).eq("id", id);
+    if (error || count !== 1) {
+      setMessage("Could not delete post: " + (error?.message || "The post may have already been removed or you may no longer have permission."));
+      return;
+    }
+    setMessage("");
     void load(userId);
   }
 
@@ -171,7 +189,8 @@ export default function RecruitPage() {
             </div>
           )}
 
-          {shown.length === 0 && <div style={{ padding: 20, color: "#9aabba" }}>No posts yet.</div>}
+          {loadError && <div role="alert" style={{ padding: 20, color: "#ffb3b3" }}>{loadError}</div>}
+          {!loadError && shown.length === 0 && <div style={{ padding: 20, color: "#9aabba" }}>No posts yet.</div>}
           {shown.map((p) => (
             <div key={p.id} style={{ padding: "12px 16px", borderTop: "1px solid #13293d" }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
