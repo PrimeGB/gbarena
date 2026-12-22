@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useUser } from "../../lib/useUser";
 import { competitionActivityLabel } from "../../lib/seasonCompetition";
@@ -25,6 +25,7 @@ type Reaction = {
 
 type ReactionSummary = Record<string, Record<string, Reaction>>;
 type FeedMode = "feed" | "favorites";
+type ReactionRow = { activity_id: string; reaction: string; count: number; reacted: boolean };
 
 const REACTIONS = [
   { key: "gg", label: "GG", icon: "👏" },
@@ -36,74 +37,128 @@ function activityLabel(kind: string) {
   return competitionActivityLabel(kind).toUpperCase();
 }
 
+function summarizeReactions(rows: ReactionRow[]): ReactionSummary {
+  const result: ReactionSummary = {};
+  for (const row of rows) {
+    result[row.activity_id] ||= {};
+    result[row.activity_id][row.reaction] = { count: Number(row.count), reacted: row.reacted };
+  }
+  return result;
+}
+
 export default function ActivityPage() {
-  const { user, loading: authLoading } = useUser();
+  const { user, loading: authLoading, error: authError } = useUser();
   const [items, setItems] = useState<ActivityItem[]>([]);
   const [reactions, setReactions] = useState<ReactionSummary>({});
   const [feedMode, setFeedMode] = useState<FeedMode>("feed");
   const [loaded, setLoaded] = useState(false);
+  const [loadedContext, setLoadedContext] = useState("");
+  const [reactionsAvailable, setReactionsAvailable] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const requestId = useRef(0);
+  const currentMode = user ? feedMode : "feed";
+  const context = `${user?.id || "anonymous"}:${currentMode}`;
+  const currentLoaded = loaded && loadedContext === context;
 
   const load = useCallback(async () => {
+    const request = ++requestId.current;
     setError("");
-    const { data, error: feedError } = feedMode === "favorites"
+    setLoaded(false);
+    setItems([]);
+    setReactions({});
+    setReactionsAvailable(false);
+    setHasMore(false);
+    setLoadingMore(false);
+    const { data, error: feedError } = currentMode === "favorites"
       ? await supabase.rpc("gb_user_activity_favorites")
       : await supabase.rpc("gb_recent_activity", {
           p_limit: 50,
           p_following_only: false,
         });
 
+    if (request !== requestId.current) return;
     if (feedError) {
-      setError(feedError.message);
-      setItems([]);
+      setError(`Could not load activity: ${feedError.message}`);
+      setLoadedContext(context);
       setLoaded(true);
       return;
     }
 
     const nextItems = (data || []) as ActivityItem[];
     setItems(nextItems);
+    setHasMore(currentMode === "feed" && nextItems.length === 50);
 
     if (nextItems.length) {
       const { data: summary, error: summaryError } = await supabase.rpc(
         "gb_activity_reaction_summary",
         { p_activity_ids: nextItems.map((item) => item.id) }
       );
+      if (request !== requestId.current) return;
       if (summaryError) {
-        setError(summaryError.message);
+        setError(`Could not load reactions: ${summaryError.message}`);
       } else {
-        const next: ReactionSummary = {};
-        for (const row of (summary || []) as {
-          activity_id: string;
-          reaction: string;
-          count: number;
-          reacted: boolean;
-        }[]) {
-          next[row.activity_id] ||= {};
-          next[row.activity_id][row.reaction] = {
-            count: Number(row.count),
-            reacted: row.reacted,
-          };
-        }
-        setReactions(next);
+        setReactions(summarizeReactions((summary || []) as ReactionRow[]));
+        setReactionsAvailable(true);
       }
     } else {
       setReactions({});
     }
+    setLoadedContext(context);
     setLoaded(true);
-  }, [feedMode]);
+  }, [context, currentMode]);
 
   useEffect(() => {
-    if (authLoading || !user) return;
+    if (authLoading) return;
     let active = true;
     queueMicrotask(() => {
       if (active) void load();
     });
     return () => {
       active = false;
+      requestId.current += 1;
     };
-  }, [authLoading, load, user]);
+  }, [authLoading, load, user?.id]);
+
+  async function loadMore() {
+    const last = items[items.length - 1];
+    if (!last || loadingMore || currentMode !== "feed") return;
+    const request = requestId.current;
+    setLoadingMore(true);
+    setError("");
+    const { data, error: pageError } = await supabase.rpc("gb_recent_activity_page", {
+      p_before_at: last.at,
+      p_before_id: last.id,
+      p_limit: 50,
+    });
+    if (request !== requestId.current) return;
+    if (pageError) {
+      setError(`Could not load more activity: ${pageError.message}`);
+      setLoadingMore(false);
+      return;
+    }
+
+    const nextItems = (data || []) as ActivityItem[];
+    if (nextItems.length) {
+      const { data: summary, error: summaryError } = await supabase.rpc(
+        "gb_activity_reaction_summary",
+        { p_activity_ids: nextItems.map((item) => item.id) }
+      );
+      if (request !== requestId.current) return;
+      if (summaryError) {
+        setReactionsAvailable(false);
+        setError(`Could not load reactions: ${summaryError.message}`);
+      } else {
+        setReactions((previous) => ({ ...previous, ...summarizeReactions((summary || []) as ReactionRow[]) }));
+      }
+    }
+    setItems((previous) => [...previous, ...nextItems]);
+    setHasMore(nextItems.length === 50);
+    setLoadingMore(false);
+  }
 
   async function toggleReaction(item: ActivityItem, reaction: string) {
     if (!user) {
@@ -205,19 +260,7 @@ export default function ActivityPage() {
       `}</style>
 
       <div className="community-wrap">
-        {!user && !authLoading ? (
-          <>
-            <nav className="community-nav" aria-label="Community navigation">
-              <Link href="/home">Home</Link>
-              <Link className="community-new-here" href="/getting-started">New here? Get started</Link>
-            </nav>
-            <section className="community-gate">
-              <h1>Your GameBattles feed</h1>
-              <p>Sign in to see recent community updates and your saved favorites.</p>
-              <Link className="community-sign-in" href="/login">Sign in</Link>
-            </section>
-          </>
-        ) : authLoading ? (
+        {authLoading ? (
           <div className="community-gate" role="status">Loading your feed...</div>
         ) : (
           <>
@@ -230,23 +273,24 @@ export default function ActivityPage() {
                 <div className="community-heading-row">
                   <h1 id="community-feed-title">GameBattles Feed</h1>
                 </div>
-                <p className="community-feed-caption">Wins, friendships, rank climbs, new teams, tournament champions, awards and rival rematches from the last 48 hours.</p>
+                <p className="community-feed-caption">Recent wins, friendships, rank climbs, new teams, tournament champions, awards and rival rematches from the last 48 hours. {!user && <Link href="/login?next=%2Factivity">Sign in to save or react.</Link>}</p>
                 <div className="community-tabs" role="group" aria-label="Your activity feed">
-                  <button type="button" aria-pressed={feedMode === "feed"} onClick={() => setFeedMode("feed")}>Your Feed</button>
-                  <button type="button" aria-pressed={feedMode === "favorites"} onClick={() => setFeedMode("favorites")}>Favorites</button>
+                  <button type="button" aria-pressed={currentMode === "feed"} onClick={() => setFeedMode("feed")}>Your Feed</button>
+                  {user && <button type="button" aria-pressed={currentMode === "favorites"} onClick={() => setFeedMode("favorites")}>Favorites</button>}
                 </div>
               </div>
-              {error && <div className="community-message error" role="alert">{error}</div>}
+              {authError && <div className="community-message error" role="alert">Could not check your sign-in: {authError}</div>}
+              {error && <div className="community-message error" role="alert">{error} <button type="button" className="community-control" onClick={() => void load()}>Try again</button></div>}
               {notice && <div className="community-message notice" role="status">{notice}</div>}
-              {!loaded && <div className="community-empty">Loading your feed...</div>}
-              {loaded && items.length === 0 && (
+              {!currentLoaded && <div className="community-empty">Loading your feed...</div>}
+              {currentLoaded && !error && items.length === 0 && (
                 <div className="community-empty">
-                  {feedMode === "favorites"
+                  {currentMode === "favorites"
                     ? "No favorites saved yet. Save an update to keep it here after it leaves the feed."
                     : "No updates from the last 48 hours yet. Check back soon for new community activity."}
                 </div>
               )}
-              {items.map((item) => (
+              {currentLoaded && items.map((item) => (
                 <article className="community-item" key={item.id}>
                   <div className="community-kind-icon" aria-hidden="true">
                     {item.kind === "match" ? "VS" : item.kind === "award" ? "★" : item.kind === "team" ? "T" : "•"}
@@ -280,12 +324,12 @@ export default function ActivityPage() {
                             className="community-control"
                             type="button"
                             key={reaction.key}
-                            aria-label={`${reaction.label}, ${summary?.count || 0} reactions`}
+                            aria-label={reactionsAvailable ? `${reaction.label}, ${summary?.count || 0} reactions` : `${reaction.label}, reaction count unavailable`}
                             aria-pressed={summary?.reacted || false}
                             disabled={busy === key}
                             onClick={() => toggleReaction(item, reaction.key)}
                           >
-                            {reaction.icon} {summary?.count || 0}
+                            {reaction.icon} {reactionsAvailable ? summary?.count || 0 : "—"}
                           </button>
                         );
                       })}
@@ -294,6 +338,13 @@ export default function ActivityPage() {
                   </div>
                 </article>
               ))}
+              {currentLoaded && currentMode === "feed" && hasMore && (
+                <div className="community-empty">
+                  <button type="button" className="community-control" disabled={loadingMore} onClick={() => void loadMore()}>
+                    {loadingMore ? "Loading more..." : "Load more"}
+                  </button>
+                </div>
+              )}
             </section>
           </>
         )}

@@ -52,7 +52,7 @@ export default function NewsCategoryContent({ category }: { category: NewsCatego
                 {category.items.map((item) => (
                   <article className="updates-entry" key={item.title}>
                     <header className="updates-entry-head">
-                      <span className="updates-label">{item.label}</span>
+                      <span className="updates-label">{item.availability ? `${item.availability} · ` : ""}{item.label}</span>
                       <h2>{item.title}</h2>
                     </header>
                     <div className="updates-entry-body">

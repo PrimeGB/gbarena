@@ -45,8 +45,8 @@ export default function AmbassadorPerksPage() {
               <li><b>Your own recruit link</b><span>Share it with friends, followers and teammates.</span></li>
               <li><b>Affiliate profile award</b><span>Show your role in building the community.</span></li>
               <li><b>Creator directory listing</b><span>Help players discover your profile and channels.</span></li>
-              <li><b>Distinctive profile banner <small>PLANNED</small></b><span>An Affiliate look at the top of your profile.</span></li>
-              <li><b>A path to Ambassador</b><span>Reach 65 qualified recruits to move up.</span></li>
+              <li><b>Creator profile styling</b><span>Choose an available preset for the top of your profile. The illustrated banner is a concept.</span></li>
+              <li><b>A path to Ambassador</b><span>Automatic promotion at 65 qualified recruits unless paused by staff.</span></li>
             </ul>
           </section>
 
@@ -66,10 +66,10 @@ export default function AmbassadorPerksPage() {
             <div className="reward"><div><strong>3</strong><span>credits for<br />your recruit</span></div><div className="reward-plus">+</div><div><strong>1</strong><span>credit for<br />you</span></div><small>WHEN A PLAYER QUALIFIES</small></div>
             <h4>EVERYTHING IN AFFILIATE, PLUS</h4>
             <ul>
-              <li><b>Standout creator profile</b><span>Gold profile styling and an Ambassador award.</span></li>
+              <li><b>Standout creator profile</b><span>Choose an available full-profile style and receive an Ambassador award.</span></li>
               <li><b>Home page creator spotlight <small>PLANNED</small></b><span>Get your community and content in front of more players.</span></li>
               <li><b>Go Live follower alerts</b><span>Email eligible followers when alerts are enabled, subject to preferences and cooldowns.</span></li>
-              <li><b>Tournaments in your name</b><span>Work with staff on an event for your community.</span></li>
+              <li><b>Tournaments in your name</b><span>Ask staff about a community event; planning and availability determine whether it can run.</span></li>
               <li><b>Exclusive creator challenges <small>PLANNED</small></b><span>Special challenges built around your community.</span></li>
               <li><b>Early previews &amp; creator input <small>PLANNED</small></b><span>See what&apos;s coming and share ideas with the team.</span></li>
             </ul>

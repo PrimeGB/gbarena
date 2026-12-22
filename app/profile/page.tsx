@@ -167,6 +167,7 @@ function ProfilePageContent() {
   const [statsPublic, setStatsPublic] = useState(true);
   const [playerXp, setPlayerXp] = useState<{ userId: string; xp: number } | null>(null);
   const [ambassador, setAmbassador] = useState<{ userId: string; tier: string; slug: string; twitch: string; youtube: string; tiktok: string; kick: string; recruits: number | null; qualified: number; live: boolean } | null>(null);
+  const [creatorMembershipError, setCreatorMembershipError] = useState<{ userId: string; message: string } | null>(null);
   const [creatorStyle, setCreatorStyle] = useState<{ userId: string; style: CreatorStyle | null; error: string } | null>(null);
   const [specialLooks, setSpecialLooks] = useState<{ userId: string; background: string | null; banner: string | null; theme: CreatorStyle["theme"] | null; error: string } | null>(null);
   const [ambLinkCopied, setAmbLinkCopied] = useState(false);
@@ -187,8 +188,14 @@ function ProfilePageContent() {
   useEffect(() => {
     if (!viewedUserId) return;
     let active = true;
-    void supabase.rpc("gb_ambassador_directory").then(({ data }) => {
+    void supabase.rpc(isViewingOwnProfile ? "gb_my_creator_membership" : "gb_ambassador_directory").then(({ data, error }) => {
       if (!active) return;
+      if (error) {
+        setAmbassador(null);
+        setCreatorMembershipError({ userId: viewedUserId, message: error.message });
+        return;
+      }
+      setCreatorMembershipError(null);
       const row = (Array.isArray(data) ? data : []).find((entry) => entry.user_id === viewedUserId);
       setAmbassador(row ? {
         userId: viewedUserId,
@@ -206,7 +213,7 @@ function ProfilePageContent() {
     return () => {
       active = false;
     };
-  }, [viewedUserId]);
+  }, [viewedUserId, isViewingOwnProfile]);
   useEffect(() => {
     if (!viewedUserId) return;
     let active = true;
@@ -2451,6 +2458,9 @@ function ProfilePageContent() {
                       {isViewingOwnProfile ? "Control Center" : "Player Actions"}
                     </div>
                     <div className="box-body">
+                      {creatorMembershipError?.userId === viewedUserId && (
+                        <div className="error" role="alert">Creator membership could not be loaded: {creatorMembershipError.message}</div>
+                      )}
                       {controlCenterLinks}
                     </div>
                   </div>

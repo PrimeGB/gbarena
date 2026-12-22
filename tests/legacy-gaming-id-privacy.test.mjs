@@ -245,6 +245,7 @@ test("activity feed, favorites, and followed-player labels use selected public i
           ('${d}','20000000-0000-0000-0000-000000000001');
     `);
     await db.exec(activityMigration);
+    await db.exec(await readFile(new URL("../supabase/migrations/20261222101000_activity_feed_pagination.sql", import.meta.url), "utf8"));
     await db.exec(rosterQaMigration);
     await db.exec("set role anon");
     const publicFeed = await db.query("select value->>'text' as text from public.gb_recent_activity(50,false) as value order by value->>'id'");
@@ -252,6 +253,29 @@ test("activity feed, favorites, and followed-player labels use selected public i
       { text: "NewPS earned Badge" },
       { text: "alpha and NewPS are now friends" },
     ]);
+    await db.exec("reset role");
+    await db.exec(`
+      insert into public.gb_community_moments
+      select 'award:page:' || lpad(n::text, 3, '0'), 'award', 'alpha earned Badge',
+        '/awards', now(), null, '${a}', array['${a}'::uuid]
+      from generate_series(1, 55) n;
+      insert into public.gb_community_moments values
+        ('award:page:old', 'award', 'alpha earned Badge', '/awards',
+         now() - interval '3 days', null, '${a}', array['${a}'::uuid]);
+    `);
+    await db.exec("set role anon");
+    const first = (await db.query("select value from public.gb_recent_activity(50, false) as value")).rows.map((row) => row.value);
+    const cursor = first[first.length - 1];
+    const second = (await db.query(
+      "select value from public.gb_recent_activity_page($1, $2, 50) as value",
+      [cursor.at, cursor.id],
+    )).rows.map((row) => row.value);
+    const ids = [...first, ...second].map((row) => row.id);
+    assert.equal(ids.length, 57);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.equal(ids.includes("award:mail"), false);
+    assert.equal(ids.includes("award:page:old"), false);
+    await assert.rejects(db.query("select public.gb_recent_activity_page(null, null, 50)"), /activity cursor is required/);
     assert.deepEqual(
       (await db.query("select user_id,display_name from public.gb_team_roster_identities('20000000-0000-0000-0000-000000000001') order by user_id")).rows,
       [

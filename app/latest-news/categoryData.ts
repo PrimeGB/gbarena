@@ -5,6 +5,7 @@ export type NewsCategory = {
   showInMenu?: boolean;
   items: {
     label: string;
+    availability?: "LIVE" | "IN DEVELOPMENT" | "PLANNED";
     title: string;
     description: string;
     link?: string;
@@ -143,7 +144,8 @@ export const newsCategories: NewsCategory[] = [
     intro: "Recent launches and upcoming GameBattles improvements.",
     items: [
       {
-        label: "Available Now",
+        label: "Competition",
+        availability: "LIVE",
         title: "More ways to settle it 1v1",
         description: "Challenge a friend or rival, build your record, and show who came out on top. The Season Hub and recognition challenges add more ways to compete beyond just points.",
         link: "/teams/create",
@@ -151,34 +153,38 @@ export const newsCategories: NewsCategory[] = [
       },
       {
         label: "Creator Program",
+        availability: "LIVE",
         title: "Affiliate and Ambassador profile styles",
-        description: "We are building distinctive creator looks: Affiliates can style their profile's top section, while Ambassadors can customize the full profile finish. The existing profile layout and information stay in place.",
+        description: "Active Affiliates can choose a preset for their profile's top section, while Ambassadors can customize the full profile finish. Illustrated concept artwork is not a screenshot of the available presets.",
         link: "/profile/creator-style",
-        linkLabel: "Preview the Creator Style Vault",
+        linkLabel: "Explore the Creator Style Vault",
       },
       {
-        label: "Available Now",
+        label: "Community",
+        availability: "LIVE",
         title: "Community feed and follows",
         description: "Follow players and teams, see following and follower counts on player profiles, and react to and share match results, team wins, awards, and other community moments.",
         link: "/activity",
         linkLabel: "Open the activity feed",
       },
       {
-        label: "Available Now",
+        label: "Community Cups",
         title: "Free weekly Community Cups",
-        description: "Saturday cups offer a weekly competition loop, with 5 credits and a winner award for each winning player. The monthly top team earns 25 credits and an award for each player.",
+        description: "The original announcement described Saturday Community Cups and winner rewards. Check the tournament hub for currently scheduled events and their details.",
         link: "/tournaments",
         linkLabel: "Browse tournaments",
       },
       {
-        label: "Available Now",
+        label: "Mobile",
+        availability: "LIVE",
         title: "Easier mobile entry",
         description: "The homepage highlights active competitions and gives new players a clearer path to get started.",
         link: "/tournaments",
         linkLabel: "Find a competition",
       },
       {
-        label: "Available Now",
+        label: "Competition",
+        availability: "LIVE",
         title: "Browse current competitions",
         description: "Explore the live catalog of ladders, tournaments, and competitions across all platforms.",
         link: "/ladders",

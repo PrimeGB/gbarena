@@ -103,22 +103,22 @@ export default function AmbassadorsPage() {
           <div className="perk">
             <span className="perk-ic">🏆</span>
             <b>Tournaments in your name</b>
-            <p>We can build and run tournaments named after you, so you can play with your community.</p>
+            <p>Ask staff about a tournament for your community. Named events depend on staff planning and availability.</p>
           </div>
           <div className="perk">
             <span className="perk-ic">📅</span>
             <b>Events around your stream</b>
-            <p>Community nights, viewer matches and ladder events scheduled around your streaming calendar.</p>
+            <p>Discuss community events and your streaming schedule with staff; dates and events are not guaranteed.</p>
           </div>
           <div className="perk">
             <span className="perk-ic">✨</span>
             <b>Exclusive profile gear</b>
-            <p>A glowing gold profile, ambassador-only awards and flair that nobody else on the site can earn.</p>
+            <p>Active creators can choose profile styles and receive tier-specific awards. Ambassadors can style their full profile.</p>
           </div>
           <div className="perk">
             <span className="perk-ic">📣</span>
             <b>Front-page spotlight</b>
-            <p>Opportunities to spotlight your community and stream on GameBattles.</p>
+            <p>A homepage creator spotlight is planned. Featured Ambassadors can already appear on this program page.</p>
           </div>
           <div className="perk">
             <span className="perk-ic">🎁</span>
@@ -128,7 +128,7 @@ export default function AmbassadorsPage() {
           <div className="perk">
             <span className="perk-ic">🤝</span>
             <b>A direct line to the Founder</b>
-            <p>Input on new ladders, events and features before they ship. Ambassadors help shape GameBattles.</p>
+            <p>Share profile style ideas with the Founder through the Creator Style Vault. Early previews are planned.</p>
           </div>
         </div>
 
@@ -147,13 +147,13 @@ export default function AmbassadorsPage() {
           <div className="tier t2">
             <span className="pop">Gold status</span>
             <h5>Ambassador</h5>
-            <div className="req">Auto-promoted at 65 qualified recruits</div>
+            <div className="req">Automatic promotion at 65 qualified recruits unless paused by staff</div>
             <ul>
               <li>Everything in Affiliate</li>
               <li>Qualified recruits get 3 credits; you earn 1</li>
               <li>GB Ambassador award</li>
               <li>Gold ambassador badge on your profile</li>
-              <li>Spotlight placement on this page</li>
+              <li>Eligible for a staff-selected spotlight on this page</li>
             </ul>
           </div>
         </div>

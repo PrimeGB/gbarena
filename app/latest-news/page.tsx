@@ -218,17 +218,17 @@ export default function LatestNewsPage() {
               <article className="news-post">
                 <div className="news-head">
                   <div className="news-title">
-                    <span className="tag">Just Updated</span>
+                    <span className="tag">Live Features</span>
                     Season Hub, Recognition Challenges &amp; Mobile Upgrades
                   </div>
                   <div className="news-date">November 28, 2026</div>
                 </div>
                 <div className="news-body">
-                  <p><b>Season Hub.</b> A single page for the current season: live countdown, current leaders, previous champions, seasonal awards, and final season statistics. <Link href="/seasons">Open the Season Hub →</Link></p>
-                  <p><b>Recognition challenges.</b> Earn trophies for win streaks, rivalries, comebacks, team participation, and monthly milestones — not just grinding points. <Link href="/challenges">See the challenges →</Link></p>
-                  <p><b>Community activity.</b> See recent match results, rank climbs, new teams, tournament wins, and awards in the community feed. <Link href="/activity">Open the activity feed →</Link></p>
-                  <p><b>Mobile.</b> The bottom nav now includes Ranks and a notification badge on Profile. Match details, score reporting, and team management are fully usable on a phone.</p>
-                  <p><b>Getting Started.</b> A six-step guide walks new players from choosing a game to climbing the rankings. <Link href="/getting-started">Start here →</Link></p>
+                  <p><b>LIVE · Season Hub.</b> Explore the current season and available historical results. Completed-season details depend on recorded data. <Link href="/seasons">Open the Season Hub →</Link></p>
+                  <p><b>LIVE · Recognition challenges.</b> Earn trophies for win streaks, rivalries, comebacks, team participation, and monthly milestones — not just grinding points. <Link href="/challenges">See the challenges →</Link></p>
+                  <p><b>LIVE · Community activity.</b> See recent match results, rank climbs, new teams, tournament wins, and awards from the past 48 hours. <Link href="/activity">Open the activity feed →</Link></p>
+                  <p><b>LIVE · Mobile navigation.</b> The bottom nav includes Ranks and a notification badge on Profile. Mobile usability continues to improve.</p>
+                  <p><b>LIVE · Getting Started.</b> A six-step guide walks new players from choosing a game to climbing the rankings. <Link href="/getting-started">Start here →</Link></p>
                 </div>
               </article>
               <article className="news-post">
@@ -253,7 +253,7 @@ export default function LatestNewsPage() {
                 <div className="news-body news-feature">
                   <p><b>Take it to 1v1.</b> Challenge a friend, settle a rivalry, and keep track of the results. We&apos;re putting more focus on making those head-to-head moments a bigger part of GameBattles.</p>
                   <p><Link href="/teams/create">Create a team and get started →</Link></p>
-                  <p><b>Creators, make it yours.</b> Affiliates can personalize their profile&apos;s top section; Ambassadors can give the entire profile a new finish. Your existing layout and information stay in place. Here&apos;s a look at the creative direction we&apos;re exploring:</p>
+                  <p><b>LIVE · Creator presets.</b> Active Affiliates can personalize their profile&apos;s top section; Ambassadors can give the entire profile a new finish. The artwork below is a concept, not a screenshot of the available presets.</p>
                   <div className="news-concepts">
                     {[["gold", "Gold Elite"], ["ice", "Ice Commander"], ["red", "Inferno"], ["steel", "Legacy Steel"]].map(([image, label]) => <figure key={image}>
                       <Image src={`/news/creator-concepts/${image}.webp`} width={384} height={384} alt={`${label} creator profile concept`} />
@@ -279,9 +279,9 @@ export default function LatestNewsPage() {
                   results, team wins, awards, and other milestones together so you can
                   react and share the moments that matter.
                   <br /><br />
-                  Free weekly Community Cups are scheduled for Saturdays at 8 PM
-                  Eastern. Each winning player receives 5 credits and a winner award;
-                  the monthly top team receives 25 credits and an award for each player.
+                  The original announcement described Saturday Community Cups and
+                  rewards for winning players and the monthly top team. Check the
+                  tournament hub for currently scheduled events and their details.
                   New players can find active competitions and get started more easily
                   on mobile, while game art remains curated instead of automatically
                   rotating in unrelated storefront images. Visit the{" "}
@@ -386,7 +386,7 @@ export default function LatestNewsPage() {
               <div className="news-post" id="upcoming-updates">
                 <div className="news-head">
                   <div className="news-title">
-                    <span className="tag">Coming Up</span>
+                    <span className="tag">In Development</span>
                     Upcoming GameBattles Improvements
                   </div>
                   <div className="news-date">In Progress</div>
@@ -404,7 +404,7 @@ export default function LatestNewsPage() {
 
             <div className="mini-note">
               <b>Newest updates</b><br />
-              Explore 1v1 rivalries and preview upcoming creator profile looks.
+              Explore 1v1 rivalries and available creator profile presets.
             </div>
 
             <div className="mini-note">
@@ -419,7 +419,7 @@ export default function LatestNewsPage() {
 
             <div className="mini-note">
               <b>Tournaments</b><br />
-              <Link href="/tournaments">See weekly cups and events across all games.</Link>
+              <Link href="/tournaments">See scheduled events across games.</Link>
             </div>
           </aside>
         </div>
