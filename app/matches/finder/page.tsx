@@ -15,6 +15,7 @@ import { AdditionalMatchRules, postedRuleSettings } from "../../../lib/postedMat
 import { getGameRules } from "../../../lib/matchRules";
 import { initialAcceptanceRoster, toggleAcceptancePlayer } from "../../../lib/matchAcceptanceRoster";
 import { rapidRoyalDisplayName, rapidRoyalRules } from "../../../lib/rapidRoyal";
+import { cancelOpenMatchPost } from "../../../lib/matchPosts";
 
 type TeamRole = "leader" | "co-leader" | "captain" | "member";
 
@@ -535,22 +536,21 @@ function MatchFinderContent() {
     // Optimistically strip from view array locally
     setMatches((prev) => prev.filter((m) => m.id !== matchIdToCancel));
 
-    const { error } = await supabase
-      .from("match_posts")
-      .update({ status: "cancelled" })
-      .eq("id", matchIdToCancel)
-      .eq("status", "open");
-
-    setCancellingId(null);
-    setCancelMatch(null);
-
-    if (error) {
-      setNotice("Could not cancel match post: " + error.message);
+    try {
+      const cancelled = await cancelOpenMatchPost(matchIdToCancel);
+      if (cancelled) {
+        setNotice("Match post cancelled.");
+      } else {
+        setNotice("Could not cancel this match post. It may no longer be open or you may no longer have permission.");
+        await loadMatches();
+      }
+    } catch (reason) {
+      setNotice("Could not cancel match post: " + (reason instanceof Error ? reason.message : "Unknown error"));
       await loadMatches();
-      return;
+    } finally {
+      setCancellingId(null);
+      setCancelMatch(null);
     }
-
-    setNotice("Match post cancelled.");
   }
 
   return (
