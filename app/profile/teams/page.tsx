@@ -371,7 +371,7 @@ function ProfileTeamsContent() {
                 {isOwn ? (
                   <>
                     <strong>No teams yet.</strong> Join an existing roster or create one to start competing.
-                    {" "}<Link href="/teams/top">Find a team</Link>
+                    {" "}<Link href="/recruit">Find a team</Link>
                     {" · "}<Link href="/teams/create">Create a team</Link>
                   </>
                 ) : (

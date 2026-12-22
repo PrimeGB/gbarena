@@ -54,7 +54,7 @@ const steps: Step[] = [
       "Join a team or create one for your chosen ladder, then make sure your roster is ready.",
     details: ["Singles matches still use a team roster.", "Every player needs a gaming ID for the team's system and game."],
     action: "Find a team",
-    href: "/teams/top",
+    href: "/recruit",
     secondary: { action: "Create a team", href: "/teams/create" },
   },
   {
