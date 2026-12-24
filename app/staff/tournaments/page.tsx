@@ -351,6 +351,16 @@ export default function StaffTournamentsPage() {
             {notice && <div className="st-msg ok">{notice}</div>}
 
             <div className="st-panel">
+              <div className="st-title">Warzone Kill Race - In development</div>
+              <div className="st-body">
+                Data source investigation is underway. Automatic tracking is not available:
+                a permitted, reliable source of match IDs, player identities, kills, and completion times
+                must be verified before this tournament can be built and offered.
+                This notice does not create an event or open registration.
+              </div>
+            </div>
+
+            <div className="st-panel">
               <div className="st-title">Monthly Championship</div>
               <div className="st-body">
                 The previous full month&apos;s top team on the official team leaderboard receives 25 credits per player and the Monthly Team Champion award.

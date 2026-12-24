@@ -63,3 +63,28 @@ test("the tournament hub announces the email without inventing events", () => {
   assert.match(eventMarkup, /Test tournament/);
   assert.match(eventMarkup, /Registration closed/i);
 });
+
+test("the Kill Race research notice is shown in the staff tournament view only", () => {
+  function renderStaff(allowed) {
+    const states = [allowed, false, false, false];
+    const StaffPage = load("app/staff/tournaments/page.tsx", {
+      react: {
+        ...React,
+        useState: (initial) => [states.length ? states.shift() : initial, () => {}],
+        useEffect: () => {},
+        useCallback: (callback) => callback,
+      },
+      "next/link": { __esModule: true, default: ({ children, ...props }) => React.createElement("a", props, children) },
+      "@/lib/useUser": { useUser: () => ({ user: { id: "player" }, loading: false }) },
+      "@/lib/supabase": { supabase: {} },
+      "@/lib/ladderCatalog": { ladderPlatforms: [] },
+    }).default;
+    return renderToStaticMarkup(React.createElement(StaffPage));
+  }
+  const staffMarkup = renderStaff(true);
+  assert.match(staffMarkup, /Warzone Kill Race - In development/);
+  assert.match(staffMarkup, /Automatic tracking is not available/);
+  assert.match(staffMarkup, /This notice does not create an event or open registration/);
+  assert.doesNotMatch(renderStaff(false), /Warzone Kill Race/);
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(Component)), /Warzone Kill Race/);
+});
