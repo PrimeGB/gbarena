@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useUser } from "@/lib/useUser";
 import { supabase } from "@/lib/supabase";
 import { ladderPlatforms } from "@/lib/ladderCatalog";
@@ -48,6 +48,8 @@ export default function StaffTournamentsPage() {
   const [isOwner, setIsOwner] = useState(false);
   const [canPay, setCanPay] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [checkedUser, setCheckedUser] = useState<typeof user>(null);
+  const loadRequest = useRef(0);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -63,11 +65,14 @@ export default function StaffTournamentsPage() {
 
   const load = useCallback(async () => {
     if (!user) return;
+    const request = ++loadRequest.current;
     const [permission, creditPermission, profile] = await Promise.all([
       supabase.rpc("has_staff_permission", { permission_key: "staff_access" }),
       supabase.rpc("has_staff_permission", { permission_key: "credit_management" }),
       supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
     ]);
+    if (request !== loadRequest.current) return;
+    setCheckedUser(user);
     if (permission.error || creditPermission.error || profile.error) {
       setError(`Tournament access could not be checked: ${permission.error?.message || creditPermission.error?.message || profile.error?.message}`);
       setAllowed(false);
@@ -92,6 +97,7 @@ export default function StaffTournamentsPage() {
       .from("tournaments")
       .select("id,title,platform,game,starts_at,status,registration_open,is_free,entry_fee,entry_fee_credits,prize_credits,competition_type,entry_kind")
       .order("starts_at", { ascending: true });
+    if (request !== loadRequest.current) return;
     if (tournamentsError) {
       setError(`Tournaments could not be loaded: ${tournamentsError.message}`);
       setChecking(false);
@@ -114,6 +120,7 @@ export default function StaffTournamentsPage() {
     });
     return () => {
       active = false;
+      loadRequest.current += 1;
     };
   }, [authLoading, user, load]);
 
@@ -333,7 +340,7 @@ export default function StaffTournamentsPage() {
           &larr; Staff Dashboard
         </Link>
 
-        {authLoading || checking ? (
+        {authLoading || checking || (!!user && checkedUser !== user) ? (
           <div className="st-panel">
             <div className="st-body">Loading...</div>
           </div>
@@ -349,6 +356,16 @@ export default function StaffTournamentsPage() {
           <>
             {error && <div className="st-msg err">{error}</div>}
             {notice && <div className="st-msg ok">{notice}</div>}
+
+            <div className="st-panel">
+              <div className="st-title">Warzone Kill Race - In development</div>
+              <div className="st-body">
+                Data source investigation is underway. Automatic tracking is not available:
+                a permitted, reliable source of match IDs, player identities, kills, and completion times
+                must be verified before this tournament can be built and offered.
+                This notice does not create an event or open registration.
+              </div>
+            </div>
 
             <div className="st-panel">
               <div className="st-title">Monthly Championship</div>
