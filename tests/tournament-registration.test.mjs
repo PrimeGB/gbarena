@@ -65,17 +65,18 @@ test("the tournament hub announces the email without inventing events", () => {
 });
 
 test("the Kill Race research notice is shown in the staff tournament view only", () => {
-  function renderStaff(allowed) {
-    const states = [allowed, false, false, false];
+  function renderStaff(allowed, user = { id: "staff" }, checkedUser = user) {
+    const states = [allowed, false, false, false, checkedUser];
     const StaffPage = load("app/staff/tournaments/page.tsx", {
       react: {
         ...React,
         useState: (initial) => [states.length ? states.shift() : initial, () => {}],
         useEffect: () => {},
         useCallback: (callback) => callback,
+        useRef: (initial) => ({ current: initial }),
       },
       "next/link": { __esModule: true, default: ({ children, ...props }) => React.createElement("a", props, children) },
-      "@/lib/useUser": { useUser: () => ({ user: { id: "player" }, loading: false }) },
+      "@/lib/useUser": { useUser: () => ({ user, loading: false }) },
       "@/lib/supabase": { supabase: {} },
       "@/lib/ladderCatalog": { ladderPlatforms: [] },
     }).default;
@@ -86,5 +87,13 @@ test("the Kill Race research notice is shown in the staff tournament view only",
   assert.match(staffMarkup, /Automatic tracking is not available/);
   assert.match(staffMarkup, /This notice does not create an event or open registration/);
   assert.doesNotMatch(renderStaff(false), /Warzone Kill Race/);
+  const switchedMember = renderStaff(true, { id: "member" }, { id: "staff" });
+  assert.doesNotMatch(switchedMember, /Warzone Kill Race|Create Tournament/);
+  assert.match(switchedMember, /Loading/);
+  const signedBackIn = renderStaff(true, { id: "staff" }, { id: "staff" });
+  assert.doesNotMatch(signedBackIn, /Warzone Kill Race|Create Tournament/);
+  const signedOut = renderStaff(true, null);
+  assert.doesNotMatch(signedOut, /Warzone Kill Race|Create Tournament/);
+  assert.match(signedOut, /Please sign in/);
   assert.doesNotMatch(renderToStaticMarkup(React.createElement(Component)), /Warzone Kill Race/);
 });
